@@ -916,10 +916,11 @@ packages:
   native_flutter_proxy:
     dependency: "direct main"
     description:
-      name: native_flutter_proxy
-      sha256: "35f1a3c8993ad4dfc0ed67637fb4562ee6c307b785d27abc04cd6a21abcab014"
-      url: "https://pub.dev"
-    source: hosted
+      path: "."
+      ref: "br_native_flutter_proxy-v0.3.1_ohos_dev"
+      resolved-ref: "9dfd7760630dfdbc99186c2a28fab7c5f72cd7b4"
+      url: "https://gitcode.com/CPF-Flutter/fluttertpc_native_flutter_proxy.git"
+    source: git
     version: "0.3.1"
   nm:
     dependency: transitive
