@@ -13,6 +13,62 @@ enum NovelReaderTheme { paper, dark, white, green, gray }
 /// 阅读模式：连续滚动 / 整页翻页。翻页模式固定左到右横向翻页。
 enum NovelReaderMode { scroll, paged }
 
+enum NovelDialogueQuote {
+  corner('「」'),
+  doubleCorner('『』'),
+  curlyDouble('“”'),
+  straightDouble('""');
+
+  const NovelDialogueQuote(this.pair);
+  final String pair;
+}
+
+/// 跨亮暗模式共用。持久化使用名称，显式空列表表示不匹配任何引号。
+@immutable
+class NovelDialogueQuotes {
+  const NovelDialogueQuotes._(this._values);
+  final Set<NovelDialogueQuote> _values;
+
+  static const defaults = NovelDialogueQuotes._({
+    NovelDialogueQuote.corner,
+    NovelDialogueQuote.doubleCorner,
+  });
+  static const none = NovelDialogueQuotes._({});
+  bool get isEmpty => _values.isEmpty;
+  bool contains(NovelDialogueQuote quote) => _values.contains(quote);
+
+  NovelDialogueQuotes withQuote(NovelDialogueQuote quote, bool selected) {
+    if (contains(quote) == selected) return this;
+    final values = {..._values};
+    if (selected) {
+      values.add(quote);
+    } else {
+      values.remove(quote);
+    }
+    return values.isEmpty ? none : NovelDialogueQuotes._(values);
+  }
+
+  factory NovelDialogueQuotes.fromJson(Object? raw) {
+    if (raw is! List) return defaults;
+    if (raw.isEmpty) return none;
+    final values = NovelDialogueQuote.values
+        .where((q) => raw.contains(q.name))
+        .toSet();
+    return values.isEmpty ? defaults : NovelDialogueQuotes._(values);
+  }
+
+  List<String> toJson() => [
+    for (final q in NovelDialogueQuote.values)
+      if (contains(q)) q.name,
+  ];
+
+  @override
+  bool operator ==(Object other) =>
+      other is NovelDialogueQuotes && setEquals(_values, other._values);
+  @override
+  int get hashCode => Object.hashAllUnordered(_values);
+}
+
 /// ID 与名称分离：重命名不会改变浅色/深色模式的选择。
 @immutable
 class NovelReaderCustomTheme {
@@ -95,10 +151,12 @@ class NovelReaderSettings {
     this.realisticPageTurn = true,
     this.instantPageTurn = false,
     this.volumeKey = true,
+    this.epubOriginalLayout = defaultEpubOriginalLayout,
     this.ignoreBlankParagraphs = defaultIgnoreBlankParagraphs,
     this.focusModeEnabled = defaultFocusModeEnabled,
     this.focusKeepStatusVisible = defaultFocusKeepStatusVisible,
-    this.dialogueEnabled = false,
+    this.dialogueEnabled = defaultDialogueEnabled,
+    this.dialogueQuotes = NovelDialogueQuotes.defaults,
     this.lightDialogueStyle = const NovelDialogueStyle(),
     this.darkDialogueStyle = const NovelDialogueStyle(
       backgroundColor: NovelDialogueStyle.defaultDarkBackgroundColor,
@@ -172,10 +230,12 @@ class NovelReaderSettings {
       realisticPageTurn = base.realisticPageTurn,
       instantPageTurn = base.instantPageTurn,
       volumeKey = base.volumeKey,
+      epubOriginalLayout = base.epubOriginalLayout,
       ignoreBlankParagraphs = base.ignoreBlankParagraphs,
       focusModeEnabled = base.focusModeEnabled,
       focusKeepStatusVisible = base.focusKeepStatusVisible,
       dialogueEnabled = base.dialogueEnabled,
+      dialogueQuotes = base.dialogueQuotes,
       lightDialogueStyle = base.lightDialogueStyle,
       darkDialogueStyle = base.darkDialogueStyle,
       focusTopRatio = base.focusTopRatio,
@@ -208,6 +268,10 @@ class NovelReaderSettings {
   /// 网译源 txt 常以空行分隔段落；默认保留空行，开启后仅隐藏显示，
   /// 源数据与段落下标不变。
   static const defaultIgnoreBlankParagraphs = true;
+
+  /// EPUB 固定版式：按原书版面显示，而不是重排为可调字号的正文。
+  /// 仅对支持固定版式的 EPUB 生效，普通 EPUB 保持重排。
+  static const defaultEpubOriginalLayout = false;
 
   /// 专注模式：上下黑遮罩夹出中间可见区，两边界至少相隔 10% 屏高。
   static const defaultFocusModeEnabled = false;
@@ -245,6 +309,9 @@ class NovelReaderSettings {
   /// 翻页模式下允许音量键翻页（音量+上一页、音量-下一页）。
   final bool volumeKey;
 
+  /// EPUB 是否按原书固定版式显示；默认重排正文。
+  final bool epubOriginalLayout;
+
   /// 隐藏正文里的空白段落（仅影响显示，不改变段落下标与锚点身份）。
   final bool ignoreBlankParagraphs;
 
@@ -254,8 +321,11 @@ class NovelReaderSettings {
   /// 专注遮罩不遮挡状态组件；不改变状态组件自身的开关与显隐规则。
   final bool focusKeepStatusVisible;
 
-  /// 全局对白样式开关；「」与『』共用样式。
+  static const defaultDialogueEnabled = true;
+
+  /// 总开关不改变已选引号与浅深色样式。
   final bool dialogueEnabled;
+  final NovelDialogueQuotes dialogueQuotes;
   final NovelDialogueStyle lightDialogueStyle;
   final NovelDialogueStyle darkDialogueStyle;
 
@@ -370,12 +440,19 @@ class NovelReaderSettings {
       realisticPageTurn: jsonBool(json, 'realisticPageTurn', fallback: true),
       instantPageTurn: jsonBool(json, 'instantPageTurn'),
       volumeKey: jsonBool(json, 'volumeKey', fallback: true),
+      // 旧记录没有该键时保持默认重排。
+      epubOriginalLayout: jsonBool(json, 'epubOriginalLayout'),
       // 旧记录没有该键时保持默认（保留空行）。
       ignoreBlankParagraphs: jsonBool(json, 'ignoreBlankParagraphs'),
       // 旧记录没有专注模式各键时：默认关闭、默认区域与浓度。
       focusModeEnabled: jsonBool(json, 'focusModeEnabled'),
       focusKeepStatusVisible: jsonBool(json, 'focusKeepStatusVisible'),
-      dialogueEnabled: jsonBool(json, 'dialogueEnabled'),
+      dialogueEnabled: jsonBool(
+        json,
+        'dialogueEnabled',
+        fallback: defaultDialogueEnabled,
+      ),
+      dialogueQuotes: NovelDialogueQuotes.fromJson(json['dialogueQuotes']),
       lightDialogueStyle: NovelDialogueStyle.fromJson(
         jsonMap(json, 'lightDialogueStyle') ?? const {},
       ),
@@ -417,10 +494,12 @@ class NovelReaderSettings {
     'realisticPageTurn': realisticPageTurn,
     'instantPageTurn': instantPageTurn,
     'volumeKey': volumeKey,
+    'epubOriginalLayout': epubOriginalLayout,
     'ignoreBlankParagraphs': ignoreBlankParagraphs,
     'focusModeEnabled': focusModeEnabled,
     'focusKeepStatusVisible': focusKeepStatusVisible,
     'dialogueEnabled': dialogueEnabled,
+    'dialogueQuotes': dialogueQuotes.toJson(),
     'lightDialogueStyle': lightDialogueStyle.toJson(),
     'darkDialogueStyle': darkDialogueStyle.toJson(),
     'focusTopRatio': focusTopRatio,
@@ -442,10 +521,12 @@ class NovelReaderSettings {
     bool? realisticPageTurn,
     bool? instantPageTurn,
     bool? volumeKey,
+    bool? epubOriginalLayout,
     bool? ignoreBlankParagraphs,
     bool? focusModeEnabled,
     bool? focusKeepStatusVisible,
     bool? dialogueEnabled,
+    NovelDialogueQuotes? dialogueQuotes,
     NovelDialogueStyle? lightDialogueStyle,
     NovelDialogueStyle? darkDialogueStyle,
     double? focusTopRatio,
@@ -480,6 +561,7 @@ class NovelReaderSettings {
       realisticPageTurn: realisticPageTurn ?? this.realisticPageTurn,
       instantPageTurn: instantPageTurn ?? this.instantPageTurn,
       volumeKey: volumeKey ?? this.volumeKey,
+      epubOriginalLayout: epubOriginalLayout ?? this.epubOriginalLayout,
       ignoreBlankParagraphs:
           ignoreBlankParagraphs ?? this.ignoreBlankParagraphs,
       focusModeEnabled:
@@ -490,6 +572,7 @@ class NovelReaderSettings {
       focusKeepStatusVisible:
           focusKeepStatusVisible ?? this.focusKeepStatusVisible,
       dialogueEnabled: dialogueEnabled ?? this.dialogueEnabled,
+      dialogueQuotes: dialogueQuotes ?? this.dialogueQuotes,
       lightDialogueStyle: lightDialogueStyle ?? this.lightDialogueStyle,
       darkDialogueStyle: darkDialogueStyle ?? this.darkDialogueStyle,
       focusTopRatio: top,
@@ -599,10 +682,12 @@ class NovelReaderSettings {
       realisticPageTurn == other.realisticPageTurn &&
       instantPageTurn == other.instantPageTurn &&
       volumeKey == other.volumeKey &&
+      epubOriginalLayout == other.epubOriginalLayout &&
       ignoreBlankParagraphs == other.ignoreBlankParagraphs &&
       focusModeEnabled == other.focusModeEnabled &&
       focusKeepStatusVisible == other.focusKeepStatusVisible &&
       dialogueEnabled == other.dialogueEnabled &&
+      dialogueQuotes == other.dialogueQuotes &&
       lightDialogueStyle == other.lightDialogueStyle &&
       darkDialogueStyle == other.darkDialogueStyle &&
       focusTopRatio == other.focusTopRatio &&
@@ -630,7 +715,13 @@ class NovelReaderSettings {
     focusTopRatio,
     focusBottomRatio,
     focusOpacity,
-    Object.hash(dialogueEnabled, lightDialogueStyle, darkDialogueStyle),
+    Object.hash(
+      dialogueEnabled,
+      dialogueQuotes,
+      lightDialogueStyle,
+      darkDialogueStyle,
+      epubOriginalLayout,
+    ),
   );
 }
 

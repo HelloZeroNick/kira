@@ -26,6 +26,7 @@ Do **not** "fix" this by giving `MainActivity` a LAUNCHER intent-filter: that ad
 
 ### 工具链与原生启动
 
+- 正式版手动续发仍从不可变标签构建应用；仅从 workflow 提交单独读取 `scripts/ios_simulator.py`，不覆盖应用快照。产物附带应用与模拟器脚本各自的提交 SHA，全量测试与启动烟测照常执行。
 - Flutter 以 `.flutter-version` 为准；独立 Actions 使用 macOS 15 与 Xcode 26.3。Windows 只能跑 Dart/Widget 与脚本测试，不能代替 Xcode 编译或 iPhone 验收。
 - 最低 iOS **14.0**，统一于 `ios/Podfile`、Runner/RunnerTests 和 Project 的三种配置。锁定的 `file_picker_darwin` 要求 14，不通过降低插件声明绕过。
 - 项目在 `pubspec.yaml` 的 `flutter.config` 关闭 SwiftPM，使用 CocoaPods；Debug/Release/Profile 各自引用对应 Pods xcconfig，再引用 Generated 配置。首次 macOS 构建生成 `ios/Podfile.lock` 并保存为诊断 artifact；将真实生成的锁纳入版本控制后，后续构建按 deployment 模式检查，不在 Windows 伪造锁文件。
@@ -33,14 +34,13 @@ Do **not** "fix" this by giving `MainActivity` a LAUNCHER intent-filter: that ad
 - Bundle ID 为 `io.github.caolib.kira`。主图标与备用图标都需编译入包，发布 PNG 不带 alpha。`app_icon` 通道校验索引、平台切换能力与 UIKit 错误，不手改生成插件注册器。
 - `ios/Runner/PrivacyInfo.xcprivacy` 声明应用实际使用的 UserDefaults（CA92.1）与沙盒文件时间戳（C617.1）。照片仅请求 add-only；局域网说明用于本地代理/服务，ATS 仅放行 local networking。清单存在不等于已通过 App Store 隐私审核。
 
-### 独立 Actions 与产物
+### 发布入口与产物
 
-在 GitHub Actions 手动运行 `.github/workflows/build-ios.yml`：
-
-- `note` 为可选说明；`skip_tests` 默认 **false**。默认跑全量 Flutter 单元/Widget 测试和 iOS 模拟器 `integration_test/ios_startup_test.dart`；勾选后跳过这两类 Flutter 测试，构建说明明确标记跳过。
-- 配置/脚本校验、静态分析、真机 Release 构建与 IPA 校验始终执行；任一门禁失败不进入发布。模拟器测试调用实际插件、离线 HTML WebView 与 `lib/main.dart` 的生产共用 `startKira` 初始化流程，断言首帧、并发小说初始化与启动错误日志；为离线验证通过正常偏好关闭自动网络任务，并保留测试绑定的错误处理。它不代替真机验收。
+- 非 beta 正式标签触发 `.github/workflows/release.yml`：与 Android、Windows 一起发布未签名 IPA，纳入正式 Release 的 `release.json`；不更新 `ios-build`。
+- Beta 标签或手动运行 `build-ci.yml` 时，Android 发布到 `CI`，iOS 发布到固定预发布 `ios-build`，两个任务独立。也可手动运行 `build-ios.yml` 单独发布 iOS Beta，`note` 为可选说明。`ios-build` 同版本附件覆盖、不同版本保留，全部上传成功后才更新说明。
+- 所有 iOS 发布复用 `build-ios-package.yml`。全量 `flutter test`、iOS 模拟器 `integration_test/ios_startup_test.dart`、静态分析、脚本校验、真机 Release 构建与 IPA 校验都必须通过，不能跳过。模拟器烟测使用实际插件和生产启动入口验证首帧，不代替重签后的真机验收。
 - 真机构建明确使用 `lib/main.dart`。当前 Flutter 的 `flutter build ipa --no-codesign` 只生成 xcarchive，不导出 IPA；`scripts/package_ios.py` 在 macOS 将完整 app 放入 `Payload/Runner.app` 后封包，检查 device iOS arm64、版本、资源和解包结构，并生成 SHA-256。
-- 产物名为 `kira-<pubspec完整版本>-ios-unsigned.ipa`，同时保存 Actions artifact。iOS bundle 使用数字短版本和构建号；模拟器测试临时规范化 pubspec 版本后精确恢复，恢复失败阻止发布。固定预发布 tag 为 **`ios-build`**，不会变更 Android 的 `CI` 或正式版发布清单；同版本资产覆盖，不同版本保留。全部资产上传成功后才更新说明。
+- 产物名为 `kira-<pubspec完整版本>-ios-unsigned.ipa`，同时保存 Actions artifact。iOS bundle 使用数字短版本和构建号；模拟器测试临时规范化 pubspec 版本后精确恢复，恢复失败阻止发布。
 - 无 Apple 证书签名的 IPA **不能直接安装**，需使用者自行重签/侧载；不接入 TestFlight。linker 的纯 ad-hoc 签名不等于 Apple 身份签名，不可把模拟器 app 或 xcarchive 改名后当 IPA 发布。
 - `COPY_AUTH_KEY` 仍是业务编译配置，不是 Apple 签名证书。日志上传须脱敏原值及编码后的 define，不上传 `Generated.xcconfig`；模拟器诊断在引入生产密钥前保存。
 
@@ -49,6 +49,8 @@ Do **not** "fix" this by giving `MainActivity` a LAUNCHER intent-filter: that ad
 - iOS 两类下载固定使用私有目录，仅保证前台下载与持久队列重启续传；容器路径移动的离线读取策略见 [存储指南](persistence-and-cache.md)。系统挂起、强杀期间不保证下载或定时备份运行；回前台重新触发备份调度检查。
 - 阅读器保留触摸翻页、常亮与安全区，不展示 Android 音量拦截或 Monet 设置。WebP 保存先转 PNG，普通图片保存系统照片库而非命名相册；iPad 分享传有效 popover 锚点。
 - 注册 `kira` URL scheme，使用 Flutter/GoRouter 默认深链处理。HTTPS 落地页是否直接拉起应用还取决于网站；未配置 AASA/Associated Domains，不承诺 Universal Links。
+- EPUB 系统打开需分别验收冷启动和后台唤醒：Android 文件管理器传入带读取授权的 `application/epub+zip` 文档，iOS「文件」传入 EPUB URL。另用测试文件检查链接授权跨冷启动，以及仅在勾选后删除原件；平台插件模拟测试不替代该验收。
+- EPUB 原书排版需在 Android 和 iOS 实际 WebView 上验收：断网打开本地 CSS、字体和图片，检查固定页横竖屏适配、RTL 翻页与缩放拖动、混合卷在 Kira 与原书视图之间双向切页、目录跳转以及按页或按段续读。Dart 侧的 WebView 接口模拟不验证系统 WebView 的渲染与手势。
 - iOS 保留检查更新、更新卡片、红点、检查频率与镜像设置：稳定版检查 GitHub 最新正式 Release（`releases/latest`），beta 检查固定 `ios-build`（`releases/tags/ios-build`）。更新判断与卡片列表仅接受 `.ipa`，排除 APK 和校验文件，并提供手动下载；不显示自动下载并安装的「更新」按钮，下载后自行重签安装。Android beta 仍检查 `CI`，自动安装行为不变。
 
 首轮交付前至少检查 Actions 默认测试路径；重签后依次验收：冷启动和离线重启、COPY/WebView 登录、首次照片允许/拒绝与 WebP 保存、iPad 分享、图标切换、漫画/小说下载暂停续传、阅读位置恢复和 `kira://open/comic/...` 深链。模拟器新系统的通过不能代替 iOS 14 真机验证。

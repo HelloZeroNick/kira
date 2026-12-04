@@ -144,6 +144,8 @@
   "selectAll": "全选",
   "sortReverse": "逆序（新→旧）",
   "sortNormal": "正序（旧→新）",
+  "comicDetailEnableAutoLocate": "开启自动定位上次阅读章节",
+  "comicDetailDisableAutoLocate": "关闭自动定位上次阅读章节",
   "openDownloadFolder": "打开下载位置",
   "batchManage": "批量管理",
   "comicLabel": "漫画",
@@ -896,7 +898,10 @@
       }
     }
   },
-  "bookmarksSwipeHint": "向左滑动书签可以删除",
+  "bookmarksSwipeHint": "左滑书签组可置顶或删除，左滑单条书签直接删除",
+  "bookmarkGroupPin": "置顶",
+  "bookmarkGroupUnpin": "取消置顶",
+  "bookmarkGroupPinned": "已置顶",
   "aboutTitle": "关于",
   "aboutBrandTagline": "一个开源免费的漫画阅读软件",
   "notLoggedInTitle": "未登录",
@@ -2238,6 +2243,19 @@
   "backupSaved": "备份文件已保存",
   "backupUploaded": "备份已上传",
   "backupDeleted": "远端备份已删除",
+  "backupSelectFiles": "多选",
+  "backupSelectedCount": "已选 {count} 份",
+  "@backupSelectedCount": {"placeholders": {"count": {"type": "int"}}},
+  "backupDeleteSelectedWarning": "确定删除选中的 {count} 份远端备份？删除后无法找回。",
+  "@backupDeleteSelectedWarning": {"placeholders": {"count": {"type": "int"}}},
+  "backupRetentionTitle": "备份数量上限",
+  "backupRetentionUnlimited": "不限",
+  "backupRetentionCount": "{count} 份",
+  "@backupRetentionCount": {"placeholders": {"count": {"type": "int"}}},
+  "backupRetentionHint": "上传成功后，若超过上限，自动删除最旧的远端备份。",
+  "backupRetentionInvalid": "请输入正整数",
+  "backupRetentionFailed": "新备份已上传，旧备份未清理完：{reason}",
+  "@backupRetentionFailed": {"placeholders": {"reason": {"type": "String"}}},
   "backupWebDavConfiguration": "连接设置",
   "backupWebDavServer": "服务器地址",
   "backupWebDavServerRequired": "请填写服务器地址",
@@ -2322,6 +2340,130 @@
   "backupEmptyCategory": "没有内容，恢复后将清空",
   "novelBookshelf": "小说书架",
   "novelSearchHint": "搜索轻小说",
+  "epubLibraryTitle": "本地书库",
+  "bookshelfLocalTab": "本地",
+  "bookshelfLocalImportedSection": "本地导入",
+  "bookshelfLocalStateFailed": "折叠状态出错：{error}",
+  "@bookshelfLocalStateFailed": {
+    "placeholders": {"error": {"type": "String"}}
+  },
+  "epubVolumeNumber": "第 {number} 卷",
+  "@epubVolumeNumber": {
+    "placeholders": {"number": {"type": "String"}}
+  },
+  "epubEmptyLibrary": "还没有导入 EPUB",
+  "epubImportBook": "导入 EPUB",
+  "epubImportMode": "导入方式",
+  "epubImportCopy": "复制",
+  "epubImportCopyDetail": "在应用内保存副本，不依赖原文件。",
+  "epubImportLink": "链接",
+  "epubImportLinkDetail": "不保留 EPUB 副本，阅读时需要能访问原文件。",
+  "epubDeleteLinkedContent": "确定从本地书库移除《{title}》的链接吗？",
+  "@epubDeleteLinkedContent": {"placeholders": {"title": {"type": "String"}}},
+  "epubDeleteLinkedWorksContent": "确定删除选中的 {count} 部作品吗？系列的所有已导入分卷都会移除。",
+  "@epubDeleteLinkedWorksContent": {"placeholders": {"count": {"type": "int"}}},
+  "epubDeleteOriginal": "删除原文件",
+  "epubErrorSourceDeleteDenied": "文件提供方不允许删除原文件，书库链接已保留。",
+  "epubErrorOriginalDeleted": "原文件已删除，但移除书库链接失败。请取消勾选后重试。",
+  "epubImportModeConflict": "此文件已经用另一种方式导入。要更换方式，请先移除书库条目。",
+  "epubDeleteOriginalDetail": "仅删除链接书籍的原文件，复制导入的原文件不受影响。",
+  "epubErrorSourceChanged": "链接的原文件已变化，请重新导入。",
+  "epubErrorSourceUnavailable": "无法访问链接的原文件，可能已移动、删除或被撤销授权。",
+  "epubImporting": "正在导入 EPUB…",
+  "epubImportBatchProgress": "正在导入 EPUB（{current}/{total}）…",
+  "@epubImportBatchProgress": {
+    "placeholders": {"current": {"type": "int"}, "total": {"type": "int"}}
+  },
+  "epubImportBatchFailure": "已处理 {total} 个文件，{failed} 个导入失败",
+  "@epubImportBatchFailure": {
+    "placeholders": {"total": {"type": "int"}, "failed": {"type": "int"}}
+  },
+  "epubDeleting": "正在删除书籍…",
+  "epubDeleteTitle": "删除本地书籍",
+  "epubDeleteBookTooltip": "删除《{title}》",
+  "@epubDeleteBookTooltip": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "epubDeleteContent": "确定从本地书库删除《{title}》吗？不会删除原文件。",
+  "@epubDeleteContent": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "epubDeleteWorksContent": "确定删除选中的 {count} 部作品吗？系列的所有已导入分卷都会删除，原文件不受影响。",
+  "@epubDeleteWorksContent": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "epubDeleteWorksSuccess": "已删除 {count} 部作品",
+  "@epubDeleteWorksSuccess": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "epubDeleteBatchFailure": "所选 {total} 个 EPUB 文件中，{failed} 个删除失败",
+  "@epubDeleteBatchFailure": {
+    "placeholders": {"total": {"type": "int"}, "failed": {"type": "int"}}
+  },
+  "epubDeleteVolumesContent": "确定删除选中的 {count} 卷吗？不会删除原文件。",
+  "@epubDeleteVolumesContent": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "epubDeleteLinkedVolumesContent": "确定删除选中的 {count} 卷吗？链接书籍的原文件默认保留。",
+  "@epubDeleteLinkedVolumesContent": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "epubDeleteVolumesSuccess": "已删除 {count} 卷",
+  "@epubDeleteVolumesSuccess": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "epubDeleteVolumesBatchFailure": "所选 {total} 卷中，{failed} 卷删除失败",
+  "@epubDeleteVolumesBatchFailure": {
+    "placeholders": {"total": {"type": "int"}, "failed": {"type": "int"}}
+  },
+  "epubPublisher": "出版社：{publisher}",
+  "@epubPublisher": {
+    "placeholders": {"publisher": {"type": "String"}}
+  },
+  "epubDescriptionTitle": "简介",
+  "epubSelectDescriptionVolume": "选择简介分卷",
+  "epubVolumeDescription": "{volume} · 简介",
+  "@epubVolumeDescription": {
+    "placeholders": {"volume": {"type": "String"}}
+  },
+  "epubUnread": "未读",
+  "epubRead": "有阅读记录",
+  "epubReadingProgress": "读至 {percent}%",
+  "@epubReadingProgress": {
+    "placeholders": {"percent": {"type": "String"}}
+  },
+  "epubSourceFileUnavailable": "无法读取所选文件，请选择可访问的本地 EPUB 文件。",
+  "epubUnsupportedFile": "请选择 .epub 文件。",
+  "epubErrorDrm": "此 EPUB 受 DRM 保护，无法导入或阅读。",
+  "epubErrorTooLarge": "此 EPUB 或其中的内容超过大小限制。",
+  "epubErrorCorrupted": "EPUB 格式无效或文件已损坏。",
+  "epubErrorNotFound": "本地书籍文件不存在，请重新导入。",
+  "epubErrorIo": "无法读取或写入本地书籍文件。",
+  "epubErrorIoDetail": "无法读取或写入本地书籍文件：{detail}",
+  "@epubErrorIoDetail": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "epubReturnToText": "返回原文",
+  "epubImageUnavailable": "插图无法显示",
+  "epubOriginalLayout": "原书排版",
+  "epubPreviousPage": "上一页",
+  "epubNextPage": "下一页",
+  "epubPreviousChapter": "上一章",
+  "epubNextChapter": "下一章",
+  "epubOriginalLayoutUnavailable": "当前平台无法显示原书排版",
+  "epubPageSizeUnavailable": "无法确定固定版式页面尺寸",
   "novelSearchEmpty": "没有找到相关轻小说，换个关键词试试",
   "novelSearchFailed": "搜索失败，请重试",
   "continueReadingComic": "继续阅读漫画",
@@ -2521,6 +2663,10 @@
   "novelReaderPreviewText": "夜色温柔，街灯次第亮起，故事从这一页开始。",
   "novelReaderColorScheme": "配色方案",
   "novelReaderDialogueStyle": "对白样式",
+  "novelReaderDialogueQuoteCorner": "单层直角引号",
+  "novelReaderDialogueQuoteDoubleCorner": "双层直角引号",
+  "novelReaderDialogueQuoteCurlyDouble": "弯双引号",
+  "novelReaderDialogueQuoteStraightDouble": "英文直双引号",
   "novelReaderDialogueAutomatic": "自动适配",
   "novelReaderDialogueFollowBody": "跟随正文",
   "novelReaderDialogueCustom": "自选颜色",
@@ -2530,7 +2676,7 @@
   "novelReaderDialogueBackground": "对白底色",
   "novelReaderDialogueBackgroundStrength": "底色强度",
   "novelReaderDialogueLowContrast": "对白与背景对比度较低",
-  "novelReaderDialoguePreviewText": "夜色温柔，她翻开书页，窗外的风轻轻吹动帘角。\n「故事里还有『未说完的话』，我们继续吧。」\n街灯亮起，远处传来列车经过的声音，像一段熟悉的旋律。\n『等到天亮，我们就一起出发。』\n「如果路上迷失方向，\n就记住窗边这盏灯，我会在这里等你回来。」\n她合上书，笑着望向窗外。她说：「这一句尚未结束……",
+  "novelReaderDialoguePreviewText": "「听。」她推开窗。『是风吗？』“是汽笛。”楼下有人喊：\"末班车来了！\"\n「故事里还有『未说完的话』，我们继续吧。」\n街灯亮起，远处传来列车经过的声音，像一段熟悉的旋律。\n『等到天亮，我们就一起出发。』\n「如果路上迷失方向，\n就记住窗边这盏灯，我会在这里等你回来。」\n她合上书，笑着望向窗外。她说：「这一句尚未结束……",
   "novelReaderKeepScreenOn": "阅读时屏幕常亮",
   "novelReaderIgnoreBlankParagraphs": "隐藏空白段落",
   "novelReaderIgnoreBlankParagraphsDenseHint": "可以适当增大段距以免文字过于密集",
