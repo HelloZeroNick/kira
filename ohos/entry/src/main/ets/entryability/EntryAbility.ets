@@ -2,7 +2,7 @@
  * 鸿蒙入口 Ability。
  *
  * 除了跑 Flutter，还要做两件平台侧的事：
- *   1. 注册 kira 自己的三个 MethodChannel（音量键/图标/加密），
+ *   1. 注册 kira 自己的 MethodChannel（音量键/图标/加密/下载目录/挖孔安全区），
  *      GeneratedPluginRegistrant 只覆盖 pub 依赖，覆盖不到这些。
  *   2. 处理 kira:// 深链与 https 分享链接（App Linking）的 want。
  *      module.json5 已声明对应 skill，但 flutter_ohos 的
@@ -29,6 +29,7 @@ import KiraVolumeChannel from '../plugins/KiraVolumeChannel';
 import KiraAppIconChannel from '../plugins/KiraAppIconChannel';
 import KiraCryptoChannel from '../plugins/KiraCryptoChannel';
 import KiraDownloadDirChannel from '../plugins/KiraDownloadDirChannel';
+import KiraCutoutChannel from '../plugins/KiraCutoutChannel';
 import Log from '@ohos/flutter_ohos/src/main/ets/util/Log';
 import { Want, AbilityConstant } from '@kit.AbilityKit';
 import { uri } from '@kit.ArkTS';
@@ -61,6 +62,7 @@ export default class EntryAbility extends FlutterAbility {
     flutterEngine.getPlugins()?.add(new KiraAppIconChannel());
     flutterEngine.getPlugins()?.add(new KiraCryptoChannel());
     flutterEngine.getPlugins()?.add(new KiraDownloadDirChannel());
+    flutterEngine.getPlugins()?.add(new KiraCutoutChannel());
   }
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {

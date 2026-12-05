@@ -28,6 +28,7 @@ import 'theme/app_typography.dart';
 import 'utils/app_logger.dart';
 import 'utils/app_platform.dart';
 import 'utils/app_storage.dart';
+import 'utils/cutout_safe_area.dart';
 import 'utils/display_mode_preference.dart';
 import 'utils/download_foreground_controller.dart';
 import 'utils/download_manager.dart';
@@ -240,6 +241,7 @@ Future<void> _bootstrap() async {
       overlays: SystemUiOverlay.values,
     ),
   );
+  unawaited(_startupStep('cutout_safe_area', CutoutSafeArea.attach));
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -639,6 +641,15 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
   }
 
   Widget _buildAppContent(BuildContext context, Widget? child) {
+    // 鸿蒙挖孔避让区由原生异步上报、随旋转变化，不会触发根 MediaQuery
+    // 重建，必须显式监听；其他平台该 notifier 恒为 0，不产生额外重建。
+    return ListenableBuilder(
+      listenable: CutoutSafeArea.insets,
+      builder: (context, _) => _buildMediaQueryContent(context, child),
+    );
+  }
+
+  Widget _buildMediaQueryContent(BuildContext context, Widget? child) {
     final mediaQuery = MediaQuery.of(context);
     final fontSizeFactor =
         _user.theme.defaultFontSize / ThemeSettings.defaultAppFontSize;
@@ -652,6 +663,15 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
         // 应用内开关与系统「减少动画」取并集：任一侧开启都跳过动效。
         disableAnimations:
             mediaQuery.disableAnimations || _user.theme.reduceMotion,
+        // embedding 的 padding 不含挖孔，按边并入原生上报的挖孔避让区。
+        padding: CutoutSafeArea.merge(
+          mediaQuery.padding,
+          mediaQuery.devicePixelRatio,
+        ),
+        viewPadding: CutoutSafeArea.merge(
+          mediaQuery.viewPadding,
+          mediaQuery.devicePixelRatio,
+        ),
       ),
       child: child ?? const SizedBox.shrink(),
     );
