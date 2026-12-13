@@ -29,6 +29,9 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get localHistorySwipeToDeleteHint => '左滑可删除';
+
+  @override
   String localHistoryPageProgress(int page, int total) {
     return '第 $page / $total 页';
   }
@@ -292,6 +295,17 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get comicDetailDisableAutoLocate => '关闭自动定位上次阅读章节';
+
+  @override
+  String get novelDetailGridLayout => '切换为网格布局';
+
+  @override
+  String get novelDetailListLayout => '切换为列表布局';
+
+  @override
+  String novelDetailChapterCount(int count) {
+    return '$count 章';
+  }
 
   @override
   String get openDownloadFolder => '打开下载位置';
@@ -1246,6 +1260,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get bookmarksTitle => '书签';
 
   @override
+  String get sideNavBrowseLabel => '浏览';
+
+  @override
+  String get sideNavDownloadLabel => '下载';
+
+  @override
   String bookmarksTabClearContent(String type) {
     return '确定清空所有$type书签？';
   }
@@ -2136,6 +2156,87 @@ class AppLocalizationsZh extends AppLocalizations {
   String get comicCommentExpandFullText => '展开全文';
 
   @override
+  String get readerTapRegionsTitle => '点击区域';
+
+  @override
+  String get readerTapActionNone => '无动作';
+
+  @override
+  String get readerTapActionToolbar => '显示／隐藏工具栏';
+
+  @override
+  String get readerTapActionBackward => '上一页';
+
+  @override
+  String get readerTapActionForward => '下一页';
+
+  @override
+  String get readerTapActionPreviousChapter => '上一话';
+
+  @override
+  String get readerTapActionNextChapter => '下一话';
+
+  @override
+  String get readerTapSplitHorizontal => '横切';
+
+  @override
+  String get readerTapSplitVertical => '竖切';
+
+  @override
+  String get readerTapPresetVerticalThirds => '竖切三等分';
+
+  @override
+  String get readerTapPresetHorizontalThirds => '横切三等分';
+
+  @override
+  String get readerTapPresetGrid => '九宫格';
+
+  @override
+  String get readerTapDeleteRegion => '删除';
+
+  @override
+  String get readerTapDeleteUnavailable => '选中区域后可删除；最后一个区域或同级邻区已细分时不能删除';
+
+  @override
+  String get readerTapSave => '保存';
+
+  @override
+  String get readerTapRestoreDefault => '恢复默认';
+
+  @override
+  String get readerTapRestoreDefaultQuestion => '恢复当前模式的默认点击区域？';
+
+  @override
+  String get readerTapChooseAction => '区域动作';
+
+  @override
+  String readerTapRegionNumber(int number) {
+    return '区域 $number';
+  }
+
+  @override
+  String get readerTapFullCanvas => '全屏画布';
+
+  @override
+  String get readerTapShowTools => '显示工具栏（可拖动）';
+
+  @override
+  String get readerTapToolbarRequired => '每种模式至少保留一个显示／隐藏工具栏的区域';
+
+  @override
+  String get readerTapDiscardQuestion => '放弃未保存的点击区域修改？';
+
+  @override
+  String readerTapSaveFailed(String error) {
+    return '保存失败：$error';
+  }
+
+  @override
+  String readerTapActionFailed(String error) {
+    return '操作失败：$error';
+  }
+
+  @override
   String get readerSettingsTitle => '阅读设置';
 
   @override
@@ -2164,6 +2265,23 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get readerHorizontalImageScale => '横向图片大小';
+
+  @override
+  String get readerDesktopScrollWidth => '漫画列宽';
+
+  @override
+  String get readerDesktopPageScale => '翻页画面大小';
+
+  @override
+  String get readerDesktopFollowWindow => '跟随窗口';
+
+  @override
+  String get readerDesktopSizeReset => '恢复默认';
+
+  @override
+  String readerImageSizeSaveFailed(String error) {
+    return '保存画面大小失败：$error';
+  }
 
   @override
   String get readerAutoScroll => '自动滚动';
@@ -2217,6 +2335,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get readerLongPressZoomPanSensitivity => '拖动灵敏度';
+
+  @override
+  String get readerLongPressZoomHoldDuration => '触发时长';
 
   @override
   String get readerStatusOverlay => '状态显示';
@@ -3691,6 +3812,82 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backupEmptyCategory => '没有内容，恢复后将清空';
 
   @override
+  String get backupAutoSyncTitle => '自动同步最近配置变化';
+
+  @override
+  String get backupAutoSyncWindowTitle => '同步时间窗口';
+
+  @override
+  String get backupAutoSyncWindowDialogHint => '仅自动恢复此时间内其他设备上传的最新备份。';
+
+  @override
+  String backupAutoSyncWindowMinutes(int minutes) {
+    return '最近 $minutes 分钟';
+  }
+
+  @override
+  String backupAutoSyncWindowHours(int hours) {
+    return '最近 $hours 小时';
+  }
+
+  @override
+  String get backupAutoSyncWindowCustom => '自定义（分钟）';
+
+  @override
+  String get backupAutoSyncWindowInvalid => '请输入 1 到 10080 之间的整数';
+
+  @override
+  String backupAutoSyncRestored(String time) {
+    return '已自动同步 $time 的配置';
+  }
+
+  @override
+  String get backupAutoSyncSkippedNoPassword => '发现其他设备的加密备份，但本机未保存密码，请前往备份页处理';
+
+  @override
+  String get backupAutoSyncSkippedWrongPassword =>
+      '发现其他设备的加密备份，但本机密码不匹配，请前往备份页处理';
+
+  @override
+  String backupAutoSyncFailed(String reason) {
+    return '自动同步失败：$reason';
+  }
+
+  @override
+  String backupAutoSyncStatusRestored(String time) {
+    return '上次同步：$time（已恢复）';
+  }
+
+  @override
+  String backupAutoSyncStatusUpToDate(String time) {
+    return '上次检查：$time（已是最新）';
+  }
+
+  @override
+  String backupAutoSyncStatusNoPassword(String time) {
+    return '上次检查：$time（加密备份缺少密码）';
+  }
+
+  @override
+  String backupAutoSyncStatusWrongPassword(String time) {
+    return '上次检查：$time（加密备份密码不匹配）';
+  }
+
+  @override
+  String backupAutoSyncStatusFailed(String time) {
+    return '上次检查：$time（失败）';
+  }
+
+  @override
+  String get backupRemoteFilesSection => '远端备份';
+
+  @override
+  String get backupAutomationSection => '自动同步与定时备份';
+
+  @override
+  String get backupWebDavSettingsSection => 'WebDAV 设置';
+
+  @override
   String get novelBookshelf => '小说书架';
 
   @override
@@ -3698,6 +3895,52 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get epubLibraryTitle => '本地书库';
+
+  @override
+  String get epubMergeWorks => '合并';
+
+  @override
+  String get epubMergeWorksTitle => '合并为一本小说';
+
+  @override
+  String get epubMergeWorksSuccess => '已合并';
+
+  @override
+  String get epubGroupName => '书名';
+
+  @override
+  String get epubGroupNameRequired => '请输入书名';
+
+  @override
+  String get epubChooseGroupName => '选择已有书名';
+
+  @override
+  String get epubRenameGroup => '修改书名';
+
+  @override
+  String get epubReorderVolumes => '调整卷顺序';
+
+  @override
+  String get epubMoveVolumeUp => '上移';
+
+  @override
+  String get epubMoveVolumeDown => '下移';
+
+  @override
+  String get epubDragVolume => '拖动排序';
+
+  @override
+  String get epubDetachVolumes => '移出分组';
+
+  @override
+  String epubDetachVolumesConfirm(int count) {
+    return '将选中的 $count 卷分别移为独立书籍？文件、阅读进度和书签不变。';
+  }
+
+  @override
+  String epubDetachVolumesSuccess(int count) {
+    return '已移出 $count 卷';
+  }
 
   @override
   String get bookshelfLocalTab => '本地';
@@ -4448,6 +4691,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
+  String get localHistorySwipeToDeleteHint => '左滑可刪除';
+
+  @override
   String localHistoryPageProgress(int page, int total) {
     return '第 $page / $total 頁';
   }
@@ -4711,6 +4957,17 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get comicDetailDisableAutoLocate => '關閉自動定位上次閱讀章節';
+
+  @override
+  String get novelDetailGridLayout => '切換為網格佈局';
+
+  @override
+  String get novelDetailListLayout => '切換為列表佈局';
+
+  @override
+  String novelDetailChapterCount(int count) {
+    return '$count 章';
+  }
 
   @override
   String get openDownloadFolder => '開啟下載位置';
@@ -5665,6 +5922,12 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get bookmarksTitle => '書籤';
 
   @override
+  String get sideNavBrowseLabel => '瀏覽';
+
+  @override
+  String get sideNavDownloadLabel => '下載';
+
+  @override
   String bookmarksTabClearContent(String type) {
     return '確定清空所有$type書籤？';
   }
@@ -6555,6 +6818,87 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get comicCommentExpandFullText => '展開全文';
 
   @override
+  String get readerTapRegionsTitle => '點擊區域';
+
+  @override
+  String get readerTapActionNone => '無動作';
+
+  @override
+  String get readerTapActionToolbar => '顯示／隱藏工具列';
+
+  @override
+  String get readerTapActionBackward => '上一頁';
+
+  @override
+  String get readerTapActionForward => '下一頁';
+
+  @override
+  String get readerTapActionPreviousChapter => '上一話';
+
+  @override
+  String get readerTapActionNextChapter => '下一話';
+
+  @override
+  String get readerTapSplitHorizontal => '橫切';
+
+  @override
+  String get readerTapSplitVertical => '豎切';
+
+  @override
+  String get readerTapPresetVerticalThirds => '豎切三等分';
+
+  @override
+  String get readerTapPresetHorizontalThirds => '橫切三等分';
+
+  @override
+  String get readerTapPresetGrid => '九宮格';
+
+  @override
+  String get readerTapDeleteRegion => '刪除';
+
+  @override
+  String get readerTapDeleteUnavailable => '選中區域後可刪除；最後一個區域或同級鄰區已細分時不能刪除';
+
+  @override
+  String get readerTapSave => '儲存';
+
+  @override
+  String get readerTapRestoreDefault => '恢復預設';
+
+  @override
+  String get readerTapRestoreDefaultQuestion => '恢復目前模式的預設點擊區域？';
+
+  @override
+  String get readerTapChooseAction => '區域動作';
+
+  @override
+  String readerTapRegionNumber(int number) {
+    return '區域 $number';
+  }
+
+  @override
+  String get readerTapFullCanvas => '全螢幕畫布';
+
+  @override
+  String get readerTapShowTools => '顯示工具列（可拖動）';
+
+  @override
+  String get readerTapToolbarRequired => '每種模式至少保留一個顯示／隱藏工具列的區域';
+
+  @override
+  String get readerTapDiscardQuestion => '放棄尚未儲存的點擊區域修改？';
+
+  @override
+  String readerTapSaveFailed(String error) {
+    return '儲存失敗：$error';
+  }
+
+  @override
+  String readerTapActionFailed(String error) {
+    return '操作失敗：$error';
+  }
+
+  @override
   String get readerSettingsTitle => '閱讀設定';
 
   @override
@@ -6583,6 +6927,23 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get readerHorizontalImageScale => '橫向圖片大小';
+
+  @override
+  String get readerDesktopScrollWidth => '漫畫欄寬';
+
+  @override
+  String get readerDesktopPageScale => '翻頁畫面大小';
+
+  @override
+  String get readerDesktopFollowWindow => '跟隨視窗';
+
+  @override
+  String get readerDesktopSizeReset => '恢復預設';
+
+  @override
+  String readerImageSizeSaveFailed(String error) {
+    return '儲存畫面大小失敗：$error';
+  }
 
   @override
   String get readerAutoScroll => '自動捲動';
@@ -6636,6 +6997,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get readerLongPressZoomPanSensitivity => '拖動靈敏度';
+
+  @override
+  String get readerLongPressZoomHoldDuration => '觸發時長';
 
   @override
   String get readerStatusOverlay => '狀態顯示';
@@ -8111,6 +8475,82 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get backupEmptyCategory => '沒有內容，還原後將清空';
 
   @override
+  String get backupAutoSyncTitle => '自動同步最近設定變更';
+
+  @override
+  String get backupAutoSyncWindowTitle => '同步時間視窗';
+
+  @override
+  String get backupAutoSyncWindowDialogHint => '僅自動還原此時間內其他裝置上傳的最新備份。';
+
+  @override
+  String backupAutoSyncWindowMinutes(int minutes) {
+    return '最近 $minutes 分鐘';
+  }
+
+  @override
+  String backupAutoSyncWindowHours(int hours) {
+    return '最近 $hours 小時';
+  }
+
+  @override
+  String get backupAutoSyncWindowCustom => '自訂（分鐘）';
+
+  @override
+  String get backupAutoSyncWindowInvalid => '請輸入 1 到 10080 之間的整數';
+
+  @override
+  String backupAutoSyncRestored(String time) {
+    return '已自動同步 $time 的設定';
+  }
+
+  @override
+  String get backupAutoSyncSkippedNoPassword => '發現其他裝置的加密備份，但本機未儲存密碼，請前往備份頁處理';
+
+  @override
+  String get backupAutoSyncSkippedWrongPassword =>
+      '發現其他裝置的加密備份，但本機密碼不符，請前往備份頁處理';
+
+  @override
+  String backupAutoSyncFailed(String reason) {
+    return '自動同步失敗：$reason';
+  }
+
+  @override
+  String backupAutoSyncStatusRestored(String time) {
+    return '上次同步：$time（已還原）';
+  }
+
+  @override
+  String backupAutoSyncStatusUpToDate(String time) {
+    return '上次檢查：$time（已是最新）';
+  }
+
+  @override
+  String backupAutoSyncStatusNoPassword(String time) {
+    return '上次檢查：$time（加密備份缺少密碼）';
+  }
+
+  @override
+  String backupAutoSyncStatusWrongPassword(String time) {
+    return '上次檢查：$time（加密備份密碼不符）';
+  }
+
+  @override
+  String backupAutoSyncStatusFailed(String time) {
+    return '上次檢查：$time（失敗）';
+  }
+
+  @override
+  String get backupRemoteFilesSection => '遠端備份';
+
+  @override
+  String get backupAutomationSection => '自動同步與定時備份';
+
+  @override
+  String get backupWebDavSettingsSection => 'WebDAV 設定';
+
+  @override
   String get novelBookshelf => '小說書架';
 
   @override
@@ -8118,6 +8558,52 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get epubLibraryTitle => '本機書庫';
+
+  @override
+  String get epubMergeWorks => '合併';
+
+  @override
+  String get epubMergeWorksTitle => '合併為一本小說';
+
+  @override
+  String get epubMergeWorksSuccess => '已合併';
+
+  @override
+  String get epubGroupName => '書名';
+
+  @override
+  String get epubGroupNameRequired => '請輸入書名';
+
+  @override
+  String get epubChooseGroupName => '選擇已有書名';
+
+  @override
+  String get epubRenameGroup => '修改書名';
+
+  @override
+  String get epubReorderVolumes => '調整卷順序';
+
+  @override
+  String get epubMoveVolumeUp => '上移';
+
+  @override
+  String get epubMoveVolumeDown => '下移';
+
+  @override
+  String get epubDragVolume => '拖曳排序';
+
+  @override
+  String get epubDetachVolumes => '移出分組';
+
+  @override
+  String epubDetachVolumesConfirm(int count) {
+    return '將選取的 $count 卷分別移為獨立書籍？檔案、閱讀進度和書籤不變。';
+  }
+
+  @override
+  String epubDetachVolumesSuccess(int count) {
+    return '已移出 $count 卷';
+  }
 
   @override
   String get bookshelfLocalTab => '本機';

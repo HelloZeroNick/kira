@@ -9,6 +9,7 @@ import 'package:kira/l10n/app_localizations.dart';
 import 'package:kira/models/comment_settings.dart';
 import 'package:kira/models/novel.dart';
 import 'package:kira/models/novel_reading_progress.dart';
+import 'package:kira/models/reader_settings.dart';
 import 'package:kira/models/theme_settings.dart';
 import 'package:kira/models/user_manager.dart';
 import 'package:kira/pages/browse_history_page.dart';
@@ -488,7 +489,10 @@ Future<void> _tapAndSettle(WidgetTester tester, Finder finder) async {
 void main() {
   setUp(() async {
     setupSecureCredentialStoreForTest();
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'reader_novel_detail_list_layout': false,
+    });
+    await ReaderSettings().initFromPrefs(await SharedPreferences.getInstance());
     await ThemeSettings().initFromPrefs(
       await SharedPreferences.getInstance(),
       persistMigrations: false,
@@ -1286,9 +1290,11 @@ void main() {
     expect(h.readerExtra?.entryIndex, 7);
     h.router.pop();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('novel_history_actions_book')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('移除阅读记录'));
+    expect(find.byType(PopupMenuButton<String>), findsNothing);
+    await tester.drag(
+      find.byKey(const ValueKey('novel_history_dismiss_book')),
+      const Offset(-400, 0),
+    );
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(

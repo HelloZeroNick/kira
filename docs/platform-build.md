@@ -1,6 +1,20 @@
 # Platform Build Notes
 
-Windows / Android / iOS 构建配置、故障排查与验收边界。`CLAUDE.md` 只保留指针与硬性禁令；构建或平台配置变更前先读本文。
+Windows / Android / iOS / Linux 构建配置、故障排查与验收边界。`CLAUDE.md` 只保留指针与硬性禁令；构建或平台配置变更前先读本文。
+
+## 手动全量 Flutter 测试
+
+- 在 GitHub Actions 选择 **Full Flutter Tests → Run workflow**，选择分支后手动运行；入口为 `.github/workflows/flutter-tests.yml`，不随推送触发，也不构建或发布安装包。同一分支再次触发会取消前一次未完成的运行。
+- 使用 Ubuntu 24.04 x64，复用 `.github/actions/setup-flutter/action.yml` 的 SDK/依赖缓存、`.flutter-version` 与严格锁定依赖；按 Runner 可用 CPU 数并行跑完整 `test/`，不开覆盖率、不启动模拟器。具体耗时以 Actions 实测为准。
+- 结果摘要记录源码提交与测试状态；完整文本日志与 JSON 报告保留 14 天，测试失败仍上传报告并使任务失败。
+- 全量通过不代表所有平台通过：单元/Widget 测试通常模拟原生插件，不验证 Android、Windows、iOS 的原生编译、系统权限或实际渲染，也不运行 `integration_test/`。发布可让各平台共享同一源码 SHA、同一 SDK 与依赖锁的全量测试结果，但各平台仍须构建与必要烟测；不同提交的成功结果不可复用。
+- 发布前先提交并推送最终代码、版本与日志，在本入口测试该提交；全量通过后再给同一 SHA 打标签发布。测试后若增加提交，须重跑。发布 workflow 不执行或核验全量测试，漏跑不会自动阻止发布；iOS 仍保留静态分析、脚本校验、模拟器烟测和原生构建。
+
+本入口的配置与 shell 失败传播可在仓库根目录验证：
+
+```sh
+python -I -m unittest discover -s test/scripts -p 'flutter_tests_workflow_test.py' -v
+```
 
 ## Windows
 
@@ -28,7 +42,7 @@ Do **not** "fix" this by giving `MainActivity` a LAUNCHER intent-filter: that ad
 
 ### 工具链与原生启动
 
-- 正式版手动续发仍从不可变标签构建应用；仅从 workflow 提交单独读取 `scripts/ios_simulator.py`，不覆盖应用快照。产物附带应用与模拟器脚本各自的提交 SHA，全量测试与启动烟测照常执行。
+- 正式版手动续发仍从不可变标签构建应用；仅从 workflow 提交单独读取 `scripts/ios_simulator.py`，不覆盖应用快照。产物附带应用与模拟器脚本各自的提交 SHA，启动烟测照常执行。
 - Flutter 以 `.flutter-version` 为准；独立 Actions 使用 macOS 15 与 Xcode 26.3。Windows 只能跑 Dart/Widget 与脚本测试，不能代替 Xcode 编译或 iPhone 验收。
 - 最低 iOS **14.0**，统一于 `ios/Podfile`、Runner/RunnerTests 和 Project 的三种配置。锁定的 `file_picker_darwin` 要求 14，不通过降低插件声明绕过。
 - 项目在 `pubspec.yaml` 的 `flutter.config` 关闭 SwiftPM，使用 CocoaPods；Debug/Release/Profile 各自引用对应 Pods xcconfig，再引用 Generated 配置。首次 macOS 构建生成 `ios/Podfile.lock` 并保存为诊断 artifact；将真实生成的锁纳入版本控制后，后续构建按 deployment 模式检查，不在 Windows 伪造锁文件。
@@ -40,7 +54,7 @@ Do **not** "fix" this by giving `MainActivity` a LAUNCHER intent-filter: that ad
 
 - 非 beta 正式标签触发 `.github/workflows/release.yml`：与 Android、Windows 一起发布未签名 IPA，纳入正式 Release 的 `release.json`；不更新 `ios-build`。
 - Beta 标签或手动运行 `build-ci.yml` 时，Android 发布到 `CI`，iOS 发布到固定预发布 `ios-build`，两个任务独立。也可手动运行 `build-ios.yml` 单独发布 iOS Beta，`note` 为可选说明。`ios-build` 同版本附件覆盖、不同版本保留，全部上传成功后才更新说明。
-- 所有 iOS 发布复用 `build-ios-package.yml`。全量 `flutter test`、iOS 模拟器 `integration_test/ios_startup_test.dart`、静态分析、脚本校验、真机 Release 构建与 IPA 校验都必须通过，不能跳过。模拟器烟测使用实际插件和生产启动入口验证首帧，不代替重签后的真机验收。
+- 所有 iOS 发布复用 `build-ios-package.yml`。全量 Flutter 测试按上方手动入口在发布前独立完成，发布 workflow 不执行或核验；iOS 模拟器 `integration_test/ios_startup_test.dart`、静态分析、脚本校验、真机 Release 构建与 IPA 校验仍必须通过，不能跳过。模拟器烟测使用实际插件和生产启动入口验证首帧，不代替重签后的真机验收。
 - 真机构建明确使用 `lib/main.dart`。当前 Flutter 的 `flutter build ipa --no-codesign` 只生成 xcarchive，不导出 IPA；`scripts/package_ios.py` 在 macOS 将完整 app 放入 `Payload/Runner.app` 后封包，检查 device iOS arm64、版本、资源和解包结构，并生成 SHA-256。
 - 产物名为 `kira-<pubspec完整版本>-ios-unsigned.ipa`，同时保存 Actions artifact。iOS bundle 使用数字短版本和构建号；模拟器测试临时规范化 pubspec 版本后精确恢复，恢复失败阻止发布。
 - 无 Apple 证书签名的 IPA **不能直接安装**，需使用者自行重签/侧载；不接入 TestFlight。linker 的纯 ad-hoc 签名不等于 Apple 身份签名，不可把模拟器 app 或 xcarchive 改名后当 IPA 发布。
@@ -56,3 +70,28 @@ Do **not** "fix" this by giving `MainActivity` a LAUNCHER intent-filter: that ad
 - iOS 保留检查更新、更新卡片、红点、检查频率与镜像设置：稳定版检查 GitHub 最新正式 Release（`releases/latest`），beta 检查固定 `ios-build`（`releases/tags/ios-build`）。更新判断与卡片列表仅接受 `.ipa`，排除 APK 和校验文件，并提供手动下载；不显示自动下载并安装的「更新」按钮，下载后自行重签安装。Android beta 仍检查 `CI`，自动安装行为不变。
 
 首轮交付前至少检查 Actions 默认测试路径；重签后依次验收：冷启动和离线重启、COPY/WebView 登录、首次照片允许/拒绝与 WebP 保存、iPad 分享、图标切换、漫画/小说下载暂停续传、阅读位置恢复和 `kira://open/comic/...` 深链。模拟器新系统的通过不能代替 iOS 14 真机验证。
+
+## Linux（实验性）
+
+- Linux x86_64 构建由 `.github/workflows/build-linux.yml` 提供，使用 Ubuntu 24.04 Runner；Flutter 版本以应用快照的 `.flutter-version` 为准，依赖使用 `pubspec.lock` 严格锁定，可选注入 `COPY_AUTH_KEY`。
+- 正式版由 `.github/workflows/release.yml` 调用 Linux 构建，并通过独立的 `append-linux` job 追加 tar.gz 到同一 GitHub Release、更新 `release.json`。Linux 构建或追加失败不阻塞 Android、Windows、iOS 发布，也不撤回已发布的包；iOS 与 Linux 追加 job 共用并发组，串行更新清单。
+- 也可单独在 Actions 手动运行 Linux 工作流：留空 `tag_name` 时构建选中的提交，填写 `vX.Y.Z` 时补建已有正式标签。独立运行只保存 Actions Artifact，不修改 Release；要补发正式版附件，手动运行正式发布工作流并指定目标标签。
+- 标签须与 `pubspec.yaml` 版本一致，比较时忽略 `+构建号`。历史标签须已有 Linux 工程、`.flutter-version` 与 Flutter 构建配置；缺少这些配置时正式续发跳过 Linux。应用代码与依赖保持标签快照，包装/校验工具取不可变的工作流提交，两份源码 SHA 记录在任务摘要中。
+- 产物名为 `kira-<pubspec完整版本>-linux-x64.tar.gz`，包含完整 Flutter Linux bundle。Actions Artifact（`linux-x64`，保留 30 天）另附 `SHA256SUMS` 和 `source-commit.txt`；正式 Release 仅上传 tar.gz，校验值进入 `release.json`。
+- `scripts/package_linux.py` 的 `package` / `verify_release` 检查版本、SHA-256、源码 SHA、可执行入口、必要动态库与 Flutter 资源；追加前按构件 ID 下载并重新验证，不解压或执行下载包。续发不覆盖已发布的 Linux 安装包。
+- 解压后运行 `./kira`，无需安装 Flutter SDK；须保留完整的 `lib/` 和 `data/` 目录。仍需发行版提供兼容的 GTK、glibc 等运行时依赖，不保证所有发行版、显示后端及平台插件的兼容性。
+- PR #41 贡献者报告已在 Arch Linux / Niri / Wayland 环境验证启动、缩放、登录、漫画及轻小说等核心功能；Niri 1.5 倍缩放下 XWayland 内容偏小，原生 Wayland 正常。该报告不代替后续版本的构建与运行验收。
+
+### 可选无窗口装饰模式
+
+Linux 端默认保留 GTK Runner 原有的窗口装饰行为。对于 Niri 等由窗口管理器负责窗口操作的桌面环境，可以通过环境变量主动请求无装饰窗口：
+
+```bash
+KIRA_NO_CSD=1 ./kira
+```
+
+仅在 `KIRA_NO_CSD` 的值为 `1` 时启用，未设置或使用其他值时均保留原有行为。
+
+启用后，Linux Runner 不再创建自定义 GTK HeaderBar，并通过 `gtk_window_set_decorated()` 请求关闭窗口装饰。窗口装饰的最终表现取决于 GTK 后端和窗口管理器；使用者需要确保能够通过桌面环境提供的快捷键等方式操作和关闭窗口。
+
+如需恢复默认窗口装饰，取消该环境变量并重新启动应用即可。

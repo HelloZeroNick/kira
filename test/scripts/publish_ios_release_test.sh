@@ -8,7 +8,6 @@ export GITHUB_REPOSITORY=test/repo
 export GITHUB_SHA=0123456789abcdef0123456789abcdef01234567
 export GITHUB_RUN_ID=12345 GITHUB_RUN_ATTEMPT=2
 export VERIFY_ANALYSIS=success VERIFY_SCRIPTS=success
-export FLUTTER_TESTS=success SIMULATOR_TEST=success
 export TEST_PUBSPEC_VERSION
 TEST_PUBSPEC_VERSION=$(python3 -I -c '
 import importlib.util
@@ -68,7 +67,6 @@ setup_case() {
   TEST_DIR=$(mktemp -d "$TEST_ROOT/case.XXXXXX")
   export TEST_DIR MOCK_STATUS=200 MOCK_UPLOAD_EXIT=0 MOCK_SECOND_UPLOAD_EXIT=0
   export VERIFY_ANALYSIS=success VERIFY_SCRIPTS=success
-  export FLUTTER_TESTS=success SIMULATOR_TEST=success
   mkdir "$TEST_DIR/artifacts"
   : > "$TEST_DIR/gh.log"
   export NOTE='$(touch "'"$TEST_DIR"'/injected"); `uname`; "quoted"; single '\''quote'\''
@@ -108,6 +106,7 @@ verify_notes() {
   [[ "$notes" == *'Flutter 3.44.2'*'Xcode 26.3'* ]]
   [[ "$notes" == *'未签名'*'不能直接安装'*'重签'* ]]
   [[ "$notes" == *'OrderedSet (6.0.3)'* ]]
+  [[ "$notes" != *'全量 Flutter 测试：通过'* ]]
 }
 
 setup_case
@@ -189,11 +188,11 @@ printf 'PASS: missing/ambiguous IPA and missing/bad checksum fail before any Git
 
 for status in skipped failure cancelled ''; do
   setup_case
-  FLUTTER_TESTS="$status"
-  expect_asset_failure 'Unexpected full Flutter test status'
+  VERIFY_ANALYSIS="$status"
+  expect_asset_failure 'Static analysis did not pass'
 
   setup_case
-  SIMULATOR_TEST="$status"
-  expect_asset_failure 'Unexpected iOS simulator test status'
+  VERIFY_SCRIPTS="$status"
+  expect_asset_failure 'Script/configuration contracts did not pass'
 done
-printf 'PASS: skipped, failed, cancelled, or missing Flutter tests or simulator smoke prevent publishing\n'
+printf 'PASS: skipped, failed, cancelled, or missing analysis or script contracts prevent publishing\n'

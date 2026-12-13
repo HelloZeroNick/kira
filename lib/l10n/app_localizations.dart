@@ -133,6 +133,12 @@ abstract class AppLocalizations {
   /// **'共 {count} 条阅读记录'**
   String localHistoryTotal(int count);
 
+  /// No description provided for @localHistorySwipeToDeleteHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'左滑可删除'**
+  String get localHistorySwipeToDeleteHint;
+
   /// No description provided for @localHistoryPageProgress.
   ///
   /// In zh, this message translates to:
@@ -612,6 +618,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'关闭自动定位上次阅读章节'**
   String get comicDetailDisableAutoLocate;
+
+  /// No description provided for @novelDetailGridLayout.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换为网格布局'**
+  String get novelDetailGridLayout;
+
+  /// No description provided for @novelDetailListLayout.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换为列表布局'**
+  String get novelDetailListLayout;
+
+  /// No description provided for @novelDetailChapterCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 章'**
+  String novelDetailChapterCount(int count);
 
   /// No description provided for @openDownloadFolder.
   ///
@@ -2341,6 +2365,18 @@ abstract class AppLocalizations {
   /// **'书签'**
   String get bookmarksTitle;
 
+  /// No description provided for @sideNavBrowseLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'浏览'**
+  String get sideNavBrowseLabel;
+
+  /// No description provided for @sideNavDownloadLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载'**
+  String get sideNavDownloadLabel;
+
   /// No description provided for @bookmarksTabClearContent.
   ///
   /// In zh, this message translates to:
@@ -3924,6 +3960,156 @@ abstract class AppLocalizations {
   /// **'展开全文'**
   String get comicCommentExpandFullText;
 
+  /// No description provided for @readerTapRegionsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击区域'**
+  String get readerTapRegionsTitle;
+
+  /// No description provided for @readerTapActionNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'无动作'**
+  String get readerTapActionNone;
+
+  /// No description provided for @readerTapActionToolbar.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示／隐藏工具栏'**
+  String get readerTapActionToolbar;
+
+  /// No description provided for @readerTapActionBackward.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一页'**
+  String get readerTapActionBackward;
+
+  /// No description provided for @readerTapActionForward.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一页'**
+  String get readerTapActionForward;
+
+  /// No description provided for @readerTapActionPreviousChapter.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一话'**
+  String get readerTapActionPreviousChapter;
+
+  /// No description provided for @readerTapActionNextChapter.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一话'**
+  String get readerTapActionNextChapter;
+
+  /// No description provided for @readerTapSplitHorizontal.
+  ///
+  /// In zh, this message translates to:
+  /// **'横切'**
+  String get readerTapSplitHorizontal;
+
+  /// No description provided for @readerTapSplitVertical.
+  ///
+  /// In zh, this message translates to:
+  /// **'竖切'**
+  String get readerTapSplitVertical;
+
+  /// No description provided for @readerTapPresetVerticalThirds.
+  ///
+  /// In zh, this message translates to:
+  /// **'竖切三等分'**
+  String get readerTapPresetVerticalThirds;
+
+  /// No description provided for @readerTapPresetHorizontalThirds.
+  ///
+  /// In zh, this message translates to:
+  /// **'横切三等分'**
+  String get readerTapPresetHorizontalThirds;
+
+  /// No description provided for @readerTapPresetGrid.
+  ///
+  /// In zh, this message translates to:
+  /// **'九宫格'**
+  String get readerTapPresetGrid;
+
+  /// No description provided for @readerTapDeleteRegion.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除'**
+  String get readerTapDeleteRegion;
+
+  /// No description provided for @readerTapDeleteUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'选中区域后可删除；最后一个区域或同级邻区已细分时不能删除'**
+  String get readerTapDeleteUnavailable;
+
+  /// No description provided for @readerTapSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存'**
+  String get readerTapSave;
+
+  /// No description provided for @readerTapRestoreDefault.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复默认'**
+  String get readerTapRestoreDefault;
+
+  /// No description provided for @readerTapRestoreDefaultQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复当前模式的默认点击区域？'**
+  String get readerTapRestoreDefaultQuestion;
+
+  /// No description provided for @readerTapChooseAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'区域动作'**
+  String get readerTapChooseAction;
+
+  /// No description provided for @readerTapRegionNumber.
+  ///
+  /// In zh, this message translates to:
+  /// **'区域 {number}'**
+  String readerTapRegionNumber(int number);
+
+  /// No description provided for @readerTapFullCanvas.
+  ///
+  /// In zh, this message translates to:
+  /// **'全屏画布'**
+  String get readerTapFullCanvas;
+
+  /// No description provided for @readerTapShowTools.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示工具栏（可拖动）'**
+  String get readerTapShowTools;
+
+  /// No description provided for @readerTapToolbarRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'每种模式至少保留一个显示／隐藏工具栏的区域'**
+  String get readerTapToolbarRequired;
+
+  /// No description provided for @readerTapDiscardQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'放弃未保存的点击区域修改？'**
+  String get readerTapDiscardQuestion;
+
+  /// No description provided for @readerTapSaveFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存失败：{error}'**
+  String readerTapSaveFailed(String error);
+
+  /// No description provided for @readerTapActionFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作失败：{error}'**
+  String readerTapActionFailed(String error);
+
   /// No description provided for @readerSettingsTitle.
   ///
   /// In zh, this message translates to:
@@ -3983,6 +4169,36 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'横向图片大小'**
   String get readerHorizontalImageScale;
+
+  /// No description provided for @readerDesktopScrollWidth.
+  ///
+  /// In zh, this message translates to:
+  /// **'漫画列宽'**
+  String get readerDesktopScrollWidth;
+
+  /// No description provided for @readerDesktopPageScale.
+  ///
+  /// In zh, this message translates to:
+  /// **'翻页画面大小'**
+  String get readerDesktopPageScale;
+
+  /// No description provided for @readerDesktopFollowWindow.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟随窗口'**
+  String get readerDesktopFollowWindow;
+
+  /// No description provided for @readerDesktopSizeReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复默认'**
+  String get readerDesktopSizeReset;
+
+  /// No description provided for @readerImageSizeSaveFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存画面大小失败：{error}'**
+  String readerImageSizeSaveFailed(String error);
 
   /// No description provided for @readerAutoScroll.
   ///
@@ -4085,6 +4301,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'拖动灵敏度'**
   String get readerLongPressZoomPanSensitivity;
+
+  /// No description provided for @readerLongPressZoomHoldDuration.
+  ///
+  /// In zh, this message translates to:
+  /// **'触发时长'**
+  String get readerLongPressZoomHoldDuration;
 
   /// No description provided for @readerStatusOverlay.
   ///
@@ -6749,6 +6971,120 @@ abstract class AppLocalizations {
   /// **'没有内容，恢复后将清空'**
   String get backupEmptyCategory;
 
+  /// No description provided for @backupAutoSyncTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动同步最近配置变化'**
+  String get backupAutoSyncTitle;
+
+  /// No description provided for @backupAutoSyncWindowTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'同步时间窗口'**
+  String get backupAutoSyncWindowTitle;
+
+  /// No description provided for @backupAutoSyncWindowDialogHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅自动恢复此时间内其他设备上传的最新备份。'**
+  String get backupAutoSyncWindowDialogHint;
+
+  /// No description provided for @backupAutoSyncWindowMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近 {minutes} 分钟'**
+  String backupAutoSyncWindowMinutes(int minutes);
+
+  /// No description provided for @backupAutoSyncWindowHours.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近 {hours} 小时'**
+  String backupAutoSyncWindowHours(int hours);
+
+  /// No description provided for @backupAutoSyncWindowCustom.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义（分钟）'**
+  String get backupAutoSyncWindowCustom;
+
+  /// No description provided for @backupAutoSyncWindowInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入 1 到 10080 之间的整数'**
+  String get backupAutoSyncWindowInvalid;
+
+  /// No description provided for @backupAutoSyncRestored.
+  ///
+  /// In zh, this message translates to:
+  /// **'已自动同步 {time} 的配置'**
+  String backupAutoSyncRestored(String time);
+
+  /// No description provided for @backupAutoSyncSkippedNoPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'发现其他设备的加密备份，但本机未保存密码，请前往备份页处理'**
+  String get backupAutoSyncSkippedNoPassword;
+
+  /// No description provided for @backupAutoSyncSkippedWrongPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'发现其他设备的加密备份，但本机密码不匹配，请前往备份页处理'**
+  String get backupAutoSyncSkippedWrongPassword;
+
+  /// No description provided for @backupAutoSyncFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动同步失败：{reason}'**
+  String backupAutoSyncFailed(String reason);
+
+  /// No description provided for @backupAutoSyncStatusRestored.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次同步：{time}（已恢复）'**
+  String backupAutoSyncStatusRestored(String time);
+
+  /// No description provided for @backupAutoSyncStatusUpToDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次检查：{time}（已是最新）'**
+  String backupAutoSyncStatusUpToDate(String time);
+
+  /// No description provided for @backupAutoSyncStatusNoPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次检查：{time}（加密备份缺少密码）'**
+  String backupAutoSyncStatusNoPassword(String time);
+
+  /// No description provided for @backupAutoSyncStatusWrongPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次检查：{time}（加密备份密码不匹配）'**
+  String backupAutoSyncStatusWrongPassword(String time);
+
+  /// No description provided for @backupAutoSyncStatusFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次检查：{time}（失败）'**
+  String backupAutoSyncStatusFailed(String time);
+
+  /// No description provided for @backupRemoteFilesSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'远端备份'**
+  String get backupRemoteFilesSection;
+
+  /// No description provided for @backupAutomationSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动同步与定时备份'**
+  String get backupAutomationSection;
+
+  /// No description provided for @backupWebDavSettingsSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'WebDAV 设置'**
+  String get backupWebDavSettingsSection;
+
   /// No description provided for @novelBookshelf.
   ///
   /// In zh, this message translates to:
@@ -6766,6 +7102,90 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'本地书库'**
   String get epubLibraryTitle;
+
+  /// No description provided for @epubMergeWorks.
+  ///
+  /// In zh, this message translates to:
+  /// **'合并'**
+  String get epubMergeWorks;
+
+  /// No description provided for @epubMergeWorksTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'合并为一本小说'**
+  String get epubMergeWorksTitle;
+
+  /// No description provided for @epubMergeWorksSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'已合并'**
+  String get epubMergeWorksSuccess;
+
+  /// No description provided for @epubGroupName.
+  ///
+  /// In zh, this message translates to:
+  /// **'书名'**
+  String get epubGroupName;
+
+  /// No description provided for @epubGroupNameRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入书名'**
+  String get epubGroupNameRequired;
+
+  /// No description provided for @epubChooseGroupName.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择已有书名'**
+  String get epubChooseGroupName;
+
+  /// No description provided for @epubRenameGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'修改书名'**
+  String get epubRenameGroup;
+
+  /// No description provided for @epubReorderVolumes.
+  ///
+  /// In zh, this message translates to:
+  /// **'调整卷顺序'**
+  String get epubReorderVolumes;
+
+  /// No description provided for @epubMoveVolumeUp.
+  ///
+  /// In zh, this message translates to:
+  /// **'上移'**
+  String get epubMoveVolumeUp;
+
+  /// No description provided for @epubMoveVolumeDown.
+  ///
+  /// In zh, this message translates to:
+  /// **'下移'**
+  String get epubMoveVolumeDown;
+
+  /// No description provided for @epubDragVolume.
+  ///
+  /// In zh, this message translates to:
+  /// **'拖动排序'**
+  String get epubDragVolume;
+
+  /// No description provided for @epubDetachVolumes.
+  ///
+  /// In zh, this message translates to:
+  /// **'移出分组'**
+  String get epubDetachVolumes;
+
+  /// No description provided for @epubDetachVolumesConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'将选中的 {count} 卷分别移为独立书籍？文件、阅读进度和书签不变。'**
+  String epubDetachVolumesConfirm(int count);
+
+  /// No description provided for @epubDetachVolumesSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'已移出 {count} 卷'**
+  String epubDetachVolumesSuccess(int count);
 
   /// No description provided for @bookshelfLocalTab.
   ///

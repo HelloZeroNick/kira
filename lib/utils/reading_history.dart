@@ -37,6 +37,9 @@ class ReadingHistory {
   /// 否则页面常驻（底部导航分支 State 不重建）时会一直停留在旧记录。
   static final ValueNotifier<int> changes = ValueNotifier<int>(0);
 
+  /// 外部备份恢复完成通知：供正在打开的阅读页识别并跳转到同步后的新进度。
+  static final ValueNotifier<int> restored = ValueNotifier<int>(0);
+
   static String _legacyKey(String pathWord) => '$_prefix$pathWord';
 
   static String _groupKey(String pathWord, String group) =>
@@ -55,6 +58,7 @@ class ReadingHistory {
     required String pathWord,
     String? group,
     String? comicName,
+    String? cover,
     required String chapterUuid,
     required String chapterName,
     int? chapterListPage,
@@ -72,6 +76,8 @@ class ReadingHistory {
     // 有些入口(书签等)拿不到漫画名,空值不能把已知的名字抹掉。
     final trimmedComicName = comicName?.trim() ?? '';
     if (trimmedComicName.isNotEmpty) entry.comicName = trimmedComicName;
+    final trimmedCover = cover?.trim() ?? '';
+    if (trimmedCover.isNotEmpty) entry.cover = trimmedCover;
     entry.chapterListPage = chapterListPage;
     entry.page = page;
     entry.totalPage = totalPage;
@@ -145,7 +151,10 @@ class ReadingHistory {
 
   static void resumeAfterRestore() => _restoring = false;
 
-  static void notifyRestored() => changes.value++;
+  static void notifyRestored() {
+    changes.value++;
+    restored.value++;
+  }
 
   static Future<void> _write(
     SharedPreferences prefs,
@@ -168,6 +177,10 @@ class ReadingHistory {
         'comicName': entry.comicName
       else if (existing?.comicName.isNotEmpty == true)
         'comicName': existing!.comicName,
+      if (entry.cover.isNotEmpty)
+        'cover': entry.cover
+      else if (existing?.cover.isNotEmpty == true)
+        'cover': existing!.cover,
       'chapterUuid': entry.chapterUuid,
       'chapterName': entry.chapterName,
       'chapterListPage': ?entry.chapterListPage,
@@ -434,6 +447,7 @@ class ReadingHistory {
         chapterUuid: chapterUuid,
         chapterName: jsonString(map, 'chapterName'),
         comicName: jsonString(map, 'comicName'),
+        cover: jsonString(map, 'cover'),
         chapterListPage: _readInt(map['chapterListPage']),
         page: _readInt(map['page']) ?? 1,
         totalPage: _readInt(map['totalPage']) ?? 0,
@@ -489,6 +503,7 @@ class _PendingSave {
   String chapterUuid = '';
   String chapterName = '';
   String comicName = '';
+  String cover = '';
   int? chapterListPage;
   int page = 1;
   int totalPage = 0;
@@ -508,6 +523,9 @@ class ReadingRecord {
   /// 漫画名,仅用于「继续阅读」副标题展示;旧记录没有这个字段,可能为空。
   final String comicName;
 
+  /// 封面 URL,仅用于本地阅读记录展示;旧记录没有这个字段,可能为空。
+  final String cover;
+
   /// 章节列表分页页码,0-based;旧记录可能为空。
   final int? chapterListPage;
   final int page;
@@ -520,6 +538,7 @@ class ReadingRecord {
     required this.chapterUuid,
     required this.chapterName,
     this.comicName = '',
+    this.cover = '',
     this.chapterListPage,
     required this.page,
     this.totalPage = 0,

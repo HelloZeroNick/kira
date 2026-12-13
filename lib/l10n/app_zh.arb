@@ -7,6 +7,7 @@
   "localHistorySearchEmpty": "没有匹配的作品",
   "localHistoryTotal": "共 {count} 条阅读记录",
   "@localHistoryTotal": {"placeholders": {"count": {"type": "int"}}},
+  "localHistorySwipeToDeleteHint": "左滑可删除",
   "localHistoryPageProgress": "第 {page} / {total} 页",
   "@localHistoryPageProgress": {"placeholders": {"page": {"type": "int"}, "total": {"type": "int"}}},
   "localHistoryRemoveConfirm": "确定移除《{name}》的本机阅读进度和已读标记吗？不会删除下载内容、书签或在线记录。",
@@ -146,6 +147,14 @@
   "sortNormal": "正序（旧→新）",
   "comicDetailEnableAutoLocate": "开启自动定位上次阅读章节",
   "comicDetailDisableAutoLocate": "关闭自动定位上次阅读章节",
+  "novelDetailGridLayout": "切换为网格布局",
+  "novelDetailListLayout": "切换为列表布局",
+  "novelDetailChapterCount": "{count} 章",
+  "@novelDetailChapterCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
   "openDownloadFolder": "打开下载位置",
   "batchManage": "批量管理",
   "comicLabel": "漫画",
@@ -755,6 +764,8 @@
   "downloadCenterTitle": "下载中心",
   "browseHistoryTitle": "浏览记录",
   "bookmarksTitle": "书签",
+  "sideNavBrowseLabel": "浏览",
+  "sideNavDownloadLabel": "下载",
   "bookmarksTabClearContent": "确定清空所有{type}书签？",
   "@bookmarksTabClearContent": {
     "placeholders": {"type": {"type": "String"}}
@@ -1360,6 +1371,34 @@
   "comicCommentReplyPosted": "回复已发布",
   "comicCommentReplyButton": "回复",
   "comicCommentExpandFullText": "展开全文",
+  "readerTapRegionsTitle": "点击区域",
+  "readerTapActionNone": "无动作",
+  "readerTapActionToolbar": "显示／隐藏工具栏",
+  "readerTapActionBackward": "上一页",
+  "readerTapActionForward": "下一页",
+  "readerTapActionPreviousChapter": "上一话",
+  "readerTapActionNextChapter": "下一话",
+  "readerTapSplitHorizontal": "横切",
+  "readerTapSplitVertical": "竖切",
+  "readerTapPresetVerticalThirds": "竖切三等分",
+  "readerTapPresetHorizontalThirds": "横切三等分",
+  "readerTapPresetGrid": "九宫格",
+  "readerTapDeleteRegion": "删除",
+  "readerTapDeleteUnavailable": "选中区域后可删除；最后一个区域或同级邻区已细分时不能删除",
+  "readerTapSave": "保存",
+  "readerTapRestoreDefault": "恢复默认",
+  "readerTapRestoreDefaultQuestion": "恢复当前模式的默认点击区域？",
+  "readerTapChooseAction": "区域动作",
+  "readerTapRegionNumber": "区域 {number}",
+  "@readerTapRegionNumber": {"placeholders": {"number": {"type": "int"}}},
+  "readerTapFullCanvas": "全屏画布",
+  "readerTapShowTools": "显示工具栏（可拖动）",
+  "readerTapToolbarRequired": "每种模式至少保留一个显示／隐藏工具栏的区域",
+  "readerTapDiscardQuestion": "放弃未保存的点击区域修改？",
+  "readerTapSaveFailed": "保存失败：{error}",
+  "@readerTapSaveFailed": {"placeholders": {"error": {"type": "String"}}},
+  "readerTapActionFailed": "操作失败：{error}",
+  "@readerTapActionFailed": {"placeholders": {"error": {"type": "String"}}},
   "readerSettingsTitle": "阅读设置",
   "readerScrollMode": "滚动",
   "readerPageMode": "翻页",
@@ -1370,6 +1409,12 @@
   "readerContinuousReading": "连续阅读",
   "readerContinuousReadingDesc": "到末页后直接拼接下一话，上滑到顶拼接上一话，不重新加载",
   "readerHorizontalImageScale": "横向图片大小",
+  "readerDesktopScrollWidth": "漫画列宽",
+  "readerDesktopPageScale": "翻页画面大小",
+  "readerDesktopFollowWindow": "跟随窗口",
+  "readerDesktopSizeReset": "恢复默认",
+  "readerImageSizeSaveFailed": "保存画面大小失败：{error}",
+  "@readerImageSizeSaveFailed": {"placeholders": {"error": {"type": "String"}}},
   "readerAutoScroll": "自动滚动",
   "readerAutoScrollDesc": "开启后在导航栏显示自动滚动按钮",
   "readerAutoScrollDistance": "滚动幅度",
@@ -1394,6 +1439,7 @@
   "readerLongPressZoom": "长按缩放",
   "readerLongPressZoomDesc": "长按图片放大，按住移动可查看细节，松手恢复",
   "readerLongPressZoomPanSensitivity": "拖动灵敏度",
+  "readerLongPressZoomHoldDuration": "触发时长",
   "readerStatusOverlay": "状态显示",
   "readerStatusTime": "时间",
   "readerStatusNetwork": "网络",
@@ -2350,9 +2396,107 @@
   "backupWebDavConflict": "无法保存到此文件夹，原有备份未被覆盖。",
   "backupPreviewContents": "内容占比（压缩前）",
   "backupEmptyCategory": "没有内容，恢复后将清空",
+  "backupAutoSyncTitle": "自动同步最近配置变化",
+  "backupAutoSyncWindowTitle": "同步时间窗口",
+  "backupAutoSyncWindowDialogHint": "仅自动恢复此时间内其他设备上传的最新备份。",
+  "backupAutoSyncWindowMinutes": "最近 {minutes} 分钟",
+  "@backupAutoSyncWindowMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "backupAutoSyncWindowHours": "最近 {hours} 小时",
+  "@backupAutoSyncWindowHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "backupAutoSyncWindowCustom": "自定义（分钟）",
+  "backupAutoSyncWindowInvalid": "请输入 1 到 10080 之间的整数",
+  "backupAutoSyncRestored": "已自动同步 {time} 的配置",
+  "@backupAutoSyncRestored": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "backupAutoSyncSkippedNoPassword": "发现其他设备的加密备份，但本机未保存密码，请前往备份页处理",
+  "backupAutoSyncSkippedWrongPassword": "发现其他设备的加密备份，但本机密码不匹配，请前往备份页处理",
+  "backupAutoSyncFailed": "自动同步失败：{reason}",
+  "@backupAutoSyncFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "backupAutoSyncStatusRestored": "上次同步：{time}（已恢复）",
+  "@backupAutoSyncStatusRestored": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "backupAutoSyncStatusUpToDate": "上次检查：{time}（已是最新）",
+  "@backupAutoSyncStatusUpToDate": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "backupAutoSyncStatusNoPassword": "上次检查：{time}（加密备份缺少密码）",
+  "@backupAutoSyncStatusNoPassword": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "backupAutoSyncStatusWrongPassword": "上次检查：{time}（加密备份密码不匹配）",
+  "@backupAutoSyncStatusWrongPassword": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "backupAutoSyncStatusFailed": "上次检查：{time}（失败）",
+  "@backupAutoSyncStatusFailed": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "backupRemoteFilesSection": "远端备份",
+  "backupAutomationSection": "自动同步与定时备份",
+  "backupWebDavSettingsSection": "WebDAV 设置",
   "novelBookshelf": "小说书架",
   "novelSearchHint": "搜索轻小说",
   "epubLibraryTitle": "本地书库",
+  "epubMergeWorks": "合并",
+  "epubMergeWorksTitle": "合并为一本小说",
+  "epubMergeWorksSuccess": "已合并",
+  "epubGroupName": "书名",
+  "epubGroupNameRequired": "请输入书名",
+  "epubChooseGroupName": "选择已有书名",
+  "epubRenameGroup": "修改书名",
+  "epubReorderVolumes": "调整卷顺序",
+  "epubMoveVolumeUp": "上移",
+  "epubMoveVolumeDown": "下移",
+  "epubDragVolume": "拖动排序",
+  "epubDetachVolumes": "移出分组",
+  "epubDetachVolumesConfirm": "将选中的 {count} 卷分别移为独立书籍？文件、阅读进度和书签不变。",
+  "@epubDetachVolumesConfirm": {"placeholders": {"count": {"type": "int"}}},
+  "epubDetachVolumesSuccess": "已移出 {count} 卷",
+  "@epubDetachVolumesSuccess": {"placeholders": {"count": {"type": "int"}}},
   "bookshelfLocalTab": "本地",
   "bookshelfLocalImportedSection": "本地导入",
   "bookshelfLocalStateFailed": "折叠状态出错：{error}",

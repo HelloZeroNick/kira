@@ -2,9 +2,14 @@ part of '../reader_page.dart';
 
 extension _ReaderChapterData on _ReaderPageState {
   Future<dynamic> _handleVolumeMethod(MethodCall call) async {
-    if (!_user.readerVolumeKey || !_isPageMode || _detail == null) return;
-    if (call.method == 'volumeUp') _prevPage();
-    if (call.method == 'volumeDown') _nextPage();
+    if (!_user.readerVolumeKey ||
+        !_isPageMode ||
+        _detail == null ||
+        _editingTapRegions) {
+      return;
+    }
+    if (call.method == 'volumeUp') unawaited(_prevPage());
+    if (call.method == 'volumeDown') unawaited(_nextPage());
   }
 
   void _updateVolumeIntercept() {
@@ -77,7 +82,11 @@ extension _ReaderChapterData on _ReaderPageState {
     }
   }
 
-  Future<void> _loadChapter({bool forceRefresh = false}) async {
+  Future<void> _loadChapter({
+    bool forceRefresh = false,
+    int? initialPage,
+    bool saveHistory = true,
+  }) async {
     if (forceRefresh && _refreshingChapter) return;
     final previousPage = _currentPage;
     _setState(() {
@@ -106,8 +115,10 @@ extension _ReaderChapterData on _ReaderPageState {
         throw StateError('Chapter has no readable pages');
       }
       if (!mounted) return;
-      // 首次加载且有 initialPage 参数时跳到指定页
-      final startPage = forceRefresh
+      // 首次加载或外部同步指定页码时跳到目标页。
+      final startPage = initialPage != null
+          ? initialPage.clamp(1, detail.contents.length)
+          : forceRefresh
           ? previousPage.clamp(1, detail.contents.length)
           : (_isFirstLoad && widget.initialPage > 1
                 ? widget.initialPage.clamp(1, detail.contents.length)
@@ -172,7 +183,7 @@ extension _ReaderChapterData on _ReaderPageState {
         });
       }
       _autoAdvancingChapter = false;
-      _saveReadingHistory();
+      if (saveHistory) _saveReadingHistory();
       unawaited(_preloadComments());
       // 提前读取漫画名/标签，让图片加载统计埋点能尽早拿到完整 meta。
       unawaited(_comicMetaFromCache());
@@ -276,6 +287,26 @@ extension _ReaderChapterData on _ReaderPageState {
     if (mounted) _setState(() {});
   }
 
+  void _onReadingHistoryRestored() {
+    unawaited(_syncRestoredComicProgress());
+  }
+
+  Future<void> _syncRestoredComicProgress() async {
+    var group = widget.group;
+    if (group == null || group.trim().isEmpty) {
+      group = _cachedSelectedGroup ?? ReadingHistory.defaultGroup;
+    }
+    final record =
+        await ReadingHistory.get(widget.pathWord, group: group) ??
+        await ReadingHistory.latestForComic(widget.pathWord);
+    if (!mounted || record == null || record.chapterUuid.isEmpty) return;
+    if (record.chapterUuid == _currentUuid && record.page == _currentPage) {
+      return;
+    }
+    _currentUuid = record.chapterUuid;
+    await _loadChapter(initialPage: record.page, saveHistory: false);
+  }
+
   Future<void> _toggleBookmark() async {
     final detail = _detail;
     if (detail == null) return;
@@ -316,6 +347,8 @@ extension _ReaderChapterData on _ReaderPageState {
       if (cachedGroup.isNotEmpty) _cachedSelectedGroup = cachedGroup;
       final name = comic?.name ?? '';
       if (name.isNotEmpty) _cachedComicName = name;
+      final cover = comic?.cover ?? '';
+      if (cover.isNotEmpty) _cachedComicCover = cover;
       // 显式类别避免 ?. 链推断为 List<dynamic>
       var tags = const <String>[];
       if (comic != null) {
@@ -364,6 +397,7 @@ extension _ReaderChapterData on _ReaderPageState {
       comicName: widget.comicName?.trim().isNotEmpty == true
           ? widget.comicName!.trim()
           : _cachedComicName?.trim() ?? '',
+      cover: _cachedComicCover?.trim() ?? '',
       chapterUuid: _currentUuid,
       chapterName: _detail?.name ?? widget.chapterName,
       chapterListPage: widget.chapterListPage,

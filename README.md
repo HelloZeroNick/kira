@@ -11,7 +11,6 @@
   <img alt="GitHub Issues or Pull Requests" src="https://img.shields.io/github/issues/HelloZeroNick/kira">
   <img src="https://img.shields.io/github/stars/HelloZeroNick/kira" alt="Stars"/>
   <img src="https://img.shields.io/github/downloads/HelloZeroNick/kira/latest/total">
-  <a href="https://qm.qq.com/q/rezw7xWuK4"><img src="https://img.shields.io/badge/%E4%BA%A4%E6%B5%81%E7%BE%A4-white?logo=QQ" alt="QQ Group"/></a>
 </p>
 
 <p align="center">
@@ -63,12 +62,12 @@
   <summary>查看更多截图</summary>
 <table>
   <tr>
-    <td><img src="https://files.seeusercontent.com/2026/10/26/yPa3/1.jpg"/></td>
-    <td><img src="https://files.seeusercontent.com/2026/10/26/hMo3/2.jpg"/></td>
+    <td><img src="https://kira.caolib.qzz.io/screenshots/reading-edition/discover.webp"/></td>
+    <td><img src="https://kira.caolib.qzz.io/screenshots/reading-edition/reader.webp"/></td>
   </tr>
   <tr>
-    <td><img src="https://files.seeusercontent.com/2026/10/26/j3jM/3.jpg"/></td>
-    <td><img src="https://files.seeusercontent.com/2026/10/26/gMh0/4.jpg"/></td>
+    <td><img src="https://kira.caolib.qzz.io/screenshots/reading-edition/novels.webp"/></td>
+    <td><img src="https://kira.caolib.qzz.io/screenshots/reading-edition/novel-reader.webp"/></td>
   </tr>
 </table>
 </details>

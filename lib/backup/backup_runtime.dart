@@ -1,8 +1,10 @@
 import '../api/api_client.dart';
 import '../models/user_manager.dart';
+import '../repositories/epub_grouping_store.dart';
 import '../utils/bookmark_store.dart';
 import '../utils/network_auto_test_scheduler.dart';
 import '../utils/novel_bookmark_store.dart';
+import '../utils/novel_reading_store.dart';
 import '../utils/reading_history.dart';
 import '../utils/reading_stats.dart';
 import '../utils/settings_reload.dart';
@@ -20,9 +22,11 @@ class SettingsBackupRuntime implements BackupRuntime {
   Future<void> flush() async {
     await Future.wait([
       ReadingHistory.flush(),
+      NovelReadingStore.flush(),
       ReadingStats.flush(),
       BookmarkStore().flush(),
       NovelBookmarkStore().flush(),
+      EpubGroupingStore().flush(),
     ]);
   }
 
@@ -32,9 +36,11 @@ class SettingsBackupRuntime implements BackupRuntime {
     await UserManager().pauseAccountMutationsForRestore();
     await Future.wait([
       ReadingHistory.pauseForRestore(),
+      NovelReadingStore.pauseForRestore(),
       ReadingStats.pauseForRestore(),
       BookmarkStore().pauseForRestore(),
       NovelBookmarkStore().pauseForRestore(),
+      EpubGroupingStore().pauseForRestore(),
     ]);
   }
 
@@ -46,6 +52,7 @@ class SettingsBackupRuntime implements BackupRuntime {
     await reloadRuntimeSettings(categories: categories, strict: true);
     if (categories.contains(BackupCategory.readingHistory)) {
       ReadingHistory.notifyRestored();
+      NovelReadingStore.notifyRestored();
     }
   }
 
@@ -54,8 +61,10 @@ class SettingsBackupRuntime implements BackupRuntime {
     NetworkAutoTestScheduler.resumeAfterRestore();
     UserManager().resumeAccountMutationsAfterRestore();
     ReadingHistory.resumeAfterRestore();
+    NovelReadingStore.resumeAfterRestore();
     ReadingStats.resumeAfterRestore();
     BookmarkStore().resumeAfterRestore();
     NovelBookmarkStore().resumeAfterRestore();
+    EpubGroupingStore().resumeAfterRestore();
   }
 }

@@ -1,31 +1,73 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/app_logger.dart';
 import 'prefs_store.dart';
 import 'reader_status_prefs.dart';
+import 'reader_tap_layout.dart';
+
+enum ReaderDesktopImageSize {
+  scrollWidth(400, 2400, 50),
+  pageScale(50, 100, 5);
+
+  const ReaderDesktopImageSize(this.min, this.max, this.step);
+
+  static const defaultPageScale = 100;
+
+  final int min;
+  final int max;
+  final int step;
+
+  int get divisions => (max - min) ~/ step;
+
+  int snap(double value) =>
+      ((value.clamp(min, max) / step).round() * step).clamp(min, max);
+
+  int stepFrom(double value, {required bool increase}) {
+    final units = value / step;
+    final next = increase ? units.floor() + 1 : units.ceil() - 1;
+    return (next * step).clamp(min, max);
+  }
+}
 
 /// Reader-specific settings, extracted from UserManager.
 ///
 /// Each field change notifies only the listeners of *this* store,
 /// not the entire app — enabling fine-grained rebuilds.
 class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
-  static final ReaderSettings _instance = ReaderSettings._();
+  static ReaderSettings _instance = ReaderSettings._();
   factory ReaderSettings() => _instance;
   ReaderSettings._();
+
+  /// 模拟冷启动，丢弃单例的内存状态和 prefs 缓存；仅供隔离测试使用。
+  @visibleForTesting
+  static void resetForTest() => _instance = ReaderSettings._();
 
   // ── Preference keys ────────────────────────────────────────────────
 
   static const _keyMode = 'reader_mode';
   static const _keyScrollDirection = 'reader_scroll_direction';
+  static const tapLayoutsKey = 'reader_tap_layouts_v1';
   static const _keyImageGap = 'reader_image_gap';
+  static const _keyHorizontalImageScale = 'reader_horizontal_image_scale';
+  static const _keyDesktopScrollImageWidth =
+      'reader_desktop_scroll_image_width';
+  static const _keyDesktopPageImageScale = 'reader_desktop_page_image_scale';
   static const _keyVolumeKey = 'reader_volume_key';
   static const _keyKeepScreenOn = 'reader_keep_screen_on';
   static const _keyInstantPageTurn = 'reader_instant_page_turn';
   static const _keyDoublePage = 'reader_double_page';
   static const _keyDoublePageCoverAlone = 'reader_double_page_cover_alone';
   static const _keyLongPressZoomEnabled = 'reader_long_press_zoom_enabled';
+  static const longPressZoomHoldDurationKey =
+      'reader_long_press_zoom_hold_duration_ms';
+  static const defaultLongPressZoomHoldDurationMs = 250;
+  static const minLongPressZoomHoldDurationMs = 100;
+  static const maxLongPressZoomHoldDurationMs = 1500;
+  static const longPressZoomHoldDurationStepMs = 50;
   static const _keyLongPressZoomPanSensitivity =
       'reader_long_press_zoom_pan_sensitivity';
   static const _keyPageRTL = 'reader_page_rtl';
@@ -39,6 +81,9 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
   static const _keyContinuousReading = 'reader_continuous_reading';
   static const _keyAutoLocateLastReadChapter =
       'reader_auto_locate_last_read_chapter';
+  static const _keyNovelDetailListLayout = 'reader_novel_detail_list_layout';
+  static const _keyNovelAutoLocateLastReadChapter =
+      'reader_novel_auto_locate_last_read_chapter';
   static const _keyViewerAutoRotateLandscape =
       'image_viewer_auto_rotate_landscape';
   static const _keyViewerLandscapeRotation = 'image_viewer_landscape_rotation';
@@ -77,6 +122,10 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
   static const _keyNovelReadingStatsSectionOrder =
       'reader_reading_stats_novel_section_order';
 
+  /// 横向滚动图片占视口高度的范围；100% 为原有默认值。
+  static const horizontalImageScaleMin = 0.5;
+  static const horizontalImageScaleMax = 1.0;
+
   /// 统计页三个组件的默认显示顺序（与开关独立）。
   static const List<String> defaultReadingStatsSectionOrder = [
     'overview',
@@ -97,13 +146,18 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
 
   int _mode = 0;
   int _scrollDirection = 2;
+  ReaderTapLayouts _tapLayouts = const ReaderTapLayouts();
   double _imageGap = 0.0;
+  double _horizontalImageScale = horizontalImageScaleMax;
+  int? _desktopScrollImageWidth;
+  int _desktopPageImageScale = ReaderDesktopImageSize.defaultPageScale;
   bool _volumeKey = true;
   bool _keepScreenOn = true;
   bool _instantPageTurn = false;
   bool _doublePage = false;
   bool _doublePageCoverAlone = true;
   bool _longPressZoomEnabled = true;
+  int _longPressZoomHoldDurationMs = defaultLongPressZoomHoldDurationMs;
   double _longPressZoomPanSensitivity = 2.0;
   bool _pageRTL = false;
   bool _pageVertical = false;
@@ -115,6 +169,8 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
   double _autoScrollDistance = 0.8;
   bool _continuousReading = true;
   bool _autoLocateLastReadChapter = false;
+  bool _novelDetailListLayout = true;
+  bool _novelAutoLocateLastReadChapter = false;
   bool _viewerAutoRotateLandscape = false;
   int _viewerLandscapeRotation = 1;
   int _imageLoadTimeout = 15;
@@ -166,13 +222,18 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
 
   int get mode => _mode;
   int get scrollDirection => _scrollDirection;
+  ReaderTapLayouts get tapLayouts => _tapLayouts;
   double get imageGap => _imageGap;
+  double get horizontalImageScale => _horizontalImageScale;
+  int? get desktopScrollImageWidth => _desktopScrollImageWidth;
+  int get desktopPageImageScale => _desktopPageImageScale;
   bool get volumeKey => _volumeKey;
   bool get keepScreenOn => _keepScreenOn;
   bool get instantPageTurn => _instantPageTurn;
   bool get doublePage => _doublePage;
   bool get doublePageCoverAlone => _doublePageCoverAlone;
   bool get longPressZoomEnabled => _longPressZoomEnabled;
+  int get longPressZoomHoldDurationMs => _longPressZoomHoldDurationMs;
   double get longPressZoomPanSensitivity => _longPressZoomPanSensitivity;
   bool get pageRTL => _pageRTL;
   bool get pageVertical => _pageVertical;
@@ -184,6 +245,8 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
   double get autoScrollDistance => _autoScrollDistance;
   bool get continuousReading => _continuousReading;
   bool get autoLocateLastReadChapter => _autoLocateLastReadChapter;
+  bool get novelDetailListLayout => _novelDetailListLayout;
+  bool get novelAutoLocateLastReadChapter => _novelAutoLocateLastReadChapter;
   bool get viewerAutoRotateLandscape => _viewerAutoRotateLandscape;
   int get viewerLandscapeRotation => _viewerLandscapeRotation;
   int get imageLoadTimeout => _imageLoadTimeout;
@@ -258,13 +321,33 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
     syncPrefs(prefs);
     _mode = prefs.getInt(_keyMode) ?? 0;
     _scrollDirection = prefs.getInt(_keyScrollDirection) ?? 2;
+    _tapLayouts = _readTapLayouts(prefs);
     _imageGap = prefs.getDouble(_keyImageGap) ?? 0.0;
+    final horizontalScale = prefs.get(_keyHorizontalImageScale);
+    _horizontalImageScale = horizontalScale is double
+        ? _clampHorizontalImageScale(horizontalScale)
+        : horizontalImageScaleMax;
+    final savedWidth = prefs.get(_keyDesktopScrollImageWidth);
+    _desktopScrollImageWidth = savedWidth is int
+        ? ReaderDesktopImageSize.scrollWidth.snap(savedWidth.toDouble())
+        : null;
+    final savedScale = prefs.get(_keyDesktopPageImageScale);
+    _desktopPageImageScale = savedScale is int
+        ? ReaderDesktopImageSize.pageScale.snap(savedScale.toDouble())
+        : ReaderDesktopImageSize.defaultPageScale;
     _volumeKey = prefs.getBool(_keyVolumeKey) ?? true;
     _keepScreenOn = prefs.getBool(_keyKeepScreenOn) ?? true;
     _instantPageTurn = prefs.getBool(_keyInstantPageTurn) ?? false;
     _doublePage = prefs.getBool(_keyDoublePage) ?? false;
     _doublePageCoverAlone = prefs.getBool(_keyDoublePageCoverAlone) ?? true;
     _longPressZoomEnabled = prefs.getBool(_keyLongPressZoomEnabled) ?? true;
+    final savedHoldDuration = prefs.get(longPressZoomHoldDurationKey);
+    _longPressZoomHoldDurationMs = savedHoldDuration is int
+        ? savedHoldDuration.clamp(
+            minLongPressZoomHoldDurationMs,
+            maxLongPressZoomHoldDurationMs,
+          )
+        : defaultLongPressZoomHoldDurationMs;
     _longPressZoomPanSensitivity =
         (prefs.getDouble(_keyLongPressZoomPanSensitivity) ?? 2.0).clamp(
           1.0,
@@ -286,6 +369,9 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
     _continuousReading = prefs.getBool(_keyContinuousReading) ?? true;
     _autoLocateLastReadChapter =
         prefs.getBool(_keyAutoLocateLastReadChapter) ?? false;
+    _novelDetailListLayout = prefs.getBool(_keyNovelDetailListLayout) ?? true;
+    _novelAutoLocateLastReadChapter =
+        prefs.getBool(_keyNovelAutoLocateLastReadChapter) ?? false;
     _viewerAutoRotateLandscape =
         prefs.getBool(_keyViewerAutoRotateLandscape) ?? false;
     final savedRotation = prefs.getInt(_keyViewerLandscapeRotation) ?? 1;
@@ -349,9 +435,83 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
     await setInt(_keyScrollDirection, value);
   }
 
+  Future<void> setTapLayouts(ReaderTapLayouts value) async {
+    value.validateForSave();
+    final json = value.toJson();
+    // 保存的数据必须能通过冷启动的解析边界，不能落盘后才回退为默认布局。
+    ReaderTapLayouts.fromJson(json);
+    final encoded = jsonEncode(json);
+    await _writeCheckedPreference(
+      tapLayoutsKey,
+      encoded,
+      shouldWrite: () => jsonEncode(_tapLayouts.toJson()) != encoded,
+      checkStoredValue: true,
+      onSaved: () => _tapLayouts = value,
+    );
+  }
+
+  ReaderTapLayouts _readTapLayouts(SharedPreferences prefs) {
+    try {
+      final raw = prefs.get(tapLayoutsKey);
+      if (raw == null) return const ReaderTapLayouts();
+      if (raw is! String) {
+        throw const FormatException('Reader tap layouts must be JSON text');
+      }
+      return ReaderTapLayouts.fromJson(jsonDecode(raw));
+    } catch (error, stack) {
+      unawaited(
+        AppLogger.instance.recordWarning(
+          error,
+          stackTrace: stack,
+          source: 'reader.settings.tapLayouts',
+        ),
+      );
+      // 坏备份/偏好只回退内存，不覆盖原记录，供用户后续排查或恢复。
+      return const ReaderTapLayouts();
+    }
+  }
+
   Future<void> setImageGap(double value) async {
     _imageGap = value;
     await setDouble(_keyImageGap, value);
+  }
+
+  static double _clampHorizontalImageScale(double value) =>
+      value.clamp(horizontalImageScaleMin, horizontalImageScaleMax);
+
+  Future<void> setHorizontalImageScale(double value) {
+    final scale = _clampHorizontalImageScale(value);
+    return _writeCheckedPreference(
+      _keyHorizontalImageScale,
+      scale,
+      shouldWrite: () => _horizontalImageScale != scale,
+      checkStoredValue: true,
+      onSaved: () => _horizontalImageScale = scale,
+    );
+  }
+
+  Future<void> setDesktopScrollImageWidth(int? value) {
+    final width = value == null
+        ? null
+        : ReaderDesktopImageSize.scrollWidth.snap(value.toDouble());
+    return _writeCheckedPreference(
+      _keyDesktopScrollImageWidth,
+      width,
+      shouldWrite: () => _desktopScrollImageWidth != width,
+      checkStoredValue: true,
+      onSaved: () => _desktopScrollImageWidth = width,
+    );
+  }
+
+  Future<void> setDesktopPageImageScale(int value) {
+    final scale = ReaderDesktopImageSize.pageScale.snap(value.toDouble());
+    return _writeCheckedPreference(
+      _keyDesktopPageImageScale,
+      scale == ReaderDesktopImageSize.defaultPageScale ? null : scale,
+      shouldWrite: () => _desktopPageImageScale != scale,
+      checkStoredValue: true,
+      onSaved: () => _desktopPageImageScale = scale,
+    );
   }
 
   Future<void> setVolumeKey(bool value) async {
@@ -386,6 +546,20 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
     if (_longPressZoomEnabled == value) return;
     _longPressZoomEnabled = value;
     await setBool(_keyLongPressZoomEnabled, value);
+  }
+
+  Future<void> setLongPressZoomHoldDurationMs(int value) {
+    final duration = value.clamp(
+      minLongPressZoomHoldDurationMs,
+      maxLongPressZoomHoldDurationMs,
+    );
+    return _writeCheckedPreference(
+      longPressZoomHoldDurationKey,
+      duration,
+      shouldWrite: () => _longPressZoomHoldDurationMs != duration,
+      checkStoredValue: true,
+      onSaved: () => _longPressZoomHoldDurationMs = duration,
+    );
   }
 
   Future<void> setLongPressZoomPanSensitivity(double value) async {
@@ -446,6 +620,21 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
         value,
         shouldWrite: () => _autoLocateLastReadChapter != value,
         onSaved: () => _autoLocateLastReadChapter = value,
+      );
+
+  Future<void> setNovelDetailListLayout(bool value) => _writeCheckedPreference(
+    _keyNovelDetailListLayout,
+    value,
+    shouldWrite: () => _novelDetailListLayout != value,
+    onSaved: () => _novelDetailListLayout = value,
+  );
+
+  Future<void> setNovelAutoLocateLastReadChapter(bool value) =>
+      _writeCheckedPreference(
+        _keyNovelAutoLocateLastReadChapter,
+        value,
+        shouldWrite: () => _novelAutoLocateLastReadChapter != value,
+        onSaved: () => _novelAutoLocateLastReadChapter = value,
       );
 
   Future<void> setViewerAutoRotateLandscape(bool value) async {
@@ -653,9 +842,10 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
 
   Future<void> _writeCheckedPreference(
     String key,
-    Object value, {
+    Object? value, {
     required bool Function() shouldWrite,
     required void Function() onSaved,
+    bool checkStoredValue = false,
   }) async {
     final previous = _checkedPreferenceWrites;
     final completed = Completer<void>();
@@ -663,13 +853,20 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
     _checkedPreferenceWrites = pending;
     try {
       if (previous != null) await previous;
-      if (!shouldWrite()) return;
+      if (!shouldWrite()) {
+        // 内存可能已回退到默认值；显式保存时仍需检查原始记录。
+        if (!checkStoredValue || (await prefs).get(key) == value) return;
+      }
       final storage = await prefs;
+      final original = storage.get(key);
       try {
         // PrefsStore 的通用 helper 不检查 bool 结果，此处直接检查落盘成功。
         final saved = await switch (value) {
+          null => storage.remove(key),
           bool() => storage.setBool(key, value),
           int() => storage.setInt(key, value),
+          double() => storage.setDouble(key, value),
+          String() => storage.setString(key, value),
           List<String>() => storage.setStringList(key, value),
           _ => throw ArgumentError.value(value, 'value'),
         };
@@ -682,7 +879,27 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
             source: 'reader.settings',
           ),
         );
-        // SharedPreferences 写失败也可能先改本地缓存，重载后再向调用者报错。
+        // 原生 prefs 可能在写盘失败前更新自身缓存，单靠 reload 不能回滚。
+        try {
+          final restored = await switch (original) {
+            null => storage.remove(key),
+            bool() => storage.setBool(key, original),
+            int() => storage.setInt(key, original),
+            double() => storage.setDouble(key, original),
+            String() => storage.setString(key, original),
+            List<String>() => storage.setStringList(key, original),
+            _ => throw ArgumentError.value(original, 'original'),
+          };
+          if (!restored) throw StateError('Failed to restore $key');
+        } catch (rollbackError, rollbackStack) {
+          unawaited(
+            AppLogger.instance.recordWarning(
+              rollbackError,
+              stackTrace: rollbackStack,
+              source: 'reader.settings.rollback',
+            ),
+          );
+        }
         try {
           await storage.reload();
         } catch (reloadError, reloadStack) {

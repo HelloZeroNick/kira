@@ -13,9 +13,11 @@ import 'package:material_color_utilities/palettes/tonal_palette.dart';
 import 'package:system_fonts/system_fonts.dart';
 
 import 'api/copy_settings_auto_updater.dart';
+import 'backup/backup_auto_sync.dart';
 import 'l10n/app_localizations.dart';
 import 'models/theme_settings.dart';
 import 'models/user_manager.dart';
+import 'pages/backup/backup_labels.dart';
 import 'providers/app_providers.dart';
 import 'providers/backup_providers.dart';
 import 'providers/epub_providers.dart';
@@ -39,6 +41,7 @@ import 'utils/novel_download_manager.dart';
 import 'utils/settings_backup.dart';
 import 'widgets/app_sheet.dart';
 import 'widgets/backup_recovery_app.dart';
+import 'widgets/chapter_list_action_style.dart';
 import 'widgets/startup_failure_app.dart';
 
 bool get isDesktop =>
@@ -333,6 +336,8 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
   // 每次 UserManager 通知（任意设置变化都会触发）都会重建 GoRouter，
   // 导致导航栈被重置到 initialLocation '/'（跳回首页）。
   late final GoRouter _router = createAppRouter();
+  late final BackupAutoSyncService _backupAutoSync;
+  Timer? _startupSyncTimer;
   EpubIncomingDocuments? _incomingEpubs;
 
   void _listenForEpubs() {
@@ -382,8 +387,12 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
     super.initState();
     _user.addListener(_onChanged);
     WidgetsBinding.instance.addObserver(this);
-    // 定时备份只在应用运行期间生效：启动后复查一次是否已到期。
-    ref.read(backupSchedulerProvider).start();
+    // 先尝试自动同步最近配置变化，再启动定时备份，避免旧设备抢先上传覆盖远端最新备份。
+    _backupAutoSync = ref.read(backupAutoSyncProvider);
+    _backupAutoSync.addEventListener(_onAutoSyncEvent);
+    _startupSyncTimer = Timer(const Duration(milliseconds: 1500), () {
+      unawaited(_runStartupSyncAndSchedule());
+    });
     ref.read(networkAutoTestSchedulerProvider).start();
     unawaited(
       DisplayModePreference.applyRefreshRate(_user.displayModeRefreshRate),
@@ -394,6 +403,45 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
       _listenForEpubs();
       unawaited(_checkSharedLinkClipboard());
     });
+  }
+
+  Future<void> _runStartupSyncAndSchedule() async {
+    if (!mounted) return;
+    await _backupAutoSync.checkNow(force: true);
+    if (!mounted) return;
+    ref.read(backupSchedulerProvider).start();
+  }
+
+  Future<void> _runResumeSyncAndSchedule() async {
+    await ref.read(backupAutoSyncProvider).checkNow();
+    if (!mounted) return;
+    ref.read(backupSchedulerProvider).poke();
+  }
+
+  void _onAutoSyncEvent(BackupAutoSyncEvent event) {
+    final messenger = _messengerKey.currentState;
+    final messengerContext = _messengerKey.currentContext;
+    if (messenger == null ||
+        messengerContext == null ||
+        !messengerContext.mounted) {
+      return;
+    }
+    final l10n = AppLocalizations.of(messengerContext)!;
+    final message = formatAutoSyncEventMessage(event, l10n);
+    final isError = event.kind == BackupAutoSyncEventKind.failed;
+    final cs = Theme.of(messengerContext).colorScheme;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            message,
+            style: isError ? TextStyle(color: cs.onErrorContainer) : null,
+          ),
+          backgroundColor: isError ? cs.errorContainer : null,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
   }
 
   /// 由系统 [CorePalettes] 构建 Flutter 的 [ColorScheme]。
@@ -458,6 +506,8 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _startupSyncTimer?.cancel();
+    _backupAutoSync.removeEventListener(_onAutoSyncEvent);
     _incomingEpubs?.dispose();
     _user.removeListener(_onChanged);
     WidgetsBinding.instance.removeObserver(this);
@@ -468,7 +518,7 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       ref.read(networkAutoTestSchedulerProvider).poke();
-      ref.read(backupSchedulerProvider).poke();
+      unawaited(_runResumeSyncAndSchedule());
       unawaited(_checkSharedLinkClipboard());
     }
   }
@@ -597,6 +647,13 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
         ? colorScheme.surfaceContainer
         : colorScheme.surface;
 
+    final controlSide = WidgetStateProperty.resolveWith<BorderSide>(
+      (states) => BorderSide(
+        color: states.contains(WidgetState.disabled)
+            ? colorScheme.onSurface.withValues(alpha: 0.12)
+            : controlOutlineColor(colorScheme),
+      ),
+    );
     return ThemeData(
       colorScheme: colorScheme,
       useMaterial3: true,
@@ -610,6 +667,12 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
         surfaceTintColor: Colors.transparent,
       ),
       cardTheme: _cardTheme(colorScheme),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: ButtonStyle(side: controlSide),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(side: controlSide),
+      ),
       searchBarTheme: SearchBarThemeData(
         constraints: const BoxConstraints(
           minWidth: 360,
