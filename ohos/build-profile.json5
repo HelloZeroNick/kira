@@ -8,12 +8,34 @@
         "name": "default",
         "signingConfig": "default",
         "compatibleSdkVersion": "5.0.5(17)",
-        "targetSdkVersion": "5.0.5(17)",
+        "targetSdkVersion": "26.0.0",
         "runtimeOS": "HarmonyOS",
-        buildOption: {
-          packOptions: {
-            enableIncrementalSoCompress: true,
-            fastBuildApp: true
+        "buildOption": {
+          "packOptions": {
+            "enableIncrementalSoCompress": true,
+            "fastBuildApp": true
+          },
+          "resOptions": {
+            "compression": {
+              "media": {
+                "enable": true
+              },
+              // 只压缩 media 目录，rawfile 不动。
+              "filters": [
+                {
+                  "method": {
+                    "type": "sut", // 纹理超压缩
+                    "blocks": "4x4" // 当前仅支持 4x4
+                  },
+                  "files": {
+                    "path": [
+                      "./base/media/*",
+                      "./base/media/**/*"
+                    ]
+                  }
+                }
+              ]
+            }
           },
           "nativeCompiler": "BiSheng",
           "preloadSystemSo": true,
@@ -23,26 +45,26 @@
         }
       },
     ],
-    buildModeSet: [
+    "buildModeSet": [
       {
-        name: "debug",
+        "name": "debug",
       },
       {
-        name: "profile",
+        "name": "profile",
       },
       {
-        name: "release",
+        "name": "release",
       },
     ],
   },
-  modules: [
+  "modules": [
     {
-      name: "entry",
-      srcPath: "./entry",
-      targets: [
+      "name": "entry",
+      "srcPath": "./entry",
+      "targets": [
         {
-          name: "default",
-          applyToProducts: [
+          "name": "default",
+          "applyToProducts": [
             "default"
           ],
         },
