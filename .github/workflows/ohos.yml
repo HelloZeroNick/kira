@@ -38,11 +38,8 @@ concurrency:
 env:
   # 鸿蒙版 Flutter 分支；与本机开发环境保持一致（fqapp 用的是 oh-3.44.9-dev）。
   FLUTTER_OHOS_BRANCH: oh-3.47.9-dev
-  # HarmonyOS 命令行工具版本（不是 SDK API 号）。26.0.0.821 自带 API 26 SDK，
-  # 与本机开发环境的 SDK（ETS 包 26.0.0.105 / API 26）对应；
-  # ohos/build-profile.json5 的 compatibleSdkVersion 仍声明 5.0.5(17)，
-  # 二者不冲突：前者是编译所用工具链，后者是安装运行的最低兼容版本。
-  OHOS_SDK_VERSION: "26.0.0.821"
+  # HarmonyOS 命令行工具版本
+  OHOS_SDK_VERSION: "26.0.1.450"
   # 手动 dispatch 时用户填的版本号；tag 触发时为空，后续回落到 github.ref_name。
   INPUT_TAG: ${{ github.event.inputs.tag_name }}
 
