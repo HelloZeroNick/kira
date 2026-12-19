@@ -7,6 +7,7 @@ import 'package:native_flutter_proxy/native_flutter_proxy.dart';
 import '../l10n/app_localizations.dart';
 import '../models/user_manager.dart';
 import 'app_logger.dart';
+import 'app_platform.dart';
 
 class NetworkProxyEndpoint {
   final String host;
@@ -120,7 +121,9 @@ class NetworkProxy {
   }
 
   static Future<NetworkProxyEndpoint?> _readNativeSystemProxy() async {
-    if (!Platform.isAndroid && !Platform.isIOS) return null;
+    if (!Platform.isAndroid && !Platform.isIOS && !AppPlatform.isOhos) {
+      return null;
+    }
 
     try {
       final setting = await NativeProxyReader.proxySetting.timeout(
@@ -196,7 +199,7 @@ class NetworkProxy {
   }
 
   static void _registerNativeProxyCallback() {
-    if (!Platform.isAndroid && !Platform.isIOS) return;
+    if (!Platform.isAndroid && !Platform.isIOS && !AppPlatform.isOhos) return;
 
     try {
       NativeProxyReader.setProxyChangedCallback((setting) async {
