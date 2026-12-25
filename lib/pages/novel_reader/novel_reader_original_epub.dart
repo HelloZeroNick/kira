@@ -14,6 +14,7 @@ import '../../providers/epub_providers.dart';
 import '../../repositories/epub_library.dart';
 import '../../theme/app_spacing.dart';
 import '../../utils/app_logger.dart';
+import '../../utils/app_platform.dart';
 import '../../widgets/error_retry_view.dart';
 import 'novel_reader_document.dart';
 
@@ -37,13 +38,14 @@ class NovelReaderOriginalEpub extends StatefulWidget {
 
   static bool get supported =>
       !kIsWeb &&
-      switch (defaultTargetPlatform) {
-        TargetPlatform.android ||
-        TargetPlatform.iOS ||
-        TargetPlatform.macOS ||
-        TargetPlatform.windows => true,
-        _ => false,
-      };
+      (AppPlatform.isOhos ||
+          switch (defaultTargetPlatform) {
+            TargetPlatform.android ||
+            TargetPlatform.iOS ||
+            TargetPlatform.macOS ||
+            TargetPlatform.windows => true,
+            _ => false,
+          });
 
   final int entry;
   final Future<EpubOriginalDocument> Function() load;
@@ -287,7 +289,9 @@ class _NovelReaderOriginalEpubState extends State<NovelReaderOriginalEpub> {
 
   Widget _webView(EpubOriginalDocument page) {
     final generation = _generation;
-    final android = defaultTargetPlatform == TargetPlatform.android;
+    // 鸿蒙复用 Android 的内联 HTML + 请求拦截路径（拦截非 about:blank/data 资源）。
+    final android =
+        defaultTargetPlatform == TargetPlatform.android || AppPlatform.isOhos;
     final windowsPage = _windowsPageFile;
     final pageUri = windowsPage?.uri;
     const blank = 'about:blank';
