@@ -25,6 +25,7 @@ import '../utils/toast.dart';
 import '../widgets/github_markdown.dart';
 import '../widgets/select_tile.dart';
 import '../widgets/setting_action_tile.dart';
+import '../widgets/setting_search_target.dart';
 import '../widgets/setting_tile_group.dart';
 import '../widgets/text_controller_scope.dart';
 
@@ -120,7 +121,7 @@ class _AboutPageState extends State<AboutPage> {
           return Column(
             children: [
               Expanded(
-                child: ListView(
+                child: SettingsListView(
                   padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
                   children: [
                     // Compact horizontal brand header: logo + name/version/tagline.
@@ -191,10 +192,13 @@ class _AboutPageState extends State<AboutPage> {
                             'https://github.com/HelloZeroNick/kira/issues/new/choose',
                           ),
                         ),
-                        SettingActionTile(
-                          icon: const Icon(Icons.bug_report_outlined),
-                          label: l10n.aboutLogTitle,
-                          onTap: () => context.pushNamed(AppRoutes.appLog),
+                        SettingAnchor(
+                          id: 'about.aboutLogTitle',
+                          child: SettingActionTile(
+                            icon: const Icon(Icons.bug_report_outlined),
+                            label: l10n.aboutLogTitle,
+                            onTap: () => context.pushNamed(AppRoutes.appLog),
+                          ),
                         ),
                       ],
                     ),
@@ -234,8 +238,6 @@ class _UpdateCardState extends State<_UpdateCard> {
   /// Available-update body starts open so notes/actions are visible; user can fold to save space.
   bool _cardExpanded = true;
 
-  /// 非当前设备的安装包列表默认折叠。
-  bool _otherAssetsExpanded = false;
   late bool _useMirror;
   // Tracks the last install status we surfaced a toast for, so the error
   // toast fires once per failure instead of on every rebuild.
@@ -359,11 +361,6 @@ class _UpdateCardState extends State<_UpdateCard> {
         ? (isBeta ? l10n.updateCiBuildUnstable : l10n.updateNoReleaseNotes)
         : info.releaseNotes;
     final assets = info.assets;
-    // 当前设备可用的安装包置顶展示，其余默认折叠进「其他安装包」。
-    final deviceAsset = _deviceAsset(assets);
-    final otherAssets = deviceAsset == null
-        ? assets
-        : assets.where((a) => !identical(a, deviceAsset)).toList();
 
     return Card(
       color: cs.surfaceBright,
@@ -435,63 +432,8 @@ class _UpdateCardState extends State<_UpdateCard> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // 更新说明不再内联渲染，通过头部「更新说明」按钮全屏查看。
-                  // Beta channel: don't list packages — just offer the newest
-                  // build via the same install buttons stable uses for a
-                  // single-asset release (browser links on non-Android).
-                  if (isBeta) ...[
-                    if (assets.isNotEmpty)
-                      _buildInlineAsset(assets.first, cs, tt),
-                  ] else if (assets.length <= 1) ...[
-                    if (assets.isNotEmpty)
-                      _buildInlineAsset(assets.first, cs, tt),
-                  ] else ...[
-                    if (deviceAsset != null) ...[
-                      _buildAssetTile(deviceAsset, cs, tt, minimal: true),
-                      AnimatedCrossFade(
-                        firstChild: const SizedBox(width: double.infinity),
-                        secondChild: ConstrainedBox(
-                          constraints: const BoxConstraints(maxHeight: 260),
-                          child: NotificationListener<OverscrollNotification>(
-                            onNotification: _handOffOverscroll,
-                            child: SingleChildScrollView(
-                              physics: const ClampingScrollPhysics(),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  for (final a in otherAssets)
-                                    _buildAssetTile(a, cs, tt, minimal: true),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        crossFadeState: _otherAssetsExpanded
-                            ? CrossFadeState.showSecond
-                            : CrossFadeState.showFirst,
-                        duration: const Duration(milliseconds: 200),
-                        sizeCurve: Curves.easeInOut,
-                      ),
-                    ] else
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxHeight: 260),
-                        child: NotificationListener<OverscrollNotification>(
-                          onNotification: _handOffOverscroll,
-                          child: SingleChildScrollView(
-                            physics: const ClampingScrollPhysics(),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                for (final a in assets)
-                                  _buildAssetTile(a, cs, tt, minimal: true),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
+                  if (assets.isNotEmpty)
+                    _buildInlineAsset(assets.first, cs, tt),
                 ],
               ),
             ),
@@ -501,7 +443,7 @@ class _UpdateCardState extends State<_UpdateCard> {
             duration: const Duration(milliseconds: 200),
             sizeCurve: Curves.easeInOut,
           ),
-          // 底部操作行常驻在折叠区之外：镜像 / 跳过 / 其他安装包折叠开关。
+          // 底部操作行常驻在折叠区之外：镜像 / 跳过。
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 8, 4),
             child: Row(
@@ -516,22 +458,6 @@ class _UpdateCardState extends State<_UpdateCard> {
                         : l10n.updateSkipVersion,
                   ),
                 ),
-                // 仅「当前设备包 + 其他包」的分支显示；长按提示数量。
-                if (deviceAsset != null)
-                  IconButton(
-                    tooltip: l10n.updateOtherPackages(otherAssets.length),
-                    visualDensity: VisualDensity.compact,
-                    icon: Icon(
-                      _otherAssetsExpanded
-                          ? Icons.expand_less_rounded
-                          : Icons.expand_more_rounded,
-                      size: 20,
-                      color: cs.onSurfaceVariant,
-                    ),
-                    onPressed: () => setState(
-                      () => _otherAssetsExpanded = !_otherAssetsExpanded,
-                    ),
-                  ),
               ],
             ),
           ),

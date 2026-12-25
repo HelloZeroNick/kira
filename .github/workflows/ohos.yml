@@ -119,22 +119,28 @@ jobs:
         env:
           # gitcode 上的 LFS 需要认证；跳过 smudge，只取源码。
           GIT_LFS_SKIP_SMUDGE: 1
+          PUB_HOSTED_URL: https://pub.dev
         run: |
           set -euo pipefail
-          # 不设置 PUB_HOSTED_URL：pubspec.lock 里的 hosted 依赖都钉在 pub.dev，
-          # 指向镜像会让每个条目都对不上、--enforce-lockfile 直接失败。
+          # 锁文件 hosted 源按本地镜像 pub.flutter-io.cn 提交；CI 临时换成 pub.dev 安装依赖。
+          cp -p pubspec.lock /tmp/pubspec.lock.mirror
+          sed 's|https://pub.flutter-io.cn|https://pub.dev|g' /tmp/pubspec.lock.mirror > pubspec.lock
           flutter pub get --enforce-lockfile
+          # 恢复原锁文件（保留 mtime），通过 git diff 校验且避免构建时隐式 pub get。
+          cp -p /tmp/pubspec.lock.mirror pubspec.lock
+          rm -f /tmp/pubspec.lock.mirror
           git diff --exit-code -- pubspec.lock
 
       - name: Build HAP (release, unsigned)
         shell: bash
         run: |
           set -euo pipefail
+          # --no-pub：依赖已按 pub.dev 安装，避免隐式 pub get 因镜像锁文件重复解析。
           # --no-codesign：CI 没有签名材料，让产物直接是 unsigned，
           # 避免 Hvigor 在签名阶段失败（失败时产物可能只写了一半）。
           # 实测本机产物在 build/ohos/hap/entry-default-unsigned.hap，
           # 同时 ohos/entry/build/default/outputs/default/ 下也有同名文件。
-          flutter build hap --release --no-codesign --target-platform ohos-arm64 \
+          flutter build hap --release --no-codesign --no-pub --target-platform ohos-arm64 \
             2>&1 | tee /tmp/flutter_build_hap.log
 
       - name: Collect and validate unsigned HAP

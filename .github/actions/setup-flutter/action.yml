@@ -27,7 +27,15 @@ runs:
 
     - name: Get locked dependencies
       shell: bash
+      env:
+        PUB_HOSTED_URL: https://pub.dev
       run: |
         set -euo pipefail
+        # 锁文件 hosted 源为本地镜像 pub.flutter-io.cn；CI 临时替换为 pub.dev 安装。
+        cp -p pubspec.lock "${RUNNER_TEMP}/pubspec.lock.mirror"
+        sed 's|https://pub.flutter-io.cn|https://pub.dev|g' "${RUNNER_TEMP}/pubspec.lock.mirror" > pubspec.lock
         flutter pub get --enforce-lockfile
+        # 恢复原锁文件（保留 mtime），供调用方 git diff 校验且不触发隐式 pub get。
+        cp -p "${RUNNER_TEMP}/pubspec.lock.mirror" pubspec.lock
+        rm -f "${RUNNER_TEMP}/pubspec.lock.mirror"
         git diff --exit-code -- pubspec.lock

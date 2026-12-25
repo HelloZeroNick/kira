@@ -10,7 +10,7 @@
 
 ## 开发与验证
 
-所有命令在仓库根目录执行。依赖源固定为 pub.dev，不设置 `PUB_HOSTED_URL`；用以下命令安装并确认锁文件未变：
+所有命令在仓库根目录执行。本地依赖源使用镜像 `PUB_HOSTED_URL=https://pub.flutter-io.cn`（`pubspec.lock` 亦钉在该镜像；GitHub Actions 自动切回 `pub.dev`），用以下命令安装并确认锁文件未变：
 
 ```bash
 flutter pub get --enforce-lockfile

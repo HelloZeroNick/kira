@@ -9,6 +9,20 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get settingsSearchTitle => '搜索设置';
+
+  @override
+  String get settingsSearchHint => '搜索设置名称或关键词';
+
+  @override
+  String get settingsSearchEmpty => '没有匹配的设置';
+
+  @override
+  String settingsSearchPrerequisite(String reason) {
+    return '需先调整：$reason';
+  }
+
+  @override
   String get historyModeOnline => '在线';
 
   @override
@@ -108,6 +122,32 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get profileTabLabel => '我的';
+
+  @override
+  String get noticeAnnouncementsTitle => '公告';
+
+  @override
+  String get noticeRemoteSectionTitle => '通知';
+
+  @override
+  String get startupNoticeTitle => '重要通知';
+
+  @override
+  String get startupNoticeBody =>
+      '此前已发布通知，明确提醒大家：**不要在任何公开平台（抖音、B站等）宣传、推广本应用**，但目前仍有人公开传播。\n\n不允许公开宣传，是为了**避免用户规模扩大、引起官方注意，使应用面临制裁风险**。去年已经发生过一次类似的事情，希望不要重演。\n\n不要为了一些点赞或关注，让kira面临同样的风险。希望大家理解并配合，不在公开平台发布相关宣传内容，否则到头来又是空悲切。';
+
+  @override
+  String get startupNoticeAcknowledge => '我知道了';
+
+  @override
+  String startupNoticeAcknowledgeCountdown(int seconds) {
+    return '我知道了（$seconds 秒）';
+  }
+
+  @override
+  String startupNoticeSaveFailed(String reason) {
+    return '保存失败：$reason';
+  }
 
   @override
   String get disclaimerTitle => '免责声明';
@@ -468,6 +508,11 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String openFolderFailed(String error) {
     return '打开文件夹失败：$error';
+  }
+
+  @override
+  String openFolderPathCopied(String path) {
+    return '无法直接打开文件夹，已复制路径：$path';
   }
 
   @override
@@ -901,10 +946,13 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get networkCopyLoginHost => '拷贝登录';
+  String get networkCopyLoginHost => '拷贝网页';
 
   @override
   String get networkCopyApiHost => '拷贝节点';
+
+  @override
+  String get networkHotWebHost => '热辣网页';
 
   @override
   String get networkSystemProxyNotDetected => '系统代理：未检测到';
@@ -950,7 +998,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get networkAdvancedSettings => '高级设置';
 
   @override
-  String get networkCopyLoginDomain => '拷贝登录域名';
+  String get networkCopyLoginDomain => '拷贝网页域名';
+
+  @override
+  String get networkHotWebDomain => '热辣网页域名';
 
   @override
   String get networkCopyLoginDomainHint => '拷贝账号登录接口使用的域名，登录失败时可切换重试';
@@ -962,7 +1013,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get networkCopyLoginDomainCustom => '自定义';
 
   @override
-  String get networkCopyLoginDomainEditTitle => '修改登录域名';
+  String get networkCopyLoginDomainEditTitle => '修改网页域名';
 
   @override
   String get networkCopyLoginDomainDuplicate => '该域名已在列表中';
@@ -1639,6 +1690,42 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get profileLoginButton => '登录';
+
+  @override
+  String get profileRegisterButton => '注册';
+
+  @override
+  String get profileRegisterHotMangaAccountButton => '注册热辣漫画账号';
+
+  @override
+  String get profileRegisterSuccessLoginToast => '注册成功，请登录';
+
+  @override
+  String get profileRegisterInfoRequired => '请填写完整注册信息';
+
+  @override
+  String get profilePasswordMismatch => '两次输入的密码不一致';
+
+  @override
+  String get profileSecurityQuestionRequired => '请选择安全问题';
+
+  @override
+  String get profileRegisterFailed => '注册失败';
+
+  @override
+  String get profileConfirmPasswordLabel => '确认密码';
+
+  @override
+  String get profileSecurityQuestionLabel => '账号安全问题';
+
+  @override
+  String get profileSecurityAnswerLabel => '安全问题答案';
+
+  @override
+  String get profileSecurityAnswerHelper => '用于找回密码的密保，随意填写并记住即可';
+
+  @override
+  String get profileReloadSecurityQuestionsButton => '重新加载安全问题';
 
   @override
   String get profileOpenOfficialRegisterFailed => '无法打开官网注册页';
@@ -2338,6 +2425,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get readerLongPressZoomHoldDuration => '触发时长';
+
+  @override
+  String get readerDoubleTapViewer => '双击进入查看器模式';
 
   @override
   String get readerStatusOverlay => '状态显示';
@@ -3271,6 +3361,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get updateInstalling => '正在安装…';
 
   @override
+  String get updateVerifying => '正在校验安装包…';
+
+  @override
+  String get updateInstallNow => '立即安装';
+
+  @override
+  String get updateReadyTitle => '更新已就绪';
+
+  @override
+  String get updateReadyBody => '是否立即关闭 Kira 并安装更新？安装完成后将自动重启。';
+
+  @override
   String get updateCardChecking => '正在检查更新…';
 
   @override
@@ -3493,10 +3595,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backupWebDav => 'WebDAV';
 
   @override
-  String get backupSaveLocal => '导出到文件';
+  String get backupSaveLocal => '导出';
 
   @override
-  String get backupImportLocal => '从文件恢复';
+  String get backupImportLocal => '导入';
 
   @override
   String get backupPreview => '备份预览';
@@ -3627,12 +3729,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backupWebDavNotConfigured => '未设置服务器';
 
   @override
-  String get backupWebDavDisabledHint => '开启后可配置服务器、定时备份与远端备份列表。';
-
-  @override
-  String get backupWebDavDisabledHintSaved => '已关闭：不会上传备份，已保存的连接信息仍会保留。';
-
-  @override
   String get backupWebDavCleared => '连接设置已清除';
 
   @override
@@ -3682,7 +3778,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backupNoRemoteFiles => '暂无备份';
 
   @override
-  String get backupRemoteFilesHint => '刷新以查看备份';
+  String get backupRemoteFilesHint => '下拉刷新以查看备份';
 
   @override
   String get backupDeleteTitle => '删除远端备份？';
@@ -4664,11 +4760,135 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get accountViewCopiedToast => '已复制';
+
+  @override
+  String get novelTtsTitle => '听书';
+
+  @override
+  String get novelTtsPlay => '播放';
+
+  @override
+  String get novelTtsPause => '暂停';
+
+  @override
+  String get novelTtsPrevious => '上一句';
+
+  @override
+  String get novelTtsNext => '下一句';
+
+  @override
+  String get novelTtsClose => '关闭听书';
+
+  @override
+  String get novelTtsSettings => '听书设置';
+
+  @override
+  String get novelTtsVoice => '声音';
+
+  @override
+  String get novelTtsRate => '语速';
+
+  @override
+  String get novelTtsPitch => '音调';
+
+  @override
+  String get novelTtsRateAndPitch => '语速与音调';
+
+  @override
+  String get novelTtsSleepTimer => '定时关闭';
+
+  @override
+  String get novelTtsSleepOff => '关闭';
+
+  @override
+  String novelTtsSleepMinutes(int minutes) {
+    return '$minutes 分钟';
+  }
+
+  @override
+  String get novelTtsSleepEndOfChapter => '播完本章';
+
+  @override
+  String get novelTtsAutoNextVolume => '卷末自动连播下一卷';
+
+  @override
+  String get novelTtsReturnToReading => '回到朗读位置';
+
+  @override
+  String get novelTtsReadFromHere => '从此处朗读';
+
+  @override
+  String get novelTtsLoading => '正在合成语音…';
+
+  @override
+  String get novelTtsPaused => '已暂停';
+
+  @override
+  String get novelTtsOriginalLayoutUnsupported => '原书排版暂不支持听书，请先在阅读设置中关闭原书排版';
+
+  @override
+  String get novelTtsRetry => '重试';
+
+  @override
+  String get novelTtsPreview => '声音试听';
+
+  @override
+  String get novelTtsPreviewHint => '点击声音使用当前语速与音调试听';
+
+  @override
+  String get novelTtsPreviewStop => '停止试听';
+
+  @override
+  String get novelTtsVoiceFemale => '女声';
+
+  @override
+  String get novelTtsVoiceMale => '男声';
+
+  @override
+  String get novelTtsNarrationVoice => '旁白';
+
+  @override
+  String get novelTtsSeparateDialogueVoices => '区分旁白与对话';
+
+  @override
+  String get novelTtsSeparateDialogueVoicesDesc => '仅对单独成行的对话生效，相邻对话在甲/乙间交替';
+
+  @override
+  String get novelTtsDialogueVoiceA => '甲';
+
+  @override
+  String get novelTtsDialogueVoiceB => '乙';
+
+  @override
+  String get novelTtsPreviewDialogueA => '「听到了吗？风好像停了。」';
+
+  @override
+  String get novelTtsPreviewDialogueB => '「嗯，我们出发吧。」';
+
+  @override
+  String get novelTtsHideBar => '隐藏听书状态栏';
+
+  @override
+  String get novelTtsShowBar => '显示听书状态栏';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
 class AppLocalizationsZhHant extends AppLocalizationsZh {
   AppLocalizationsZhHant() : super('zh_Hant');
+
+  @override
+  String get settingsSearchTitle => '搜尋設定';
+
+  @override
+  String get settingsSearchHint => '搜尋設定名稱或關鍵字';
+
+  @override
+  String get settingsSearchEmpty => '沒有符合的設定';
+
+  @override
+  String settingsSearchPrerequisite(String reason) {
+    return '需先調整：$reason';
+  }
 
   @override
   String get historyModeOnline => '線上';
@@ -4770,6 +4990,32 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get profileTabLabel => '我的';
+
+  @override
+  String get noticeAnnouncementsTitle => '公告';
+
+  @override
+  String get noticeRemoteSectionTitle => '通知';
+
+  @override
+  String get startupNoticeTitle => '重要通知';
+
+  @override
+  String get startupNoticeBody =>
+      '此前已發布通知，明確提醒大家：**不要在任何公開平台（抖音、B站等）宣傳、推廣本應用**，但目前仍有人公開傳播。\n\n不允許公開宣傳，是為了**避免使用者規模擴大、引起官方注意，使應用面臨制裁風險**。去年已經發生過一次類似的事情，希望不要重演。\n\n不要為了一些按讚或關注，讓kira面臨同樣的風險。希望大家理解並配合，不在公開平台發布相關宣傳內容，否則到頭來又是空悲切。';
+
+  @override
+  String get startupNoticeAcknowledge => '我知道了';
+
+  @override
+  String startupNoticeAcknowledgeCountdown(int seconds) {
+    return '我知道了（$seconds 秒）';
+  }
+
+  @override
+  String startupNoticeSaveFailed(String reason) {
+    return '儲存失敗：$reason';
+  }
 
   @override
   String get disclaimerTitle => '免責聲明';
@@ -5130,6 +5376,11 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String openFolderFailed(String error) {
     return '開啟資料夾失敗：$error';
+  }
+
+  @override
+  String openFolderPathCopied(String path) {
+    return '無法直接開啟資料夾，已複製路徑：$path';
   }
 
   @override
@@ -5563,10 +5814,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get networkCopyLoginHost => '拷貝登入';
+  String get networkCopyLoginHost => '拷貝網頁';
 
   @override
   String get networkCopyApiHost => '拷貝節點';
+
+  @override
+  String get networkHotWebHost => '熱辣網頁';
 
   @override
   String get networkSystemProxyNotDetected => '系統代理：未檢測到';
@@ -5612,7 +5866,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get networkAdvancedSettings => '進階設定';
 
   @override
-  String get networkCopyLoginDomain => '拷貝登入域名';
+  String get networkCopyLoginDomain => '拷貝網頁域名';
+
+  @override
+  String get networkHotWebDomain => '熱辣網頁域名';
 
   @override
   String get networkCopyLoginDomainHint => '拷貝帳號登入介面使用的域名，登入失敗時可切換重試';
@@ -5624,7 +5881,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get networkCopyLoginDomainCustom => '自訂';
 
   @override
-  String get networkCopyLoginDomainEditTitle => '修改登入域名';
+  String get networkCopyLoginDomainEditTitle => '修改網頁域名';
 
   @override
   String get networkCopyLoginDomainDuplicate => '該域名已在列表中';
@@ -6301,6 +6558,42 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get profileLoginButton => '登入';
+
+  @override
+  String get profileRegisterButton => '註冊';
+
+  @override
+  String get profileRegisterHotMangaAccountButton => '註冊熱辣漫畫帳號';
+
+  @override
+  String get profileRegisterSuccessLoginToast => '註冊成功，請登入';
+
+  @override
+  String get profileRegisterInfoRequired => '請填寫完整註冊資訊';
+
+  @override
+  String get profilePasswordMismatch => '兩次輸入的密碼不一致';
+
+  @override
+  String get profileSecurityQuestionRequired => '請選擇安全問題';
+
+  @override
+  String get profileRegisterFailed => '註冊失敗';
+
+  @override
+  String get profileConfirmPasswordLabel => '確認密碼';
+
+  @override
+  String get profileSecurityQuestionLabel => '帳號安全問題';
+
+  @override
+  String get profileSecurityAnswerLabel => '安全問題答案';
+
+  @override
+  String get profileSecurityAnswerHelper => '用於找回密碼的密保，隨意填寫並記住即可';
+
+  @override
+  String get profileReloadSecurityQuestionsButton => '重新載入安全問題';
 
   @override
   String get profileOpenOfficialRegisterFailed => '無法開啟官網註冊頁';
@@ -7000,6 +7293,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get readerLongPressZoomHoldDuration => '觸發時長';
+
+  @override
+  String get readerDoubleTapViewer => '雙擊進入檢視器模式';
 
   @override
   String get readerStatusOverlay => '狀態顯示';
@@ -7933,6 +8229,18 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get updateInstalling => '正在安裝…';
 
   @override
+  String get updateVerifying => '正在校驗安裝包…';
+
+  @override
+  String get updateInstallNow => '立即安裝';
+
+  @override
+  String get updateReadyTitle => '更新已就緒';
+
+  @override
+  String get updateReadyBody => '是否立即關閉 Kira 並安裝更新？安裝完成後將自動重新啟動。';
+
+  @override
   String get updateCardChecking => '正在檢查更新…';
 
   @override
@@ -8155,10 +8463,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get backupWebDav => 'WebDAV';
 
   @override
-  String get backupSaveLocal => '匯出至檔案';
+  String get backupSaveLocal => '匯出';
 
   @override
-  String get backupImportLocal => '從檔案還原';
+  String get backupImportLocal => '匯入';
 
   @override
   String get backupPreview => '備份預覽';
@@ -8289,12 +8597,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get backupWebDavNotConfigured => '未設定伺服器';
 
   @override
-  String get backupWebDavDisabledHint => '開啟後可設定伺服器、定時備份與遠端備份清單。';
-
-  @override
-  String get backupWebDavDisabledHintSaved => '已關閉：不會上傳備份，已儲存的連線資訊仍會保留。';
-
-  @override
   String get backupWebDavCleared => '連線設定已清除';
 
   @override
@@ -8345,7 +8647,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get backupNoRemoteFiles => '暫無備份';
 
   @override
-  String get backupRemoteFilesHint => '重新整理以查看備份';
+  String get backupRemoteFilesHint => '下拉重新整理以查看備份';
 
   @override
   String get backupDeleteTitle => '刪除遠端備份？';
@@ -9327,4 +9629,114 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get accountViewCopiedToast => '已複製';
+
+  @override
+  String get novelTtsTitle => '聽書';
+
+  @override
+  String get novelTtsPlay => '播放';
+
+  @override
+  String get novelTtsPause => '暫停';
+
+  @override
+  String get novelTtsPrevious => '上一句';
+
+  @override
+  String get novelTtsNext => '下一句';
+
+  @override
+  String get novelTtsClose => '關閉聽書';
+
+  @override
+  String get novelTtsSettings => '聽書設定';
+
+  @override
+  String get novelTtsVoice => '聲音';
+
+  @override
+  String get novelTtsRate => '語速';
+
+  @override
+  String get novelTtsPitch => '音調';
+
+  @override
+  String get novelTtsRateAndPitch => '語速與音調';
+
+  @override
+  String get novelTtsSleepTimer => '定時關閉';
+
+  @override
+  String get novelTtsSleepOff => '關閉';
+
+  @override
+  String novelTtsSleepMinutes(int minutes) {
+    return '$minutes 分鐘';
+  }
+
+  @override
+  String get novelTtsSleepEndOfChapter => '播完本章';
+
+  @override
+  String get novelTtsAutoNextVolume => '卷末自動連播下一卷';
+
+  @override
+  String get novelTtsReturnToReading => '回到朗讀位置';
+
+  @override
+  String get novelTtsReadFromHere => '從此處朗讀';
+
+  @override
+  String get novelTtsLoading => '正在合成語音…';
+
+  @override
+  String get novelTtsPaused => '已暫停';
+
+  @override
+  String get novelTtsOriginalLayoutUnsupported => '原書排版暫不支援聽書，請先在閱讀設定中關閉原書排版';
+
+  @override
+  String get novelTtsRetry => '重試';
+
+  @override
+  String get novelTtsPreview => '聲音試聽';
+
+  @override
+  String get novelTtsPreviewHint => '點擊聲音使用目前語速與音調試聽';
+
+  @override
+  String get novelTtsPreviewStop => '停止試聽';
+
+  @override
+  String get novelTtsVoiceFemale => '女聲';
+
+  @override
+  String get novelTtsVoiceMale => '男聲';
+
+  @override
+  String get novelTtsNarrationVoice => '旁白';
+
+  @override
+  String get novelTtsSeparateDialogueVoices => '區分旁白與對話';
+
+  @override
+  String get novelTtsSeparateDialogueVoicesDesc => '僅對單獨成行的對話生效，相鄰對話在甲/乙間交替';
+
+  @override
+  String get novelTtsDialogueVoiceA => '甲';
+
+  @override
+  String get novelTtsDialogueVoiceB => '乙';
+
+  @override
+  String get novelTtsPreviewDialogueA => '「聽到了嗎？風好像停了。」';
+
+  @override
+  String get novelTtsPreviewDialogueB => '「嗯，我們出發吧。」';
+
+  @override
+  String get novelTtsHideBar => '隱藏聽書狀態列';
+
+  @override
+  String get novelTtsShowBar => '顯示聽書狀態列';
 }

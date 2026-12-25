@@ -30,6 +30,7 @@ import 'theme/app_typography.dart';
 import 'utils/app_logger.dart';
 import 'utils/app_platform.dart';
 import 'utils/app_storage.dart';
+import 'utils/app_update.dart';
 import 'utils/cutout_safe_area.dart';
 import 'utils/display_mode_preference.dart';
 import 'utils/download_foreground_controller.dart';
@@ -39,10 +40,12 @@ import 'utils/kira_links.dart';
 import 'utils/network_proxy.dart';
 import 'utils/novel_download_manager.dart';
 import 'utils/settings_backup.dart';
+import 'utils/update_package_cache.dart';
 import 'widgets/app_sheet.dart';
 import 'widgets/backup_recovery_app.dart';
 import 'widgets/chapter_list_action_style.dart';
 import 'widgets/startup_failure_app.dart';
+import 'widgets/windows_update_prompt.dart';
 
 bool get isDesktop =>
     !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
@@ -218,6 +221,9 @@ Future<void> _bootstrap() async {
   // 启动时若 COPY 高级设置过时（>1天），后台自动更新；失败静默。
   CopySettingsAutoUpdater.maybeUpdateOnStartup();
   unawaited(_clearExpiredCacheInBackground());
+  if (Platform.isAndroid || Platform.isWindows) {
+    unawaited(UpdatePackageCache.instance.initialize());
+  }
   if (isDesktop) {
     final font = UserManager().desktopFontFamily;
     if (font.isNotEmpty) {
@@ -254,13 +260,14 @@ Future<void> _bootstrap() async {
   runApp(const ProviderScope(child: KiraApp()));
 }
 
-/// 允许鼠标拖拽触发滚动和下拉刷新（桌面端适配）
-class _AppScrollBehavior extends MaterialScrollBehavior {
+/// 在保留默认触控/触控笔等拖拽设备的基础上，额外允许鼠标拖拽触发滚动和下拉刷新（桌面端适配）
+class AppScrollBehavior extends MaterialScrollBehavior {
+  const AppScrollBehavior();
+
   @override
   Set<PointerDeviceKind> get dragDevices => {
-    PointerDeviceKind.touch,
+    ...super.dragDevices,
     PointerDeviceKind.mouse,
-    PointerDeviceKind.trackpad,
   };
 }
 
@@ -385,6 +392,9 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    if (AppPlatform.isWindows) {
+      InAppInstaller.instance.confirmWindowsInstall = _confirmWindowsInstall;
+    }
     _user.addListener(_onChanged);
     WidgetsBinding.instance.addObserver(this);
     // 先尝试自动同步最近配置变化，再启动定时备份，避免旧设备抢先上传覆盖远端最新备份。
@@ -403,6 +413,16 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
       _listenForEpubs();
       unawaited(_checkSharedLinkClipboard());
     });
+  }
+
+  Future<bool> _confirmWindowsInstall() async {
+    final context = _router.routerDelegate.navigatorKey.currentContext;
+    if (!mounted || context == null || !context.mounted) return false;
+    return confirmWindowsUpdate(
+      context,
+      isAboutCurrent:
+          _router.routeInformationProvider.value.uri.path == '/about',
+    );
   }
 
   Future<void> _runStartupSyncAndSchedule() async {
@@ -506,6 +526,9 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    if (AppPlatform.isWindows) {
+      InAppInstaller.instance.confirmWindowsInstall = null;
+    }
     _startupSyncTimer?.cancel();
     _backupAutoSync.removeEventListener(_onAutoSyncEvent);
     _incomingEpubs?.dispose();
@@ -749,7 +772,7 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
       debugShowCheckedModeBanner: false,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      scrollBehavior: _AppScrollBehavior(),
+      scrollBehavior: const AppScrollBehavior(),
       builder: _buildAppContent,
       theme: _buildTheme(Brightness.light, _dynamicPalettes),
       darkTheme: _buildTheme(Brightness.dark, _dynamicPalettes),

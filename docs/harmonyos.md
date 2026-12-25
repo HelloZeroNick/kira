@@ -27,11 +27,14 @@ Android / Windows 主目标仍使用 `.flutter-version` 指向的官方 Flutter�
 ## 安装依赖
 
 ```sh
+export PUB_HOSTED_URL=https://pub.flutter-io.cn
 flutter pub get --enforce-lockfile
 ```
 
-依赖源固定为 pub.dev，**不要设置 `PUB_HOSTED_URL`**：`pubspec.lock` 里的 hosted 依赖都钉在
-`https://pub.dev`，指向镜像会让每个条目都对不上，`--enforce-lockfile` 直接失败。
+本地依赖源使用镜像 `https://pub.flutter-io.cn`，`pubspec.lock` 里的 hosted 依赖也钉在该镜像 URL，
+本地需设置 `PUB_HOSTED_URL=https://pub.flutter-io.cn` 后再跑 `--enforce-lockfile`。
+GitHub Actions 不设置镜像源，而是临时把锁文件中的 `pub.flutter-io.cn` 替换为 `pub.dev`、以
+`PUB_HOSTED_URL=https://pub.dev` 安装依赖后再恢复原锁文件。
 
 鸿蒙相关的依赖是 gitcode 上的 CPF-Flutter fork（`shared_preferences`、`path_provider`、
 `url_launcher`、`flutter_inappwebview`、`sqflite`、`package_info_plus`、`share_plus`、
@@ -84,8 +87,8 @@ run / install / hilog / clean），`.vscode/launch.json` 里有 `Debug - OHOS` �
 
 | 现象 | 处理 |
 | --- | --- |
-| `flutter pub get --enforce-lockfile` 报 `Unable to satisfy pubspec.yaml using pubspec.lock` | 检查是否设置了 `PUB_HOSTED_URL` 或 `FLUTTER_STORAGE_BASE_URL`，清掉后重试 |
-| `Parse ohos module.json5 error: Can not found module.json5 at <pub 缓存>/<插件>/ohos/...` | 本机 pub 缓存里该插件的 `ohos/` 源码被删（多半是 `flutter clean` 或缓存清理留下的），`git -C <该缓存目录> checkout -- .` 恢复 |
+| `flutter pub get --enforce-lockfile` 报 `Unable to satisfy pubspec.yaml using pubspec.lock` | 本地检查 `PUB_HOSTED_URL` 是否为 `https://pub.flutter-io.cn`（须与锁文件 hosted URL 一致） |
+| `Parse ohos module.json5 error: Can not found module.json5 at <pub 缓存>/<插件>/ohos/...` | 本机 pub 缓存里该插件的 `ohos/` 源码不完整：git 依赖可 `git -C <该缓存目录> checkout -- .` 恢复；hosted 依赖（如 `pub.flutter-io.cn/<pkg>-<ver>`）删掉对应版本缓存目录后重新 `pub get` 下载 |
 | `请通过DevEco Studio打开ohos工程后配置调试签名` | 见上文「构建 HAP」的签名步骤 |
 | `hdc install` 报 `error: failed to install bundle. code:9568320 error: no signature file` | 装的是 unsigned HAP，先签名 |
 | CI 报 `ld.lld: error while loading shared libraries: libxml2.so.2` | runner 镜像必须是 `ubuntu-24.04`；Ubuntu 25.10+ 把 libxml2 的 soname 换成 `.so.16`，SDK 自带的 `ld.lld` 仍要 `.so.2` |

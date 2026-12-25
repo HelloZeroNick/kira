@@ -1,7 +1,7 @@
 name: kira
 description: "A comic reader app."
 publish_to: "none"
-version: 1.7.11+723
+version: 1.7.12+743
 environment:
   sdk: ^3.11.0
 
@@ -95,6 +95,11 @@ dependencies:
       url: https://gitcode.com/CPF-Flutter/fluttertpc_flutter_foreground_task.git
       ref: br_3.35_dev
   clock: ^1.1.1
+  audioplayers:
+    git:
+      url: https://gitcode.com/CPF-Flutter/flutter_audioplayers.git
+      path: packages/audioplayers
+      ref: br_v6.5.1_ohos
 
 dependency_overrides:
   flutter_inappwebview_platform_interface:

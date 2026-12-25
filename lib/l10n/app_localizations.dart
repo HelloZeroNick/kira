@@ -97,6 +97,30 @@ abstract class AppLocalizations {
     Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
   ];
 
+  /// No description provided for @settingsSearchTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索设置'**
+  String get settingsSearchTitle;
+
+  /// No description provided for @settingsSearchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索设置名称或关键词'**
+  String get settingsSearchHint;
+
+  /// No description provided for @settingsSearchEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有匹配的设置'**
+  String get settingsSearchEmpty;
+
+  /// No description provided for @settingsSearchPrerequisite.
+  ///
+  /// In zh, this message translates to:
+  /// **'需先调整：{reason}'**
+  String settingsSearchPrerequisite(String reason);
+
   /// No description provided for @historyModeOnline.
   ///
   /// In zh, this message translates to:
@@ -276,6 +300,48 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'我的'**
   String get profileTabLabel;
+
+  /// No description provided for @noticeAnnouncementsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'公告'**
+  String get noticeAnnouncementsTitle;
+
+  /// No description provided for @noticeRemoteSectionTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'通知'**
+  String get noticeRemoteSectionTitle;
+
+  /// No description provided for @startupNoticeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'重要通知'**
+  String get startupNoticeTitle;
+
+  /// No description provided for @startupNoticeBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'此前已发布通知，明确提醒大家：**不要在任何公开平台（抖音、B站等）宣传、推广本应用**，但目前仍有人公开传播。\n\n不允许公开宣传，是为了**避免用户规模扩大、引起官方注意，使应用面临制裁风险**。去年已经发生过一次类似的事情，希望不要重演。\n\n不要为了一些点赞或关注，让kira面临同样的风险。希望大家理解并配合，不在公开平台发布相关宣传内容，否则到头来又是空悲切。'**
+  String get startupNoticeBody;
+
+  /// No description provided for @startupNoticeAcknowledge.
+  ///
+  /// In zh, this message translates to:
+  /// **'我知道了'**
+  String get startupNoticeAcknowledge;
+
+  /// No description provided for @startupNoticeAcknowledgeCountdown.
+  ///
+  /// In zh, this message translates to:
+  /// **'我知道了（{seconds} 秒）'**
+  String startupNoticeAcknowledgeCountdown(int seconds);
+
+  /// No description provided for @startupNoticeSaveFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存失败：{reason}'**
+  String startupNoticeSaveFailed(String reason);
 
   /// No description provided for @disclaimerTitle.
   ///
@@ -930,6 +996,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'打开文件夹失败：{error}'**
   String openFolderFailed(String error);
+
+  /// No description provided for @openFolderPathCopied.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法直接打开文件夹，已复制路径：{path}'**
+  String openFolderPathCopied(String path);
 
   /// No description provided for @deleteToastPrefix.
   ///
@@ -1714,7 +1786,7 @@ abstract class AppLocalizations {
   /// No description provided for @networkCopyLoginHost.
   ///
   /// In zh, this message translates to:
-  /// **'拷贝登录'**
+  /// **'拷贝网页'**
   String get networkCopyLoginHost;
 
   /// No description provided for @networkCopyApiHost.
@@ -1722,6 +1794,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'拷贝节点'**
   String get networkCopyApiHost;
+
+  /// No description provided for @networkHotWebHost.
+  ///
+  /// In zh, this message translates to:
+  /// **'热辣网页'**
+  String get networkHotWebHost;
 
   /// No description provided for @networkSystemProxyNotDetected.
   ///
@@ -1810,8 +1888,14 @@ abstract class AppLocalizations {
   /// No description provided for @networkCopyLoginDomain.
   ///
   /// In zh, this message translates to:
-  /// **'拷贝登录域名'**
+  /// **'拷贝网页域名'**
   String get networkCopyLoginDomain;
+
+  /// No description provided for @networkHotWebDomain.
+  ///
+  /// In zh, this message translates to:
+  /// **'热辣网页域名'**
+  String get networkHotWebDomain;
 
   /// No description provided for @networkCopyLoginDomainHint.
   ///
@@ -1834,7 +1918,7 @@ abstract class AppLocalizations {
   /// No description provided for @networkCopyLoginDomainEditTitle.
   ///
   /// In zh, this message translates to:
-  /// **'修改登录域名'**
+  /// **'修改网页域名'**
   String get networkCopyLoginDomainEditTitle;
 
   /// No description provided for @networkCopyLoginDomainDuplicate.
@@ -3054,6 +3138,78 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'登录'**
   String get profileLoginButton;
+
+  /// No description provided for @profileRegisterButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'注册'**
+  String get profileRegisterButton;
+
+  /// No description provided for @profileRegisterHotMangaAccountButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'注册热辣漫画账号'**
+  String get profileRegisterHotMangaAccountButton;
+
+  /// No description provided for @profileRegisterSuccessLoginToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'注册成功，请登录'**
+  String get profileRegisterSuccessLoginToast;
+
+  /// No description provided for @profileRegisterInfoRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请填写完整注册信息'**
+  String get profileRegisterInfoRequired;
+
+  /// No description provided for @profilePasswordMismatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'两次输入的密码不一致'**
+  String get profilePasswordMismatch;
+
+  /// No description provided for @profileSecurityQuestionRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请选择安全问题'**
+  String get profileSecurityQuestionRequired;
+
+  /// No description provided for @profileRegisterFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'注册失败'**
+  String get profileRegisterFailed;
+
+  /// No description provided for @profileConfirmPasswordLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认密码'**
+  String get profileConfirmPasswordLabel;
+
+  /// No description provided for @profileSecurityQuestionLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'账号安全问题'**
+  String get profileSecurityQuestionLabel;
+
+  /// No description provided for @profileSecurityAnswerLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'安全问题答案'**
+  String get profileSecurityAnswerLabel;
+
+  /// No description provided for @profileSecurityAnswerHelper.
+  ///
+  /// In zh, this message translates to:
+  /// **'用于找回密码的密保，随意填写并记住即可'**
+  String get profileSecurityAnswerHelper;
+
+  /// No description provided for @profileReloadSecurityQuestionsButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新加载安全问题'**
+  String get profileReloadSecurityQuestionsButton;
 
   /// No description provided for @profileOpenOfficialRegisterFailed.
   ///
@@ -4307,6 +4463,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'触发时长'**
   String get readerLongPressZoomHoldDuration;
+
+  /// No description provided for @readerDoubleTapViewer.
+  ///
+  /// In zh, this message translates to:
+  /// **'双击进入查看器模式'**
+  String get readerDoubleTapViewer;
 
   /// No description provided for @readerStatusOverlay.
   ///
@@ -5957,6 +6119,30 @@ abstract class AppLocalizations {
   /// **'正在安装…'**
   String get updateInstalling;
 
+  /// No description provided for @updateVerifying.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在校验安装包…'**
+  String get updateVerifying;
+
+  /// No description provided for @updateInstallNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即安装'**
+  String get updateInstallNow;
+
+  /// No description provided for @updateReadyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新已就绪'**
+  String get updateReadyTitle;
+
+  /// No description provided for @updateReadyBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'是否立即关闭 Kira 并安装更新？安装完成后将自动重启。'**
+  String get updateReadyBody;
+
   /// No description provided for @updateCardChecking.
   ///
   /// In zh, this message translates to:
@@ -6380,13 +6566,13 @@ abstract class AppLocalizations {
   /// No description provided for @backupSaveLocal.
   ///
   /// In zh, this message translates to:
-  /// **'导出到文件'**
+  /// **'导出'**
   String get backupSaveLocal;
 
   /// No description provided for @backupImportLocal.
   ///
   /// In zh, this message translates to:
-  /// **'从文件恢复'**
+  /// **'导入'**
   String get backupImportLocal;
 
   /// No description provided for @backupPreview.
@@ -6611,18 +6797,6 @@ abstract class AppLocalizations {
   /// **'未设置服务器'**
   String get backupWebDavNotConfigured;
 
-  /// No description provided for @backupWebDavDisabledHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'开启后可配置服务器、定时备份与远端备份列表。'**
-  String get backupWebDavDisabledHint;
-
-  /// No description provided for @backupWebDavDisabledHintSaved.
-  ///
-  /// In zh, this message translates to:
-  /// **'已关闭：不会上传备份，已保存的连接信息仍会保留。'**
-  String get backupWebDavDisabledHintSaved;
-
   /// No description provided for @backupWebDavCleared.
   ///
   /// In zh, this message translates to:
@@ -6722,7 +6896,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupRemoteFilesHint.
   ///
   /// In zh, this message translates to:
-  /// **'刷新以查看备份'**
+  /// **'下拉刷新以查看备份'**
   String get backupRemoteFilesHint;
 
   /// No description provided for @backupDeleteTitle.
@@ -8482,6 +8656,222 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已复制'**
   String get accountViewCopiedToast;
+
+  /// No description provided for @novelTtsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'听书'**
+  String get novelTtsTitle;
+
+  /// No description provided for @novelTtsPlay.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放'**
+  String get novelTtsPlay;
+
+  /// No description provided for @novelTtsPause.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂停'**
+  String get novelTtsPause;
+
+  /// No description provided for @novelTtsPrevious.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一句'**
+  String get novelTtsPrevious;
+
+  /// No description provided for @novelTtsNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一句'**
+  String get novelTtsNext;
+
+  /// No description provided for @novelTtsClose.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭听书'**
+  String get novelTtsClose;
+
+  /// No description provided for @novelTtsSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'听书设置'**
+  String get novelTtsSettings;
+
+  /// No description provided for @novelTtsVoice.
+  ///
+  /// In zh, this message translates to:
+  /// **'声音'**
+  String get novelTtsVoice;
+
+  /// No description provided for @novelTtsRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'语速'**
+  String get novelTtsRate;
+
+  /// No description provided for @novelTtsPitch.
+  ///
+  /// In zh, this message translates to:
+  /// **'音调'**
+  String get novelTtsPitch;
+
+  /// No description provided for @novelTtsRateAndPitch.
+  ///
+  /// In zh, this message translates to:
+  /// **'语速与音调'**
+  String get novelTtsRateAndPitch;
+
+  /// No description provided for @novelTtsSleepTimer.
+  ///
+  /// In zh, this message translates to:
+  /// **'定时关闭'**
+  String get novelTtsSleepTimer;
+
+  /// No description provided for @novelTtsSleepOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭'**
+  String get novelTtsSleepOff;
+
+  /// No description provided for @novelTtsSleepMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'{minutes} 分钟'**
+  String novelTtsSleepMinutes(int minutes);
+
+  /// No description provided for @novelTtsSleepEndOfChapter.
+  ///
+  /// In zh, this message translates to:
+  /// **'播完本章'**
+  String get novelTtsSleepEndOfChapter;
+
+  /// No description provided for @novelTtsAutoNextVolume.
+  ///
+  /// In zh, this message translates to:
+  /// **'卷末自动连播下一卷'**
+  String get novelTtsAutoNextVolume;
+
+  /// No description provided for @novelTtsReturnToReading.
+  ///
+  /// In zh, this message translates to:
+  /// **'回到朗读位置'**
+  String get novelTtsReturnToReading;
+
+  /// No description provided for @novelTtsReadFromHere.
+  ///
+  /// In zh, this message translates to:
+  /// **'从此处朗读'**
+  String get novelTtsReadFromHere;
+
+  /// No description provided for @novelTtsLoading.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在合成语音…'**
+  String get novelTtsLoading;
+
+  /// No description provided for @novelTtsPaused.
+  ///
+  /// In zh, this message translates to:
+  /// **'已暂停'**
+  String get novelTtsPaused;
+
+  /// No description provided for @novelTtsOriginalLayoutUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'原书排版暂不支持听书，请先在阅读设置中关闭原书排版'**
+  String get novelTtsOriginalLayoutUnsupported;
+
+  /// No description provided for @novelTtsRetry.
+  ///
+  /// In zh, this message translates to:
+  /// **'重试'**
+  String get novelTtsRetry;
+
+  /// No description provided for @novelTtsPreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'声音试听'**
+  String get novelTtsPreview;
+
+  /// No description provided for @novelTtsPreviewHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击声音使用当前语速与音调试听'**
+  String get novelTtsPreviewHint;
+
+  /// No description provided for @novelTtsPreviewStop.
+  ///
+  /// In zh, this message translates to:
+  /// **'停止试听'**
+  String get novelTtsPreviewStop;
+
+  /// No description provided for @novelTtsVoiceFemale.
+  ///
+  /// In zh, this message translates to:
+  /// **'女声'**
+  String get novelTtsVoiceFemale;
+
+  /// No description provided for @novelTtsVoiceMale.
+  ///
+  /// In zh, this message translates to:
+  /// **'男声'**
+  String get novelTtsVoiceMale;
+
+  /// No description provided for @novelTtsNarrationVoice.
+  ///
+  /// In zh, this message translates to:
+  /// **'旁白'**
+  String get novelTtsNarrationVoice;
+
+  /// No description provided for @novelTtsSeparateDialogueVoices.
+  ///
+  /// In zh, this message translates to:
+  /// **'区分旁白与对话'**
+  String get novelTtsSeparateDialogueVoices;
+
+  /// No description provided for @novelTtsSeparateDialogueVoicesDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅对单独成行的对话生效，相邻对话在甲/乙间交替'**
+  String get novelTtsSeparateDialogueVoicesDesc;
+
+  /// No description provided for @novelTtsDialogueVoiceA.
+  ///
+  /// In zh, this message translates to:
+  /// **'甲'**
+  String get novelTtsDialogueVoiceA;
+
+  /// No description provided for @novelTtsDialogueVoiceB.
+  ///
+  /// In zh, this message translates to:
+  /// **'乙'**
+  String get novelTtsDialogueVoiceB;
+
+  /// No description provided for @novelTtsPreviewDialogueA.
+  ///
+  /// In zh, this message translates to:
+  /// **'「听到了吗？风好像停了。」'**
+  String get novelTtsPreviewDialogueA;
+
+  /// No description provided for @novelTtsPreviewDialogueB.
+  ///
+  /// In zh, this message translates to:
+  /// **'「嗯，我们出发吧。」'**
+  String get novelTtsPreviewDialogueB;
+
+  /// No description provided for @novelTtsHideBar.
+  ///
+  /// In zh, this message translates to:
+  /// **'隐藏听书状态栏'**
+  String get novelTtsHideBar;
+
+  /// No description provided for @novelTtsShowBar.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示听书状态栏'**
+  String get novelTtsShowBar;
 }
 
 class _AppLocalizationsDelegate

@@ -24,6 +24,14 @@ If `ephemeral/cpp_client_wrapper/*.cc` are reported missing (C1083), the Windows
 
 Do not add media/video dependencies for Windows debugging: the player stack is gone, `pubspec.lock` has no `media_kit` entry, and nothing in `lib/` references it. A residual `C1041` PDB-lock error after `rm -rf build/windows/x64` is a transient MSVC parallel-compile race — just retry the build.
 
+### Windows 更新验收
+
+- `scripts/build_windows.ps1` 保持历史 AppId、安装目录与权限覆盖。原生桥通过 `ShellExecuteExW(open)` 启动 Inno，传主窗口、当前安装模式和目录；Inno 自己处理必要 UAC、关闭与安装，完成后由 `[Run]` 的 `runasoriginaluser` 重启。客户端不主动退出、不等待安装完成；安装器退出后允许重试。
+- 更新不依赖 PowerShell 或额外 helper；安装登记键保留历史 AppId 展开后的双右括号。没有匹配登记的副本不猜安装模式，要求手动安装。
+- 原生变更必须重新构建；热重载无法加载该桥。测试使用较低语义版本的安装包，先安装到已登记目录再从快捷方式运行。直接运行 `build/windows/x64/runner/Release/kira.exe` 没有匹配安装登记，只能检查 / 下载，不能完整验证原地更新。
+- 依次验收普通用户安装与全局安装：当前设备单包卡片、镜像下载进度、SHA-256 失败、切离关于页后稍后 / 安装、UAC 取消、等待旧进程退出、Setup 进度、安装后唯一实例及普通用户权限、窗口位置与账号 / 阅读数据保留。验收使用本地新版脚本构建包，不修改已有 Release，也不要求旧版 `1.7.11` 的静默安装自动重启。
+- `test/scripts/build_windows_test.py` 仅做静态 / 模拟构建测试，不运行真实安装器，不能替代真实 Windows / Inno 编译与上述交互验收。
+
 ## Android
 
 `android/app/src/main/kotlin/io/github/caolib/kira/MainActivity.kt` 的 `allowDisplayCutout` 在启动、进入与退出阅读器时统一使用 `SHORT_EDGES`，避免横屏刘海侧（左/右随方向变化）出现系统黑边。不要在退出阅读器时恢复 `DEFAULT`；背景延伸与内容避让分开处理，`lib/routing/main_shell.dart` 的 `MainShell.build` 在 Scaffold 内消费水平安全区，保留各页面原有顶部/底部处理。验收需覆盖左右横屏和从漫画/小说阅读器返回；原生窗口改动必须重新构建安装，热重载不生效。
@@ -67,7 +75,7 @@ Do **not** "fix" this by giving `MainActivity` a LAUNCHER intent-filter: that ad
 - 注册 `kira` URL scheme，使用 Flutter/GoRouter 默认深链处理。HTTPS 落地页是否直接拉起应用还取决于网站；未配置 AASA/Associated Domains，不承诺 Universal Links。
 - EPUB 系统打开需分别验收冷启动和后台唤醒：Android 文件管理器传入带读取授权的 `application/epub+zip` 文档，iOS「文件」传入 EPUB URL。另用测试文件检查链接授权跨冷启动，以及仅在勾选后删除原件；平台插件模拟测试不替代该验收。
 - EPUB 原书排版需在 Android 和 iOS 实际 WebView 上验收：断网打开本地 CSS、字体和图片，检查固定页横竖屏适配、RTL 翻页与缩放拖动、混合卷在 Kira 与原书视图之间双向切页、目录跳转以及按页或按段续读。Dart 侧的 WebView 接口模拟不验证系统 WebView 的渲染与手势。
-- iOS 保留检查更新、更新卡片、红点、检查频率与镜像设置：稳定版检查 GitHub 最新正式 Release（`releases/latest`），beta 检查固定 `ios-build`（`releases/tags/ios-build`）。更新判断与卡片列表仅接受 `.ipa`，排除 APK 和校验文件，并提供手动下载；不显示自动下载并安装的「更新」按钮，下载后自行重签安装。Android beta 仍检查 `CI`，自动安装行为不变。
+- iOS 保留检查更新、更新卡片、红点、检查频率与镜像设置：稳定版读取最新正式版的 `release.json`，缺失或协议不可解析时才回退 GitHub `releases/latest`；beta 检查固定 `ios-build`（`releases/tags/ios-build`）。更新判断与卡片列表仅接受 `.ipa`，排除 APK 和校验文件，并提供手动下载；不显示自动下载并安装的「更新」按钮，下载后自行重签安装。Android beta 仍检查 `CI`，自动安装行为不变。
 
 首轮交付前至少检查 Actions 默认测试路径；重签后依次验收：冷启动和离线重启、COPY/WebView 登录、首次照片允许/拒绝与 WebP 保存、iPad 分享、图标切换、漫画/小说下载暂停续传、阅读位置恢复和 `kira://open/comic/...` 深链。模拟器新系统的通过不能代替 iOS 14 真机验证。
 
@@ -79,7 +87,7 @@ Do **not** "fix" this by giving `MainActivity` a LAUNCHER intent-filter: that ad
 - 标签须与 `pubspec.yaml` 版本一致，比较时忽略 `+构建号`。历史标签须已有 Linux 工程、`.flutter-version` 与 Flutter 构建配置；缺少这些配置时正式续发跳过 Linux。应用代码与依赖保持标签快照，包装/校验工具取不可变的工作流提交，两份源码 SHA 记录在任务摘要中。
 - 产物名为 `kira-<pubspec完整版本>-linux-x64.tar.gz`，包含完整 Flutter Linux bundle。Actions Artifact（`linux-x64`，保留 30 天）另附 `SHA256SUMS` 和 `source-commit.txt`；正式 Release 仅上传 tar.gz，校验值进入 `release.json`。
 - `scripts/package_linux.py` 的 `package` / `verify_release` 检查版本、SHA-256、源码 SHA、可执行入口、必要动态库与 Flutter 资源；追加前按构件 ID 下载并重新验证，不解压或执行下载包。续发不覆盖已发布的 Linux 安装包。
-- 解压后运行 `./kira`，无需安装 Flutter SDK；须保留完整的 `lib/` 和 `data/` 目录。仍需发行版提供兼容的 GTK、glibc 等运行时依赖，不保证所有发行版、显示后端及平台插件的兼容性。
+- 解压后运行 `./kira`，无需安装 Flutter SDK；须保留完整的 `lib/` 和 `data/` 目录。仍需发行版提供兼容的 GTK、glibc 等运行时依赖，不保证所有发行版、显示后端及平台插件的兼容性；在线听书依赖 GStreamer 运行时及插件（如 `gstreamer1.0-plugins-base`、`gstreamer1.0-plugins-good`）。构建机需安装 `libgstreamer1.0-dev` 与 `libgstreamer-plugins-base1.0-dev` 供 audioplayers Linux 插件编译。
 - PR #41 贡献者报告已在 Arch Linux / Niri / Wayland 环境验证启动、缩放、登录、漫画及轻小说等核心功能；Niri 1.5 倍缩放下 XWayland 内容偏小，原生 Wayland 正常。该报告不代替后续版本的构建与运行验收。
 
 ### 可选无窗口装饰模式
@@ -95,3 +103,12 @@ KIRA_NO_CSD=1 ./kira
 启用后，Linux Runner 不再创建自定义 GTK HeaderBar，并通过 `gtk_window_set_decorated()` 请求关闭窗口装饰。窗口装饰的最终表现取决于 GTK 后端和窗口管理器；使用者需要确保能够通过桌面环境提供的快捷键等方式操作和关闭窗口。
 
 如需恢复默认窗口装饰，取消该环境变量并重新启动应用即可。
+
+## macOS（实验性）
+
+- macOS 通用二进制（arm64 + x86_64）DMG 由 `.github/workflows/build-macos.yml` 在 `macos-15` Runner 构建，Flutter 版本以 `.flutter-version` 为准，依赖严格锁定，可选注入 `COPY_AUTH_KEY`。
+- 正式版由 `.github/workflows/release.yml` 在标签快照包含 `macos/Podfile` 时独立触发 `build-macos` 与 `publish-macos`，将 `kira-<pubspec完整版本>-macos-universal.dmg` 追加到同一 Release 并单调更新 `release.json`（`platform: "macos"`, `arch: "universal"`），不阻塞其他平台发布。
+- 最低系统版本为 **macOS 11.0**（由 `gal` 2.3.3 的 podspec 决定），统一于 `macos/Podfile` 与 `macos/Runner.xcodeproj/project.pbxproj`；Bundle ID 为 `io.github.caolib.kira`。
+- `macos/Runner/Release.entitlements` 与 `DebugProfile.entitlements` 关闭 App Sandbox（非 App Store 直接分发）并声明网络客户端与用户文件读写权限，以支持联网、文件选择、持久化自定义下载目录、系统字体扫描与 Finder 打开下载目录。
+- 产物未经 Apple Developer ID 签名与公证，用户首次打开需在系统「隐私与安全性」中放行或移除隔离属性；应用内更新仅支持检查与手动下载 DMG。
+- 尚未实现的 macOS 原生能力：双击系统 `.epub` 直接拉起导入（仅支持应用内导入/链接）、阅读器亮度/音量键与 Monet 动态取色。

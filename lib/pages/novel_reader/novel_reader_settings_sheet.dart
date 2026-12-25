@@ -40,11 +40,13 @@ class NovelReaderSettingsSheet extends StatefulWidget {
     this.fontFamily,
     this.dragPreview,
     this.showEpubLayout = false,
+    this.onOpenTtsSettings,
   });
 
   final NovelReaderSettings settings;
   final ValueChanged<NovelReaderSettings> onChanged;
   final bool showEpubLayout;
+  final Future<void> Function()? onOpenTtsSettings;
 
   /// 宿主已加载的正文有效字体族；null 跟随应用字体。
   final String? fontFamily;
@@ -114,6 +116,7 @@ class _NovelReaderSettingsSheetState extends State<NovelReaderSettingsSheet> {
     final initial = draft;
     await showAppSheet<void>(
       context,
+      showCloseButton: false,
       heightFactor: 1,
       maxHeightFactor: 1,
       maxWidth: double.infinity,
@@ -137,16 +140,16 @@ class _NovelReaderSettingsSheetState extends State<NovelReaderSettingsSheet> {
     final tt = Theme.of(context).textTheme;
     final original = widget.showEpubLayout && _settings.epubOriginalLayout;
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        0,
+        AppSpacing.lg,
+        AppSpacing.lg,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            l10n.novelReaderSettings,
-            style: tt.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: AppSpacing.xl),
           if (widget.showEpubLayout) ...[
             SettingsSection(
               child: SwitchListTile.adaptive(
@@ -193,6 +196,21 @@ class _NovelReaderSettingsSheetState extends State<NovelReaderSettingsSheet> {
                 onTap: _openThemeSettings,
               ),
             ),
+            if (widget.onOpenTtsSettings != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              SettingsSection(
+                child: ListTile(
+                  key: const ValueKey('novel-tts-settings-entry'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: _cardIcon(Icons.headphones_outlined),
+                  minLeadingWidth: AppIconSize.lg,
+                  horizontalTitleGap: AppSpacing.sm,
+                  title: Text(l10n.novelTtsSettings),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => unawaited(widget.onOpenTtsSettings!()),
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpacing.sm),
             ReaderSettingsFold(
               key: const ValueKey('novel-typography-card'),

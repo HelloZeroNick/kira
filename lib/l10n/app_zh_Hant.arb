@@ -1,5 +1,10 @@
 {
   "@@locale": "zh_Hant",
+  "settingsSearchTitle": "搜尋設定",
+  "settingsSearchHint": "搜尋設定名稱或關鍵字",
+  "settingsSearchEmpty": "沒有符合的設定",
+  "settingsSearchPrerequisite": "需先調整：{reason}",
+  "@settingsSearchPrerequisite": {"placeholders": {"reason": {"type": "String"}}},
   "historyModeOnline": "線上",
   "historyModeLocal": "本機",
   "localReadingHistoryTitle": "本機閱讀記錄",
@@ -35,6 +40,15 @@
   "discoverFiltersFailed": "篩選項載入失敗，請重試",
   "bookshelfTabLabel": "書架",
   "profileTabLabel": "我的",
+  "noticeAnnouncementsTitle": "公告",
+  "noticeRemoteSectionTitle": "通知",
+  "startupNoticeTitle": "重要通知",
+  "startupNoticeBody": "此前已發布通知，明確提醒大家：**不要在任何公開平台（抖音、B站等）宣傳、推廣本應用**，但目前仍有人公開傳播。\n\n不允許公開宣傳，是為了**避免使用者規模擴大、引起官方注意，使應用面臨制裁風險**。去年已經發生過一次類似的事情，希望不要重演。\n\n不要為了一些按讚或關注，讓kira面臨同樣的風險。希望大家理解並配合，不在公開平台發布相關宣傳內容，否則到頭來又是空悲切。",
+  "startupNoticeAcknowledge": "我知道了",
+  "startupNoticeAcknowledgeCountdown": "我知道了（{seconds} 秒）",
+  "@startupNoticeAcknowledgeCountdown": {"placeholders": {"seconds": {"type": "int"}}},
+  "startupNoticeSaveFailed": "儲存失敗：{reason}",
+  "@startupNoticeSaveFailed": {"placeholders": {"reason": {"type": "String"}}},
   "disclaimerTitle": "免責聲明",
   "disclaimerAgreeNote": "繼續使用本應用，即表示您已閱讀、理解並同意上述說明；如您不同意，請立即停止使用並退出本應用。",
   "disclaimerConfirmAgeAndTerms": "我已年滿 18 歲，並已仔細閱讀、充分理解且同意上述全部條款",
@@ -265,6 +279,14 @@
   "@openFolderFailed": {
     "placeholders": {
       "error": {
+        "type": "String"
+      }
+    }
+  },
+  "openFolderPathCopied": "無法直接開啟資料夾，已複製路徑：{path}",
+  "@openFolderPathCopied": {
+    "placeholders": {
+      "path": {
         "type": "String"
       }
     }
@@ -545,8 +567,9 @@
       }
     }
   },
-  "networkCopyLoginHost": "拷貝登入",
+  "networkCopyLoginHost": "拷貝網頁",
   "networkCopyApiHost": "拷貝節點",
+  "networkHotWebHost": "熱辣網頁",
   "networkSystemProxyNotDetected": "系統代理：未檢測到",
   "networkManualProxyNotConfigured": "手動代理：未設定",
   "networkOtherRouteGroup": "其他",
@@ -561,11 +584,12 @@
   "networkProxyAddressHint": "127.0.0.1:7890 或 http://127.0.0.1:7890",
   "networkSaveAndEnableManualProxy": "儲存並啟用手動代理",
   "networkAdvancedSettings": "進階設定",
-  "networkCopyLoginDomain": "拷貝登入域名",
+  "networkCopyLoginDomain": "拷貝網頁域名",
+  "networkHotWebDomain": "熱辣網頁域名",
   "networkCopyLoginDomainHint": "拷貝帳號登入介面使用的域名，登入失敗時可切換重試",
   "networkCopyLoginDomainDefault": "預設",
   "networkCopyLoginDomainCustom": "自訂",
-  "networkCopyLoginDomainEditTitle": "修改登入域名",
+  "networkCopyLoginDomainEditTitle": "修改網頁域名",
   "networkCopyLoginDomainDuplicate": "該域名已在列表中",
   "networkCopyApiUrl": "API URL",
   "networkCopyAppVersion": "請求版本號",
@@ -945,6 +969,18 @@
   "profileTokenHint": "貼上你的登入權杖",
   "profileRememberAccountLabel": "記住帳號",
   "profileLoginButton": "登入",
+  "profileRegisterButton": "註冊",
+  "profileRegisterHotMangaAccountButton": "註冊熱辣漫畫帳號",
+  "profileRegisterSuccessLoginToast": "註冊成功，請登入",
+  "profileRegisterInfoRequired": "請填寫完整註冊資訊",
+  "profilePasswordMismatch": "兩次輸入的密碼不一致",
+  "profileSecurityQuestionRequired": "請選擇安全問題",
+  "profileRegisterFailed": "註冊失敗",
+  "profileConfirmPasswordLabel": "確認密碼",
+  "profileSecurityQuestionLabel": "帳號安全問題",
+  "profileSecurityAnswerLabel": "安全問題答案",
+  "profileSecurityAnswerHelper": "用於找回密碼的密保，隨意填寫並記住即可",
+  "profileReloadSecurityQuestionsButton": "重新載入安全問題",
   "profileOpenOfficialRegisterFailed": "無法開啟官網註冊頁",
   "loginGoOfficialRegister": "前往官網註冊帳號",
   "aboutMirrorPrefixTitle": "設定鏡像源",
@@ -1413,6 +1449,7 @@
   "readerLongPressZoomDesc": "長按圖片放大，按住移動可查看細節，放開後恢復",
   "readerLongPressZoomPanSensitivity": "拖動靈敏度",
   "readerLongPressZoomHoldDuration": "觸發時長",
+  "readerDoubleTapViewer": "雙擊進入檢視器模式",
   "readerStatusOverlay": "狀態顯示",
   "readerStatusTime": "時間",
   "readerStatusNetwork": "網路",
@@ -2072,6 +2109,10 @@
   "updateInstallPermissionNeeded": "需要「安裝未知應用」權限才能安裝更新",
   "updateDownloadPreparing": "準備下載…",
   "updateInstalling": "正在安裝…",
+  "updateVerifying": "正在校驗安裝包…",
+  "updateInstallNow": "立即安裝",
+  "updateReadyTitle": "更新已就緒",
+  "updateReadyBody": "是否立即關閉 Kira 並安裝更新？安裝完成後將自動重新啟動。",
   "updateCardChecking": "正在檢查更新…",
   "updateCardFailed": "檢查更新失敗，點擊重試",
   "updateCardRetry": "重試",
@@ -2211,8 +2252,8 @@
   "backupDecryptPassword": "輸入此備份的密碼",
   "backupLocal": "本機檔案",
   "backupWebDav": "WebDAV",
-  "backupSaveLocal": "匯出至檔案",
-  "backupImportLocal": "從檔案還原",
+  "backupSaveLocal": "匯出",
+  "backupImportLocal": "匯入",
   "backupPreview": "備份預覽",
   "backupCategorySize": "{count} 項 · {bytes} · {percent}%",
   "@backupCategorySize": {
@@ -2291,8 +2332,6 @@
   "backupWebDavPasswordRequired": "請填寫密碼",
   "backupSaveConfiguration": "儲存",
   "backupWebDavNotConfigured": "未設定伺服器",
-  "backupWebDavDisabledHint": "開啟後可設定伺服器、定時備份與遠端備份清單。",
-  "backupWebDavDisabledHintSaved": "已關閉：不會上傳備份，已儲存的連線資訊仍會保留。",
   "backupWebDavCleared": "連線設定已清除",
   "backupSchedule": "定時備份",
   "backupSchedulePasswordRequired": "請先設定備份密碼",
@@ -2309,7 +2348,7 @@
   "backupTestSucceeded": "連線正常",
   "backupUpload": "上傳",
   "backupNoRemoteFiles": "暫無備份",
-  "backupRemoteFilesHint": "重新整理以查看備份",
+  "backupRemoteFilesHint": "下拉重新整理以查看備份",
   "backupDeleteTitle": "刪除遠端備份？",
   "backupDeleteWarning": "確定刪除「{name}」？刪除後無法找回。",
   "@backupDeleteWarning": {
@@ -2733,5 +2772,48 @@
   "accountViewPasswordLabel": "密碼",
   "accountViewPasswordUnavailable": "未儲存密碼（該帳號未勾選「記住帳號」或使用權杖登入）",
   "accountViewTokenLabel": "權杖 (Token)",
-  "accountViewCopiedToast": "已複製"
+  "accountViewCopiedToast": "已複製",
+  "novelTtsTitle": "聽書",
+  "novelTtsPlay": "播放",
+  "novelTtsPause": "暫停",
+  "novelTtsPrevious": "上一句",
+  "novelTtsNext": "下一句",
+  "novelTtsClose": "關閉聽書",
+  "novelTtsSettings": "聽書設定",
+  "novelTtsVoice": "聲音",
+  "novelTtsRate": "語速",
+  "novelTtsPitch": "音調",
+  "novelTtsRateAndPitch": "語速與音調",
+  "novelTtsSleepTimer": "定時關閉",
+  "novelTtsSleepOff": "關閉",
+  "novelTtsSleepMinutes": "{minutes} 分鐘",
+  "@novelTtsSleepMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "novelTtsSleepEndOfChapter": "播完本章",
+  "novelTtsAutoNextVolume": "卷末自動連播下一卷",
+  "novelTtsReturnToReading": "回到朗讀位置",
+  "novelTtsReadFromHere": "從此處朗讀",
+  "novelTtsLoading": "正在合成語音…",
+  "novelTtsPaused": "已暫停",
+  "novelTtsOriginalLayoutUnsupported": "原書排版暫不支援聽書，請先在閱讀設定中關閉原書排版",
+  "novelTtsRetry": "重試",
+  "novelTtsPreview": "聲音試聽",
+  "novelTtsPreviewHint": "點擊聲音使用目前語速與音調試聽",
+  "novelTtsPreviewStop": "停止試聽",
+  "novelTtsVoiceFemale": "女聲",
+  "novelTtsVoiceMale": "男聲",
+  "novelTtsNarrationVoice": "旁白",
+  "novelTtsSeparateDialogueVoices": "區分旁白與對話",
+  "novelTtsSeparateDialogueVoicesDesc": "僅對單獨成行的對話生效，相鄰對話在甲/乙間交替",
+  "novelTtsDialogueVoiceA": "甲",
+  "novelTtsDialogueVoiceB": "乙",
+  "novelTtsPreviewDialogueA": "「聽到了嗎？風好像停了。」",
+  "novelTtsPreviewDialogueB": "「嗯，我們出發吧。」",
+  "novelTtsHideBar": "隱藏聽書狀態列",
+  "novelTtsShowBar": "顯示聽書狀態列"
 }

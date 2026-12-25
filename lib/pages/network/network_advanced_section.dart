@@ -13,36 +13,39 @@ extension _NetworkAdvancedSection on _NetworkPageState {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: () {
-                _setState(() => _advancedExpanded = !_advancedExpanded);
-                // 展开时对拷贝登录域名做一次连通性测试。
-                if (_advancedExpanded) _testLoginHostLatency();
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.tune_rounded, color: cs.onSurfaceVariant),
-                    const SizedBox(width: AppSpacing.lg),
-                    Expanded(
-                      child: Text(
-                        l10n.networkAdvancedSettings,
-                        style: tt.titleSmall ?? tt.titleMedium,
+          SettingAnchor(
+            id: 'network.networkAdvancedSettings',
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () {
+                  _setState(() => _advancedExpanded = !_advancedExpanded);
+                  // 展开时对拷贝登录域名做一次连通性测试。
+                  if (_advancedExpanded) _testLoginHostLatency();
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.tune_rounded, color: cs.onSurfaceVariant),
+                      const SizedBox(width: AppSpacing.lg),
+                      Expanded(
+                        child: Text(
+                          l10n.networkAdvancedSettings,
+                          style: tt.titleSmall ?? tt.titleMedium,
+                        ),
                       ),
-                    ),
-                    Icon(
-                      _advancedExpanded
-                          ? Icons.expand_less_rounded
-                          : Icons.expand_more_rounded,
-                      color: cs.onSurfaceVariant,
-                    ),
-                  ],
+                      Icon(
+                        _advancedExpanded
+                            ? Icons.expand_less_rounded
+                            : Icons.expand_more_rounded,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -65,34 +68,48 @@ extension _NetworkAdvancedSection on _NetworkPageState {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildCopyLoginHostSection(l10n, tt, cs),
-        const SizedBox(height: AppSpacing.md),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(l10n.networkCopyAutoUpdate, style: tt.bodyMedium),
-          subtitle: Text(
-            _user.copySettingsUpdatedAt == null
-                ? l10n.networkCopyAutoUpdateNever
-                : l10n.networkCopyAutoUpdateLast(
-                    TimeFormat.relative(
-                      DateTime.fromMillisecondsSinceEpoch(
-                        _user.copySettingsUpdatedAt!,
-                      ),
-                      l10n,
-                    ),
-                  ),
-            style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-          ),
-          value: _user.copyAutoUpdate,
-          onChanged: _user.setCopyAutoUpdate,
+        SettingAnchor(
+          id: 'network.networkCopyLoginDomain',
+          child: _buildCopyLoginHostSection(l10n, tt, cs),
         ),
         const SizedBox(height: AppSpacing.md),
-        _buildCopySettingField(
-          controller: _copyApiHostController,
-          label: l10n.networkCopyApiUrl,
-          hint: defaultCopyApiHost,
-          keyboardType: TextInputType.url,
-          textInputAction: TextInputAction.next,
+        SettingAnchor(
+          id: 'network.networkHotWebDomain',
+          child: _buildHotWebHostSection(l10n, tt, cs),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        SettingAnchor(
+          id: 'network.networkCopyAutoUpdate',
+          child: SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(l10n.networkCopyAutoUpdate, style: tt.bodyMedium),
+            subtitle: Text(
+              _user.copySettingsUpdatedAt == null
+                  ? l10n.networkCopyAutoUpdateNever
+                  : l10n.networkCopyAutoUpdateLast(
+                      TimeFormat.relative(
+                        DateTime.fromMillisecondsSinceEpoch(
+                          _user.copySettingsUpdatedAt!,
+                        ),
+                        l10n,
+                      ),
+                    ),
+              style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+            ),
+            value: _user.copyAutoUpdate,
+            onChanged: _user.setCopyAutoUpdate,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        SettingAnchor(
+          id: 'network.networkCopyApiUrl',
+          child: _buildCopySettingField(
+            controller: _copyApiHostController,
+            label: l10n.networkCopyApiUrl,
+            hint: defaultCopyApiHost,
+            keyboardType: TextInputType.url,
+            textInputAction: TextInputAction.next,
+          ),
         ),
         const SizedBox(height: AppSpacing.md),
         _buildCopyVersionFields(l10n),
@@ -151,21 +168,27 @@ extension _NetworkAdvancedSection on _NetworkPageState {
           children: [
             SizedBox(
               width: width,
-              child: _buildCopySettingField(
-                controller: _copyAppVersionController,
-                label: l10n.networkCopyAppVersion,
-                hint: defaultCopyAppVersion,
-                onSubmitted: (_) => _saveCopyAdvancedSettings(),
+              child: SettingAnchor(
+                id: 'network.networkCopyAppVersion',
+                child: _buildCopySettingField(
+                  controller: _copyAppVersionController,
+                  label: l10n.networkCopyAppVersion,
+                  hint: defaultCopyAppVersion,
+                  onSubmitted: (_) => _saveCopyAdvancedSettings(),
+                ),
               ),
             ),
             SizedBox(
               width: width,
-              child: _buildCopySettingField(
-                controller: _copyVersionCodeController,
-                label: l10n.networkCopyVersionCode,
-                hint: defaultCopyVersionCode,
-                keyboardType: TextInputType.number,
-                onSubmitted: (_) => _saveCopyAdvancedSettings(),
+              child: SettingAnchor(
+                id: 'network.networkCopyVersionCode',
+                child: _buildCopySettingField(
+                  controller: _copyVersionCodeController,
+                  label: l10n.networkCopyVersionCode,
+                  hint: defaultCopyVersionCode,
+                  keyboardType: TextInputType.number,
+                  onSubmitted: (_) => _saveCopyAdvancedSettings(),
+                ),
               ),
             ),
           ],
@@ -175,7 +198,7 @@ extension _NetworkAdvancedSection on _NetworkPageState {
   }
 
   // ─────────────────────────────────────────────────────────────────────
-  // 拷贝登录域名：内置 + 自定义列表，可点选切换；自定义项可编辑/删除。
+  // 拷贝网页域名 / 热辣网页域名：内置 + 自定义列表，可点选切换；自定义项可编辑/删除。
   // ─────────────────────────────────────────────────────────────────────
 
   Widget _buildCopyLoginHostSection(
@@ -183,10 +206,75 @@ extension _NetworkAdvancedSection on _NetworkPageState {
     TextTheme tt,
     ColorScheme cs,
   ) {
-    final current = _user.copyLoginHost;
+    return _buildWebHostSection(
+      title: l10n.networkCopyLoginDomain,
+      addAnchorId: 'network.networkCopyLoginDomainCustom',
+      current: _user.copyLoginHost,
+      builtinHosts: copyLoginHostOptions,
+      customHosts: _user.customCopyLoginHosts,
+      adding: _addingLoginHost,
+      controller: _customLoginHostController,
+      onToggleAdd: () {
+        if (_addingLoginHost) FocusScope.of(context).unfocus();
+        _setState(() => _addingLoginHost = !_addingLoginHost);
+      },
+      onSelect: _setCopyLoginHost,
+      onAdd: _addCustomLoginHost,
+      onEdit: _editCustomLoginHost,
+      onRemove: _removeCustomLoginHost,
+      l10n: l10n,
+      tt: tt,
+      cs: cs,
+    );
+  }
+
+  Widget _buildHotWebHostSection(
+    AppLocalizations l10n,
+    TextTheme tt,
+    ColorScheme cs,
+  ) {
+    return _buildWebHostSection(
+      title: l10n.networkHotWebDomain,
+      addAnchorId: 'network.networkHotWebDomainCustom',
+      current: _user.hotWebHost,
+      builtinHosts: hotWebHostOptions,
+      customHosts: _user.customHotWebHosts,
+      adding: _addingHotWebHost,
+      controller: _customHotWebHostController,
+      onToggleAdd: () {
+        if (_addingHotWebHost) FocusScope.of(context).unfocus();
+        _setState(() => _addingHotWebHost = !_addingHotWebHost);
+      },
+      onSelect: _setHotWebHost,
+      onAdd: _addCustomHotWebHost,
+      onEdit: _editCustomHotWebHost,
+      onRemove: _removeCustomHotWebHost,
+      l10n: l10n,
+      tt: tt,
+      cs: cs,
+    );
+  }
+
+  Widget _buildWebHostSection({
+    required String title,
+    required String addAnchorId,
+    required String current,
+    required List<String> builtinHosts,
+    required List<String> customHosts,
+    required bool adding,
+    required TextEditingController controller,
+    required VoidCallback onToggleAdd,
+    required ValueChanged<String> onSelect,
+    required VoidCallback onAdd,
+    required ValueChanged<String> onEdit,
+    required ValueChanged<String> onRemove,
+    required AppLocalizations l10n,
+    required TextTheme tt,
+    required ColorScheme cs,
+  }) {
     final entries = <MapEntry<String, bool>>[
-      for (final host in copyLoginHostOptions) MapEntry(host, false),
-      for (final host in _user.customCopyLoginHosts) MapEntry(host, true),
+      for (final host in builtinHosts) MapEntry(host, false),
+      for (final host in customHosts) MapEntry(host, true),
     ];
 
     return Column(
@@ -196,21 +284,21 @@ extension _NetworkAdvancedSection on _NetworkPageState {
           children: [
             Expanded(
               child: Text(
-                l10n.networkCopyLoginDomain,
+                title,
                 style: tt.labelLarge?.copyWith(fontWeight: FontWeight.normal),
               ),
             ),
-            IconButton.filledTonal(
-              tooltip: _addingLoginHost
-                  ? l10n.cancelButton
-                  : l10n.commentSettingsAddButton,
-              onPressed: () {
-                if (_addingLoginHost) FocusScope.of(context).unfocus();
-                _setState(() => _addingLoginHost = !_addingLoginHost);
-              },
-              icon: Icon(
-                _addingLoginHost ? Icons.close_rounded : Icons.add_rounded,
-                size: AppIconSize.lg,
+            SettingAnchor(
+              id: addAnchorId,
+              child: IconButton.filledTonal(
+                tooltip: adding
+                    ? l10n.cancelButton
+                    : l10n.commentSettingsAddButton,
+                onPressed: onToggleAdd,
+                icon: Icon(
+                  adding ? Icons.close_rounded : Icons.add_rounded,
+                  size: AppIconSize.lg,
+                ),
               ),
             ),
           ],
@@ -231,11 +319,21 @@ extension _NetworkAdvancedSection on _NetworkPageState {
                     isCustom: entries[i].value,
                     isSelected: entries[i].key == current,
                     showDivider: i > 0,
+                    onSelect: () => onSelect(entries[i].key),
+                    onEdit: () => onEdit(entries[i].key),
+                    onRemove: () => onRemove(entries[i].key),
                     l10n: l10n,
                     tt: tt,
                     cs: cs,
                   ),
-                if (_addingLoginHost) _buildLoginHostAddRow(l10n, tt, cs),
+                if (adding)
+                  _buildLoginHostAddRow(
+                    controller: controller,
+                    onAdd: onAdd,
+                    l10n: l10n,
+                    tt: tt,
+                    cs: cs,
+                  ),
               ],
             ),
           ),
@@ -249,6 +347,9 @@ extension _NetworkAdvancedSection on _NetworkPageState {
     required bool isCustom,
     required bool isSelected,
     required bool showDivider,
+    required VoidCallback onSelect,
+    required VoidCallback onEdit,
+    required VoidCallback onRemove,
     required AppLocalizations l10n,
     required TextTheme tt,
     required ColorScheme cs,
@@ -278,7 +379,7 @@ extension _NetworkAdvancedSection on _NetworkPageState {
         Material(
           color: Colors.transparent,
           child: InkWell(
-            onTap: () => _setCopyLoginHost(host),
+            onTap: onSelect,
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
               child: Padding(
@@ -326,13 +427,13 @@ extension _NetworkAdvancedSection on _NetworkPageState {
                             icon: Icons.edit_outlined,
                             tooltip: l10n.aiConfigEdit,
                             color: cs.onSurfaceVariant,
-                            onTap: () => _editCustomLoginHost(host),
+                            onTap: onEdit,
                           ),
                           _hostRowAction(
                             icon: Icons.delete_outline_rounded,
                             tooltip: l10n.deleteButton,
                             color: cs.error,
-                            onTap: () => _removeCustomLoginHost(host),
+                            onTap: onRemove,
                           ),
                         ],
                       ],
@@ -364,11 +465,13 @@ extension _NetworkAdvancedSection on _NetworkPageState {
     );
   }
 
-  Widget _buildLoginHostAddRow(
-    AppLocalizations l10n,
-    TextTheme tt,
-    ColorScheme cs,
-  ) {
+  Widget _buildLoginHostAddRow({
+    required TextEditingController controller,
+    required VoidCallback onAdd,
+    required AppLocalizations l10n,
+    required TextTheme tt,
+    required ColorScheme cs,
+  }) {
     return Column(
       children: [
         Divider(height: 1, color: cs.outlineVariant.withValues(alpha: 0.6)),
@@ -378,7 +481,7 @@ extension _NetworkAdvancedSection on _NetworkPageState {
             children: [
               Expanded(
                 child: TextField(
-                  controller: _customLoginHostController,
+                  controller: controller,
                   decoration: const InputDecoration(
                     isDense: true,
                     constraints: BoxConstraints(minHeight: 48),
@@ -386,12 +489,12 @@ extension _NetworkAdvancedSection on _NetworkPageState {
                   ),
                   keyboardType: TextInputType.url,
                   textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _addCustomLoginHost(),
+                  onSubmitted: (_) => onAdd(),
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
               FilledButton.tonalIcon(
-                onPressed: _addCustomLoginHost,
+                onPressed: onAdd,
                 style: FilledButton.styleFrom(
                   minimumSize: const Size(48, 48),
                   padding: const EdgeInsets.symmetric(
@@ -422,22 +525,25 @@ extension _NetworkAdvancedSection on _NetworkPageState {
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.sm,
             children: [
-              TextButton.icon(
-                onPressed: _autoFillingCopySettings
-                    ? null
-                    : _autoFillCopySettings,
-                style: secondaryStyle,
-                icon: _autoFillingCopySettings
-                    ? SizedBox(
-                        width: AppIconSize.md,
-                        height: AppIconSize.md,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: cs.primary,
-                        ),
-                      )
-                    : const Icon(Icons.auto_fix_high, size: AppIconSize.md),
-                label: Text(l10n.networkFill),
+              SettingAnchor(
+                id: 'network.networkFill',
+                child: TextButton.icon(
+                  onPressed: _autoFillingCopySettings
+                      ? null
+                      : _autoFillCopySettings,
+                  style: secondaryStyle,
+                  icon: _autoFillingCopySettings
+                      ? SizedBox(
+                          width: AppIconSize.md,
+                          height: AppIconSize.md,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: cs.primary,
+                          ),
+                        )
+                      : const Icon(Icons.auto_fix_high, size: AppIconSize.md),
+                  label: Text(l10n.networkFill),
+                ),
               ),
               TextButton.icon(
                 onPressed: _autoFillingCopySettings

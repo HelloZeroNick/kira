@@ -41,6 +41,78 @@ packages:
       url: "https://pub.flutter-io.cn"
     source: hosted
     version: "2.13.1"
+  audioplayers:
+    dependency: "direct main"
+    description:
+      path: "packages/audioplayers"
+      ref: "br_v6.5.1_ohos"
+      resolved-ref: "5e91ae0480a5f3da9f174d4ab2223dabdca1f74d"
+      url: "https://gitcode.com/CPF-Flutter/flutter_audioplayers.git"
+    source: git
+    version: "6.5.1"
+  audioplayers_android:
+    dependency: transitive
+    description:
+      path: "packages/audioplayers_android"
+      ref: HEAD
+      resolved-ref: "5e91ae0480a5f3da9f174d4ab2223dabdca1f74d"
+      url: "https://gitcode.com/CPF-Flutter/flutter_audioplayers.git"
+    source: git
+    version: "5.2.1"
+  audioplayers_darwin:
+    dependency: transitive
+    description:
+      path: "packages/audioplayers_darwin"
+      ref: HEAD
+      resolved-ref: "5e91ae0480a5f3da9f174d4ab2223dabdca1f74d"
+      url: "https://gitcode.com/CPF-Flutter/flutter_audioplayers.git"
+    source: git
+    version: "6.3.0"
+  audioplayers_linux:
+    dependency: transitive
+    description:
+      path: "packages/audioplayers_linux"
+      ref: HEAD
+      resolved-ref: "5e91ae0480a5f3da9f174d4ab2223dabdca1f74d"
+      url: "https://gitcode.com/CPF-Flutter/flutter_audioplayers.git"
+    source: git
+    version: "4.2.1"
+  audioplayers_ohos:
+    dependency: transitive
+    description:
+      path: "packages/audioplayers_ohos"
+      ref: HEAD
+      resolved-ref: "5e91ae0480a5f3da9f174d4ab2223dabdca1f74d"
+      url: "https://gitcode.com/CPF-Flutter/flutter_audioplayers.git"
+    source: git
+    version: "5.2.1"
+  audioplayers_platform_interface:
+    dependency: transitive
+    description:
+      path: "packages/audioplayers_platform_interface"
+      ref: HEAD
+      resolved-ref: "5e91ae0480a5f3da9f174d4ab2223dabdca1f74d"
+      url: "https://gitcode.com/CPF-Flutter/flutter_audioplayers.git"
+    source: git
+    version: "7.1.1"
+  audioplayers_web:
+    dependency: transitive
+    description:
+      path: "packages/audioplayers_web"
+      ref: HEAD
+      resolved-ref: "5e91ae0480a5f3da9f174d4ab2223dabdca1f74d"
+      url: "https://gitcode.com/CPF-Flutter/flutter_audioplayers.git"
+    source: git
+    version: "5.1.1"
+  audioplayers_windows:
+    dependency: transitive
+    description:
+      path: "packages/audioplayers_windows"
+      ref: HEAD
+      resolved-ref: "5e91ae0480a5f3da9f174d4ab2223dabdca1f74d"
+      url: "https://gitcode.com/CPF-Flutter/flutter_audioplayers.git"
+    source: git
+    version: "4.2.1"
   battery_plus:
     dependency: "direct main"
     description:

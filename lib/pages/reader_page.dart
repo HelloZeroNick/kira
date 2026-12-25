@@ -10,8 +10,7 @@ import 'package:flutter/gestures.dart'
         GestureBinding,
         PointerDeviceKind,
         PointerScrollEvent,
-        PointerSignalEvent,
-        VelocityTracker;
+        PointerSignalEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
@@ -139,15 +138,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     maxScale: _scrollZoomMaxScale,
   );
 
-  /// 滚动模式阅读区当前按下的手指数（含鼠标），供单指平移判定。
-  int _scrollTouchFingers = 0;
-
-  /// 放大后单指平移的速度采样：抬手时交给控制器启动惯性滑行。
-  /// 每段触摸（按下）重建实例，避免上一段的旧样本混入本段松手速度。
-  VelocityTracker _panVelocityTracker = VelocityTracker.withKind(
-    PointerDeviceKind.touch,
-  );
-  bool _scrollPanGestureActive = false;
+  /// 滚动模式放大后的单指/单笔跨轴平移与松手惯性追踪器。
+  late final _scrollPanTracker = PinchZoomPanTracker(_scrollZoomController);
 
   final _api = ApiClient();
   final _aiSettings = AiSettings();
@@ -604,27 +596,29 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   void _showSettingsPanel() {
     // 打开设置面板期间暂停自动滚动，避免调整设置时画面继续滚动
     _pauseAutoScrollForOverlay();
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
+    final dragPreview = ValueNotifier<bool>(false);
+    showAppSheet<void>(
+      context,
+      title: AppLocalizations.of(context)!.readerSettingsTitle,
       barrierColor: Colors.transparent,
-      isScrollControlled: true,
-      sheetAnimationStyle: prefersReducedMotion(context)
-          ? AnimationStyle.noAnimation
-          : null,
-      constraints: BoxConstraints(
-        maxWidth: AppSheet.maxWidth,
-        maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+      fadeOutWhen: dragPreview,
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        0,
+        AppSpacing.lg,
+        AppSpacing.lg,
       ),
-      builder: (_) => _ReaderSettingsPanel(
+      child: _ReaderSettingsPanel(
         onChanged: _onSettingsChanged,
         onAutoScrollVisibilityChanged: _onUserSettingsChanged,
         desktopSizeRevision: _desktopSizeRevision,
         desktopImageSize: _desktopImageSize,
         onDesktopSizePreview: _previewDesktopSize,
         onDesktopSizeSave: _saveDesktopSize,
+        dragPreview: dragPreview,
       ),
     ).whenComplete(() {
+      dragPreview.dispose();
       if (!mounted) return;
       _flushDesktopSizeEdits();
       _resumeAutoScrollAfterOverlay();

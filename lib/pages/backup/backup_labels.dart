@@ -7,6 +7,7 @@ import '../../backup/backup_schedule.dart';
 import '../../backup/webdav_config.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/network_error.dart';
+import '../../utils/time_format.dart';
 
 String backupCategoryLabel(BackupCategory category, AppLocalizations l10n) =>
     switch (category) {
@@ -17,6 +18,15 @@ String backupCategoryLabel(BackupCategory category, AppLocalizations l10n) =>
       BackupCategory.account => l10n.backupCategoryAccount,
       BackupCategory.aiConnection => l10n.backupCategoryAiConnection,
     };
+
+String backupCategorySettingId(BackupCategory category) => switch (category) {
+  BackupCategory.settings => 'backup.backupCategorySettings',
+  BackupCategory.readingHistory => 'backup.backupCategoryHistory',
+  BackupCategory.readingStatistics => 'backup.backupCategoryStatistics',
+  BackupCategory.bookmarks => 'backup.backupCategoryBookmarks',
+  BackupCategory.account => 'backup.backupCategoryAccount',
+  BackupCategory.aiConnection => 'backup.backupCategoryAiConnection',
+};
 
 String backupIntervalUnitLabel(
   BackupIntervalUnit unit,
@@ -90,7 +100,7 @@ String formatAutoSyncStatus(
   BackupAutoSyncStatus status,
   AppLocalizations l10n,
 ) {
-  final time = formatBackupTime(status.at);
+  final time = TimeFormat.relative(status.at, l10n);
   return switch (status.outcome) {
     BackupAutoSyncOutcome.restored => l10n.backupAutoSyncStatusRestored(time),
     BackupAutoSyncOutcome.upToDate => l10n.backupAutoSyncStatusUpToDate(time),

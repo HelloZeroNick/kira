@@ -69,6 +69,11 @@
     <td><img src="https://kira.caolib.qzz.io/screenshots/reading-edition/novels.webp"/></td>
     <td><img src="https://kira.caolib.qzz.io/screenshots/reading-edition/novel-reader.webp"/></td>
   </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <img src="https://kira.caolib.qzz.io/screenshots/reading-edition/desktop.webp"/>
+    </td>
+  </tr>
 </table>
 </details>
 
