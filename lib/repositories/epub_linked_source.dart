@@ -3,8 +3,10 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 
+import '../utils/app_platform.dart';
+
 /// A persisted original, never a path into the mobile file picker's cache.
-enum EpubLinkKind { file, android, ios }
+enum EpubLinkKind { file, android, ios, ohos }
 
 class EpubLink {
   const EpubLink(this.kind, this.token);
@@ -36,6 +38,7 @@ class EpubLinkedSourceAccess {
   static const _channel = MethodChannel('io.github.caolib.kira/epub_source');
 
   EpubLinkKind? get _kind {
+    if (AppPlatform.isOhos) return EpubLinkKind.ohos;
     if (Platform.isAndroid) return EpubLinkKind.android;
     if (Platform.isIOS) return EpubLinkKind.ios;
     if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
@@ -47,7 +50,9 @@ class EpubLinkedSourceAccess {
   bool get supported => _kind != null;
 
   Future<List<EpubFileSelection>> pick(String title) async {
-    if (_kind == EpubLinkKind.android || _kind == EpubLinkKind.ios) {
+    if (_kind == EpubLinkKind.android ||
+        _kind == EpubLinkKind.ios ||
+        _kind == EpubLinkKind.ohos) {
       final files = await _channel.invokeListMethod<Object?>('pick');
       return [
         for (final file in files ?? const [])
@@ -100,7 +105,8 @@ class EpubLinkedSourceAccess {
       _invoke('delete', link, {'digest': digest, 'size': size});
 
   Future<void> release(EpubLink link) async {
-    if (link.kind == EpubLinkKind.android && _kind == link.kind) {
+    if ((link.kind == EpubLinkKind.android || link.kind == EpubLinkKind.ohos) &&
+        _kind == link.kind) {
       await _invoke('release', link, const {});
     }
   }

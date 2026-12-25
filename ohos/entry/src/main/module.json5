@@ -43,6 +43,23 @@
               }
             ]
           },
+          // 外部“用 Kira 打开” EPUB 文件（文件管理器 / 其它应用分享打开）。
+          {
+            "actions": ["ohos.want.action.viewData"],
+            "entities": ["entity.system.default"],
+            "uris": [
+              {
+                "scheme": "file",
+                "type": "general.epub",
+                "linkFeature": "FileOpen"
+              },
+              {
+                "scheme": "file",
+                "type": "application/epub+zip",
+                "linkFeature": "FileOpen"
+              }
+            ]
+          },
           // https 分享链接（App Linking）。落地页 https://{webHost}/c/?w={pathWord}
           // 由 app_router.dart 的 /c 路由重定向到 /comic/:pathWord。
           //
@@ -80,6 +97,10 @@
       // 网络：API 请求、图片/压缩包下载（system_grant，无需 reason）。
       {
         "name": "ohos.permission.INTERNET"
+      },
+      // 外链 EPUB 持久化授权访问（API 12+ normal 级 system_grant，支持 fileShare 持久化）。
+      {
+        "name": "ohos.permission.FILE_ACCESS_PERSIST"
       },
       // connectivity_plus 读取当前网络类型；阅读器状态栏用它区分 Wi-Fi/移动网络。
       {

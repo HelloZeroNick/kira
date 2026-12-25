@@ -31,6 +31,7 @@ import KiraCryptoChannel from '../plugins/KiraCryptoChannel';
 import KiraDownloadDirChannel from '../plugins/KiraDownloadDirChannel';
 import KiraCutoutChannel from '../plugins/KiraCutoutChannel';
 import KiraNovelTtsMediaChannel from '../plugins/KiraNovelTtsMediaChannel';
+import KiraEpubSourceChannel from '../plugins/KiraEpubSourceChannel';
 import Log from '@ohos/flutter_ohos/src/main/ets/util/Log';
 import { Want, AbilityConstant } from '@kit.AbilityKit';
 import { uri } from '@kit.ArkTS';
@@ -65,11 +66,18 @@ export default class EntryAbility extends FlutterAbility {
     flutterEngine.getPlugins()?.add(new KiraDownloadDirChannel());
     flutterEngine.getPlugins()?.add(new KiraCutoutChannel());
     flutterEngine.getPlugins()?.add(new KiraNovelTtsMediaChannel());
+    flutterEngine.getPlugins()?.add(new KiraEpubSourceChannel());
   }
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     // 必须在 super.onCreate 之前解析：引擎在 super 内部就会取初始路由。
-    this.launchRoute = routeFromWant(want);
+    // EPUB 文件打开属于输入数据而非深链，与 Android 一致保持默认初始路由 '/'。
+    if (KiraEpubSourceChannel.isIncomingEpubWant(want)) {
+      this.launchRoute = null;
+      KiraEpubSourceChannel.enqueueIncoming(want.uri);
+    } else {
+      this.launchRoute = routeFromWant(want);
+    }
     super.onCreate(want, launchParam);
   }
 
@@ -93,6 +101,10 @@ export default class EntryAbility extends FlutterAbility {
    * 需要主动把新路由推给 Flutter，效果与 Android 上「点击深链跳到详情页」一致。
    */
   onNewWant(want: Want, launchParams: AbilityConstant.LaunchParam): void {
+    if (KiraEpubSourceChannel.isIncomingEpubWant(want)) {
+      KiraEpubSourceChannel.enqueueIncoming(want.uri);
+      return;
+    }
     super.onNewWant(want, launchParams);
     const route = routeFromWant(want);
     if (route == null) {

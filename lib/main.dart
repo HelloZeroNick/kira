@@ -348,7 +348,11 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
   EpubIncomingDocuments? _incomingEpubs;
 
   void _listenForEpubs() {
-    if (!mounted || kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return;
+    if (!mounted ||
+        kIsWeb ||
+        !(Platform.isAndroid || Platform.isIOS || AppPlatform.isOhos)) {
+      return;
+    }
     final invalidate = ref.read(epubLibraryInvalidatorProvider);
     final incoming = EpubIncomingDocuments(
       library: ref.read(epubLibraryProvider),

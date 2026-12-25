@@ -324,7 +324,9 @@ class EpubLibrary {
       });
 
   Future<void> _releaseUnused(Directory root, EpubLink link) async {
-    if (link.kind != EpubLinkKind.android) return;
+    if (link.kind != EpubLinkKind.android && link.kind != EpubLinkKind.ohos) {
+      return;
+    }
     final path = root.path;
     try {
       final used = await Isolate.run(() => _usesLink(path, link));
