@@ -38,8 +38,8 @@ concurrency:
 env:
   # 鸿蒙版 Flutter 分支；与本机开发环境保持一致（fqapp 用的是 oh-3.44.9-dev）。
   FLUTTER_OHOS_BRANCH: oh-3.47.9-dev
-  # HarmonyOS 命令行工具版本
-  OHOS_SDK_VERSION: "26.0.1.450"
+  # HarmonyOS 命令行工具版本：留空让 setup-ohos 下载 ErBWs/ohos-sdk 最新 Release
+  OHOS_SDK_VERSION: ""
   # 手动 dispatch 时用户填的版本号；tag 触发时为空，后续回落到 github.ref_name。
   INPUT_TAG: ${{ github.event.inputs.tag_name }}
 
@@ -91,11 +91,12 @@ jobs:
           flutter doctor -v || true
 
       - name: Setup HarmonyOS toolchain
+        id: setup-ohos
         uses: ErBWs/setup-ohos@v2
         with:
-          # 命令行工具版本；自带 API 26 SDK，与本机开发环境对齐。
           version: ${{ env.OHOS_SDK_VERSION }}
-          cache: true
+          # 留空跟随最新版时必须关掉缓存：否则固定 key 命中后不再下载新版。
+          cache: false
 
       - name: Verify toolchain environment
         shell: bash
@@ -247,7 +248,7 @@ jobs:
             echo "| 源路径 | \`$hap\` |"
             echo "| 大小 | $(stat -c %s "$target") 字节 |"
             echo "| AOT 载荷 | libapp.so / libflutter.so / libc++_shared.so 均在 |"
-            echo "| 命令行工具 | $OHOS_SDK_VERSION（自带 API 26） |"
+            echo "| 命令行工具 | ${{ steps.setup-ohos.outputs.sdk-version }}（API ${{ steps.setup-ohos.outputs.api-version }}） |"
             echo "| Release | ${release_tag:-未创建（仅 artifact）} |"
             echo ""
             echo "该 HAP 由 CI 以 \`--no-codesign\` 构建，未签名；"
