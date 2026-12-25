@@ -217,7 +217,9 @@ class _NovelReaderPageState extends ConsumerState<NovelReaderPage>
   /// 进入页面时的系统栏内边距快照。工具栏显隐会切换沉浸模式，
   /// MediaQuery.padding 随之变化；正文用它作列表内容层的固定 inset
   /// （viewport 本身全屏恒定），避免触发 anchor restoration。
+  /// 鸿蒙下窗口尺寸/方向变化时随尺寸刷新快照（此时本就会重分页）。
   EdgeInsets? _systemPadding;
+  Size? _systemPaddingSize;
 
   bool _disposed = false;
   bool _offline = false;
@@ -270,10 +272,15 @@ class _NovelReaderPageState extends ConsumerState<NovelReaderPage>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _statsRoute = ModalRoute.of(context);
-    if (_systemPadding == null) {
+    final size = MediaQuery.sizeOf(context);
+    final isFirst = _systemPadding == null;
+    if (isFirst || (AppPlatform.isOhos && size != _systemPaddingSize)) {
       _systemPadding = MediaQuery.paddingOf(context);
-      // 先保存常规系统栏 inset，再同步首次进入的沉浸模式。
-      _syncSystemUi();
+      _systemPaddingSize = size;
+      if (isFirst) {
+        // 先保存常规系统栏 inset，再同步首次进入的沉浸模式。
+        _syncSystemUi();
+      }
     }
   }
 

@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart'
+    show ValueListenable, debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -257,6 +259,7 @@ Future<void> _mount(
   double initialAlignment = 0,
   bool settle = true,
   EdgeInsets padding = EdgeInsets.zero,
+  ValueListenable<EdgeInsets>? paddingList,
   double textScale = 1,
   bool highlightOnEntry = false,
   NovelReaderSource? source,
@@ -296,13 +299,20 @@ Future<void> _mount(
         ),
         wrapInScaffold: false,
         theme: theme,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            padding: padding,
-            textScaler: TextScaler.linear(textScale),
-          ),
-          child: child!,
-        ),
+        builder: (context, child) {
+          Widget wrap(EdgeInsets p) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(padding: p, textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          );
+          final list = paddingList;
+          if (list == null) return wrap(padding);
+          return ValueListenableBuilder<EdgeInsets>(
+            valueListenable: list,
+            builder: (context, p, _) => wrap(p),
+          );
+        },
       ),
     ),
   );
@@ -1999,6 +2009,80 @@ void main() {
       await _remove(tester);
     });
   }
+
+  testWidgets('鸿蒙下旋转刷新阅读安全区，同尺寸工具栏变化不刷新', (tester) async {
+    TargetPlatform? ohosTarget;
+    for (final p in TargetPlatform.values) {
+      if (p.name == 'ohos') ohosTarget = p;
+    }
+    if (ohosTarget == null) return;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    const initialPadding = EdgeInsets.only(top: 36, bottom: 24);
+    final pad = ValueNotifier<EdgeInsets>(initialPadding);
+    addTearDown(pad.dispose);
+    debugDefaultTargetPlatformOverride = ohosTarget;
+    try {
+      tester.view.physicalSize = const Size(400, 800);
+      await _seed(tester, store, _progress());
+      await _mount(tester, repository, store, resume: true, paddingList: pad);
+      EdgeInsets contentPadding() => tester
+          .widget<NovelReaderViewport>(find.byType(NovelReaderViewport))
+          .contentPadding;
+      expect(contentPadding(), initialPadding);
+
+      const landscapePadding = EdgeInsets.fromLTRB(30, 0, 26, 18);
+      tester.view.physicalSize = const Size(800, 400);
+      pad.value = landscapePadding;
+      await _settle(tester);
+      expect(contentPadding(), landscapePadding);
+      expect(_location(tester).anchor.paragraphIndex, 40);
+
+      // 同尺寸下模拟工具栏切换沉浸态导致的 padding 变化：快照须保持不变。
+      pad.value = EdgeInsets.zero;
+      await tester.tapAt(
+        tester
+            .getRect(find.byKey(const ValueKey('novel-reader-surface')))
+            .center,
+      );
+      await _settle(tester);
+      expect(contentPadding(), landscapePadding);
+      expect(tester.takeException(), isNull);
+      await _remove(tester);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('非鸿蒙平台旋转时保持原有快照行为不变', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    const initialPadding = EdgeInsets.only(top: 36, bottom: 24);
+    final pad = ValueNotifier<EdgeInsets>(initialPadding);
+    addTearDown(pad.dispose);
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      tester.view.physicalSize = const Size(400, 800);
+      await _seed(tester, store, _progress());
+      await _mount(tester, repository, store, resume: true, paddingList: pad);
+
+      tester.view.physicalSize = const Size(800, 400);
+      pad.value = const EdgeInsets.fromLTRB(30, 0, 26, 18);
+      await _settle(tester);
+      expect(
+        tester
+            .widget<NovelReaderViewport>(find.byType(NovelReaderViewport))
+            .contentPadding,
+        initialPadding,
+      );
+      expect(tester.takeException(), isNull);
+      await _remove(tester);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 
   testWidgets('orientation and toolbar changes retain paragraph position', (
     tester,

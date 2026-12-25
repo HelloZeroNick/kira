@@ -39,6 +39,7 @@ import 'utils/font_manager.dart';
 import 'utils/kira_links.dart';
 import 'utils/network_proxy.dart';
 import 'utils/novel_download_manager.dart';
+import 'utils/scale_app.dart';
 import 'utils/settings_backup.dart';
 import 'utils/update_package_cache.dart';
 import 'widgets/app_sheet.dart';
@@ -46,6 +47,8 @@ import 'widgets/backup_recovery_app.dart';
 import 'widgets/chapter_list_action_style.dart';
 import 'widgets/startup_failure_app.dart';
 import 'widgets/windows_update_prompt.dart';
+
+part 'main_parts/media_query.dart';
 
 bool get isDesktop =>
     !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
@@ -81,7 +84,7 @@ Locale _parseLocale(String raw) {
 void main() {
   runZonedGuarded(
     () async {
-      WidgetsFlutterBinding.ensureInitialized();
+      ScaledWidgetsFlutterBinding.ensureInitialized();
       _installProcessErrorHandlers();
       await startKira();
     },
@@ -729,43 +732,6 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
         shape: RoundedRectangleBorder(borderRadius: AppRadius.mdR),
       ),
       fontFamily: resolvedFont,
-    );
-  }
-
-  Widget _buildAppContent(BuildContext context, Widget? child) {
-    // 鸿蒙挖孔避让区由原生异步上报、随旋转变化，不会触发根 MediaQuery
-    // 重建，必须显式监听；其他平台该 notifier 恒为 0，不产生额外重建。
-    return ListenableBuilder(
-      listenable: CutoutSafeArea.insets,
-      builder: (context, _) => _buildMediaQueryContent(context, child),
-    );
-  }
-
-  Widget _buildMediaQueryContent(BuildContext context, Widget? child) {
-    final mediaQuery = MediaQuery.of(context);
-    final fontSizeFactor =
-        _user.theme.defaultFontSize / ThemeSettings.defaultAppFontSize;
-
-    return MediaQuery(
-      data: mediaQuery.copyWith(
-        textScaler: AppTypography.composeTextScaler(
-          mediaQuery.textScaler,
-          fontSizeFactor,
-        ),
-        // 应用内开关与系统「减少动画」取并集：任一侧开启都跳过动效。
-        disableAnimations:
-            mediaQuery.disableAnimations || _user.theme.reduceMotion,
-        // embedding 的 padding 不含挖孔，按边并入原生上报的挖孔避让区。
-        padding: CutoutSafeArea.merge(
-          mediaQuery.padding,
-          mediaQuery.devicePixelRatio,
-        ),
-        viewPadding: CutoutSafeArea.merge(
-          mediaQuery.viewPadding,
-          mediaQuery.devicePixelRatio,
-        ),
-      ),
-      child: child ?? const SizedBox.shrink(),
     );
   }
 
