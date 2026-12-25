@@ -18,7 +18,7 @@
     },
     {
       "name": "keep_background_running_reason",
-      "value": "Used to keep downloads running when the app is in the background."
+      "value": "Used to keep downloads and audio playback running when the app is in the background."
     },
     {
       "name": "write_imagevideo_reason",

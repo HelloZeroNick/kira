@@ -2,12 +2,14 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart';
 
+import '../app_platform.dart';
+
 enum NovelTtsMediaAction { play, pause, toggle, next, previous, stop, noisy }
 
-/// Android 媒体通知栏与耳机线控桥接；非 Android 平台静默降级为 no-op。
+/// Android/鸿蒙听书媒体播控桥接（Android 通知栏、鸿蒙 AVSession）；其它平台静默降级为 no-op。
 class NovelTtsMediaBridge {
   NovelTtsMediaBridge({bool? supported})
-    : _supported = supported ?? Platform.isAndroid;
+    : _supported = supported ?? (Platform.isAndroid || AppPlatform.isOhos);
 
   static const _channel = MethodChannel(
     'io.github.caolib.kira/novel_tts_media',

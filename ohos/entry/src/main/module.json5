@@ -23,7 +23,7 @@
         "startWindow": "$profile:start_window",
         "exported": true,
         "orientation": "auto_rotation_unspecified",
-        "backgroundModes": ["dataTransfer"],
+        "backgroundModes": ["dataTransfer", "audioPlayback"],
         "skills": [
           {
             "entities": [

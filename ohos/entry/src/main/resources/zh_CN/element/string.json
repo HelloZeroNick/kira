@@ -18,7 +18,7 @@
     },
     {
       "name": "keep_background_running_reason",
-      "value": "用于在应用切到后台时继续下载。"
+      "value": "用于在应用切到后台时继续下载或播放听书。"
     },
     {
       "name": "write_imagevideo_reason",

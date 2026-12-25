@@ -30,6 +30,7 @@ import KiraAppIconChannel from '../plugins/KiraAppIconChannel';
 import KiraCryptoChannel from '../plugins/KiraCryptoChannel';
 import KiraDownloadDirChannel from '../plugins/KiraDownloadDirChannel';
 import KiraCutoutChannel from '../plugins/KiraCutoutChannel';
+import KiraNovelTtsMediaChannel from '../plugins/KiraNovelTtsMediaChannel';
 import Log from '@ohos/flutter_ohos/src/main/ets/util/Log';
 import { Want, AbilityConstant } from '@kit.AbilityKit';
 import { uri } from '@kit.ArkTS';
@@ -63,6 +64,7 @@ export default class EntryAbility extends FlutterAbility {
     flutterEngine.getPlugins()?.add(new KiraCryptoChannel());
     flutterEngine.getPlugins()?.add(new KiraDownloadDirChannel());
     flutterEngine.getPlugins()?.add(new KiraCutoutChannel());
+    flutterEngine.getPlugins()?.add(new KiraNovelTtsMediaChannel());
   }
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
