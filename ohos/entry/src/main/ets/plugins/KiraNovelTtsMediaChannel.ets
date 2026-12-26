@@ -12,6 +12,7 @@ import {
   MethodResult,
 } from '@ohos/flutter_ohos';
 import { UIAbility } from '@kit.AbilityKit';
+import KiraVolumeChannel from './KiraVolumeChannel';
 
 const TAG = 'KiraNovelTtsMedia';
 const CHANNEL_NAME = 'io.github.caolib.kira/novel_tts_media';
@@ -183,6 +184,7 @@ export default class KiraNovelTtsMediaChannel implements FlutterPlugin, AbilityA
       this.lastSubtitle = '';
       this.registerDeviceListener();
       await session.activate();
+      KiraVolumeChannel.setAudioSessionActive(true);
     } catch (err) {
       const error = err as BusinessError;
       Log.e(TAG, `createSession failed: ${error.code} ${error.message}`);
@@ -220,6 +222,7 @@ export default class KiraNovelTtsMediaChannel implements FlutterPlugin, AbilityA
   }
 
   private async releaseSession(): Promise<void> {
+    KiraVolumeChannel.setAudioSessionActive(false);
     this.playing = false;
     this.lastTitle = '';
     this.lastSubtitle = '';

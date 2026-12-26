@@ -32,9 +32,23 @@ const TAG = 'KiraVolumeChannel';
 const CHANNEL = 'io.github.caolib.kira/volume';
 
 export default class KiraVolumeChannel implements FlutterPlugin, MethodCallHandler {
+  private static instance: KiraVolumeChannel | null = null;
   private channel: MethodChannel | null = null;
-  /** 是否已向系统订阅音量键；与 Dart 侧的 enable/disable 一一对应。 */
+  /** Dart 侧是否开启音量键翻页。 */
+  private pageTurnEnabled: boolean = false;
+  /** 系统音频会话启用期间让出音量键。 */
+  private audioSessionActive: boolean = false;
+  /** 是否已向系统订阅音量键。 */
   private subscribed: boolean = false;
+
+  // TODO: 后续将禁用逻辑移动到 Dart 侧。
+  static setAudioSessionActive(active: boolean): void {
+    const channel: KiraVolumeChannel | null = KiraVolumeChannel.instance;
+    if (channel != null) {
+      channel.audioSessionActive = active;
+      channel.syncSubscription();
+    }
+  }
 
   getUniqueClassName(): string {
     return 'KiraVolumeChannel';
@@ -52,9 +66,13 @@ export default class KiraVolumeChannel implements FlutterPlugin, MethodCallHandl
   onAttachedToEngine(binding: FlutterPluginBinding): void {
     this.channel = new MethodChannel(binding.getBinaryMessenger(), CHANNEL);
     this.channel.setMethodCallHandler(this);
+    KiraVolumeChannel.instance = this;
   }
 
   onDetachedFromEngine(binding: FlutterPluginBinding): void {
+    if (KiraVolumeChannel.instance === this) {
+      KiraVolumeChannel.instance = null;
+    }
     this.unsubscribe();
     this.channel?.setMethodCallHandler(null);
     this.channel = null;
@@ -63,11 +81,13 @@ export default class KiraVolumeChannel implements FlutterPlugin, MethodCallHandl
   onMethodCall(call: MethodCall, result: MethodResult): void {
     switch (call.method) {
       case 'enable':
-        this.subscribe();
+        this.pageTurnEnabled = true;
+        this.syncSubscription();
         result.success(null);
         break;
       case 'disable':
-        this.unsubscribe();
+        this.pageTurnEnabled = false;
+        this.syncSubscription();
         result.success(null);
         break;
       case 'enableImmersive':
@@ -79,6 +99,14 @@ export default class KiraVolumeChannel implements FlutterPlugin, MethodCallHandl
       default:
         result.notImplemented();
         break;
+    }
+  }
+
+  private syncSubscription(): void {
+    if (this.pageTurnEnabled && !this.audioSessionActive) {
+      this.subscribe();
+    } else {
+      this.unsubscribe();
     }
   }
 
