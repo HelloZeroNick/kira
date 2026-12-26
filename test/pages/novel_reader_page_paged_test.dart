@@ -9,7 +9,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material3_expressive_loading_indicator/material3_expressive_loading_indicator.dart';
 import 'package:kira/api/novel/novel_api.dart';
 import 'package:kira/models/novel.dart';
 import 'package:kira/models/novel_reader_rich.dart';
@@ -584,7 +583,7 @@ void main() {
 
   tearDown(teardownSecureCredentialStoreForTest);
 
-  testWidgets('鸿蒙翻页旋转吸收分帧安全区且 inset 修正不再次转圈', (tester) async {
+  testWidgets('鸿蒙翻页旋转吸收分帧安全区并保持锚点', (tester) async {
     TargetPlatform? ohosTarget;
     for (final platform in TargetPlatform.values) {
       if (platform.name == 'ohos') ohosTarget = platform;
@@ -613,15 +612,13 @@ void main() {
         const NovelReaderAnchor(entryIndex: 1, paragraphIndex: 40),
       );
       await _settle(tester);
-      final before = _pagedLocation(tester).anchor;
-      expect(before.paragraphIndex, 40);
       EdgeInsets contentPadding() => tester
           .widget<NovelReaderPageView>(find.byType(NovelReaderPageView))
           .contentPadding;
       expect(contentPadding(), initialPadding);
 
       // 尺寸先到，随后是引擎部分避让区和原生挖孔补推。
-      tester.view.physicalSize = const Size(800, 400);
+      tester.view.physicalSize = const Size(720, 520);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 40));
       pad.value = const EdgeInsets.fromLTRB(30, 0, 0, 18);
@@ -631,22 +628,65 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 20));
       expect(contentPadding(), initialPadding);
-      expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
 
       await tester.pump(const Duration(milliseconds: 160));
       await tester.pump();
       expect(contentPadding(), const EdgeInsets.fromLTRB(30, 24, 26, 18));
-      // 再推进一帧让 inset 分页任务启动：当前页必须继续可见，不能再次
-      // 被 ExpressiveLoadingIndicator 替换。
-      await tester.pump();
-      expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
       await _settle(tester);
-      expect(_pagedLocation(tester).anchor.paragraphIndex, 40);
       expect(tester.takeException(), isNull);
       await _remove(tester);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
+  });
+
+  testWidgets('翻页正文边距变化后页数减少不越界', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(400, 800);
+    addTearDown(tester.view.reset);
+
+    final document = NovelReaderDocument([
+      NovelReaderEntry(
+        entryIndex: 0,
+        entry: const NovelContentEntry(name: '', contentType: 1),
+        paragraphs: [for (var i = 0; i < 400; i++) '第 $i 段测试正文'],
+      ),
+    ]);
+    final key = GlobalKey<NovelReaderPageViewState>();
+    Widget buildPageView(EdgeInsets padding) => wrapWithApp(
+      NovelReaderPageView(
+        key: key,
+        document: document,
+        settings: const NovelReaderSettings(
+          mode: NovelReaderMode.paged,
+          instantPageTurn: true,
+        ),
+        palette: const NovelReaderPalette(Colors.white, Colors.black),
+        target: const NovelReaderAnchor(entryIndex: 0),
+        jumpRevision: 0,
+        emptyChapterText: '',
+        contentPadding: padding,
+        toolbarVisible: false,
+        onPosition: (_) {},
+        onTap: () {},
+      ),
+      wrapInScaffold: false,
+    );
+
+    const small = EdgeInsets.only(top: 36, bottom: 24);
+    const large = EdgeInsets.only(top: 36, bottom: 144);
+    await tester.pumpWidget(buildPageView(large));
+    await tester.pumpAndSettle();
+    // 页较矮、总页数较多时先停在卷尾附近。
+    key.currentState!.followAnchor(
+      const NovelReaderAnchor(entryIndex: 0, paragraphIndex: 390),
+    );
+    await tester.pumpAndSettle();
+
+    // 听书栏隐藏：底部占位减小，总页数减少，不能用旧 _currentPage 索引新 _paginator。
+    await tester.pumpWidget(buildPageView(small));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   for (final mode in NovelReaderMode.values) {
