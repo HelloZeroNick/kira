@@ -29,6 +29,7 @@ import 'package:kira/repositories/novel_reader_source.dart';
 import 'package:kira/repositories/novel_repository.dart';
 import 'package:kira/theme/novel_reader_theme.dart';
 import 'package:kira/theme/reader_chrome.dart';
+import 'package:kira/utils/cutout_safe_area.dart';
 import 'package:kira/utils/novel_bookmark_store.dart';
 import 'package:kira/utils/novel_download_store.dart';
 import 'package:kira/utils/novel_illustration_cache.dart';
@@ -260,6 +261,7 @@ Future<void> _mount(
   bool settle = true,
   EdgeInsets padding = EdgeInsets.zero,
   ValueListenable<EdgeInsets>? paddingList,
+  bool mergeCutout = false,
   double textScale = 1,
   bool highlightOnEntry = false,
   NovelReaderSource? source,
@@ -300,17 +302,36 @@ Future<void> _mount(
         wrapInScaffold: false,
         theme: theme,
         builder: (context, child) {
-          Widget wrap(EdgeInsets p) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(padding: p, textScaler: TextScaler.linear(textScale)),
-            child: child!,
-          );
+          Widget wrap(EdgeInsets p) {
+            final mediaQuery = MediaQuery.of(context);
+            final effectivePadding = mergeCutout
+                ? CutoutSafeArea.merge(p, mediaQuery.devicePixelRatio)
+                : p;
+            return MediaQuery(
+              data: mediaQuery.copyWith(
+                padding: effectivePadding,
+                viewPadding: mergeCutout
+                    ? effectivePadding
+                    : mediaQuery.viewPadding,
+                textScaler: TextScaler.linear(textScale),
+              ),
+              child: child!,
+            );
+          }
+
           final list = paddingList;
-          if (list == null) return wrap(padding);
-          return ValueListenableBuilder<EdgeInsets>(
-            valueListenable: list,
-            builder: (context, p, _) => wrap(p),
+          if (!mergeCutout) {
+            if (list == null) return wrap(padding);
+            return ValueListenableBuilder<EdgeInsets>(
+              valueListenable: list,
+              builder: (context, p, _) => wrap(p),
+            );
+          }
+          // 与生产 main.dart 一致：原生挖孔是独立通知源，按 DPR 合并进
+          // 引擎 padding/viewPadding，而不是和引擎尺寸在同一帧手工赋值。
+          return ListenableBuilder(
+            listenable: Listenable.merge([?list, CutoutSafeArea.insets]),
+            builder: (context, _) => wrap(list?.value ?? padding),
           );
         },
       ),
@@ -359,6 +380,13 @@ Future<void> _flush(WidgetTester tester) async {
 NovelReaderLocation _location(WidgetTester tester) => tester
     .state<NovelReaderViewportState>(find.byType(NovelReaderViewport))
     .currentLocation!;
+
+TargetPlatform? _ohosTarget() {
+  for (final platform in TargetPlatform.values) {
+    if (platform.name == 'ohos') return platform;
+  }
+  return null;
+}
 
 ThemeData _readingTheme(WidgetTester tester) => tester
     .element(find.byType(NovelReaderViewport))
@@ -432,6 +460,7 @@ void main() {
 
   setUp(() async {
     setupSecureCredentialStoreForTest();
+    CutoutSafeArea.insets.value = EdgeInsets.zero;
     SharedPreferences.setMockInitialValues({});
     store = _Store(await SharedPreferences.getInstance());
     _bookmarks = NovelBookmarkStore.forTesting(
@@ -443,6 +472,7 @@ void main() {
   });
 
   tearDown(() {
+    CutoutSafeArea.insets.value = EdgeInsets.zero;
     teardownSecureCredentialStoreForTest();
     HttpOverrides.global = previousOverrides;
     PaintingBinding.instance.imageCache.clear();
@@ -2010,12 +2040,12 @@ void main() {
     });
   }
 
-  testWidgets('鸿蒙下旋转刷新阅读安全区，同尺寸工具栏变化不刷新', (tester) async {
-    TargetPlatform? ohosTarget;
-    for (final p in TargetPlatform.values) {
-      if (p.name == 'ohos') ohosTarget = p;
+  testWidgets('鸿蒙下旋转吸收迟到安全区后一次刷新，同尺寸工具栏变化不刷新', (tester) async {
+    final ohosTarget = _ohosTarget();
+    if (ohosTarget == null) {
+      markTestSkipped('当前 Flutter SDK 不含 ohos TargetPlatform');
+      return;
     }
-    if (ohosTarget == null) return;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -2026,21 +2056,60 @@ void main() {
     try {
       tester.view.physicalSize = const Size(400, 800);
       await _seed(tester, store, _progress());
-      await _mount(tester, repository, store, resume: true, paddingList: pad);
+      await _mount(
+        tester,
+        repository,
+        store,
+        resume: true,
+        paddingList: pad,
+        mergeCutout: true,
+      );
       EdgeInsets contentPadding() => tester
           .widget<NovelReaderViewport>(find.byType(NovelReaderViewport))
           .contentPadding;
+      double paragraphViewportOffset() {
+        final viewport = tester.getRect(
+          find.byKey(const ValueKey('novel-reader-surface')),
+        );
+        final paragraph = tester.getTopLeft(
+          find.text('v1 entry 1 paragraph 40'),
+        );
+        return (paragraph.dy - viewport.top) / viewport.height;
+      }
+
+      expect(contentPadding(), initialPadding);
+      final beforeOffset = paragraphViewportOffset();
+      final beforeAlignment = _location(tester).anchor.alignment;
+
+      // 真实旋转时序：窗口尺寸先变，旧竖屏 padding 短暂滞留；随后引擎避让区
+      // 与原生 32ms 延时挖孔补推分帧到达。
+      const partialPadding = EdgeInsets.fromLTRB(30, 0, 0, 18);
+      const landscapePadding = EdgeInsets.fromLTRB(30, 24, 26, 18);
+      tester.view.physicalSize = const Size(800, 400);
+      await tester.pump();
       expect(contentPadding(), initialPadding);
 
-      const landscapePadding = EdgeInsets.fromLTRB(30, 0, 26, 18);
-      tester.view.physicalSize = const Size(800, 400);
-      pad.value = landscapePadding;
+      await tester.pump(const Duration(milliseconds: 40));
+      pad.value = partialPadding;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      CutoutSafeArea.insets.value = const EdgeInsets.fromLTRB(0, 24, 26, 0);
+      await tester.pump();
+      // 防抖窗口内不落中间态快照，也不使用旧竖屏值。
+      expect(contentPadding(), initialPadding);
+
+      await tester.pump(const Duration(milliseconds: 160));
       await _settle(tester);
       expect(contentPadding(), landscapePadding);
       expect(_location(tester).anchor.paragraphIndex, 40);
+      expect(
+        _location(tester).anchor.alignment,
+        closeTo(beforeAlignment, 0.001),
+      );
+      expect(paragraphViewportOffset(), closeTo(beforeOffset, 0.01));
 
-      // 同尺寸下模拟工具栏切换沉浸态导致的 padding 变化：快照须保持不变。
-      pad.value = EdgeInsets.zero;
+      // 同尺寸下呼出工具栏使系统栏重新出现、padding 变化：快照须保持不变。
+      pad.value = const EdgeInsets.fromLTRB(30, 48, 26, 48);
       await tester.tapAt(
         tester
             .getRect(find.byKey(const ValueKey('novel-reader-surface')))
@@ -2048,6 +2117,202 @@ void main() {
       );
       await _settle(tester);
       expect(contentPadding(), landscapePadding);
+      expect(_location(tester).anchor.paragraphIndex, 40);
+      expect(tester.takeException(), isNull);
+      await _remove(tester);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('鸿蒙首轮防抖结束后仍吸收迟到的引擎安全区', (tester) async {
+    final ohosTarget = _ohosTarget();
+    if (ohosTarget == null) {
+      markTestSkipped('当前 Flutter SDK 不含 ohos TargetPlatform');
+      return;
+    }
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    const initialPadding = EdgeInsets.only(top: 36, bottom: 24);
+    final pad = ValueNotifier<EdgeInsets>(initialPadding);
+    addTearDown(pad.dispose);
+    debugDefaultTargetPlatformOverride = ohosTarget;
+    try {
+      tester.view.physicalSize = const Size(400, 800);
+      await _seed(tester, store, _progress());
+      await _mount(
+        tester,
+        repository,
+        store,
+        resume: true,
+        paddingList: pad,
+        mergeCutout: true,
+      );
+      EdgeInsets contentPadding() => tester
+          .widget<NovelReaderViewport>(find.byType(NovelReaderViewport))
+          .contentPadding;
+
+      tester.view.physicalSize = const Size(800, 400);
+      await tester.pump();
+      // 第一轮防抖已完成，但快照没有新值可提交。
+      await tester.pump(const Duration(milliseconds: 200));
+      await _settle(tester);
+      expect(contentPadding(), initialPadding);
+
+      // 模拟引擎避让区晚于首轮防抖才稳定；没有原生挖孔变化作提示。
+      const finalPadding = EdgeInsets.fromLTRB(30, 24, 26, 18);
+      pad.value = finalPadding;
+      await tester.pump();
+      expect(contentPadding(), initialPadding);
+      await tester.pump(const Duration(milliseconds: 160));
+      await _settle(tester);
+      expect(contentPadding(), finalPadding);
+      expect(_location(tester).anchor.paragraphIndex, 40);
+      expect(tester.takeException(), isNull);
+      await _remove(tester);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('鸿蒙进入阅读页后同尺寸挖孔晚到也会刷新快照', (tester) async {
+    final ohosTarget = _ohosTarget();
+    if (ohosTarget == null) {
+      markTestSkipped('当前 Flutter SDK 不含 ohos TargetPlatform');
+      return;
+    }
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    const initialPadding = EdgeInsets.only(top: 36, bottom: 24);
+    final pad = ValueNotifier<EdgeInsets>(initialPadding);
+    addTearDown(pad.dispose);
+    debugDefaultTargetPlatformOverride = ohosTarget;
+    try {
+      tester.view.physicalSize = const Size(400, 800);
+      await _seed(tester, store, _progress());
+      await _mount(
+        tester,
+        repository,
+        store,
+        resume: true,
+        paddingList: pad,
+        mergeCutout: true,
+      );
+      EdgeInsets contentPadding() => tester
+          .widget<NovelReaderViewport>(find.byType(NovelReaderViewport))
+          .contentPadding;
+
+      // 原生窗口未就绪时可能经过 200ms 退避重试才首次上报挖孔；
+      // 此时没有尺寸变化，也没有正在运行的防抖计时器。
+      await tester.pump(const Duration(milliseconds: 250));
+      CutoutSafeArea.insets.value = const EdgeInsets.only(left: 30, top: 48);
+      await tester.pump();
+      expect(contentPadding(), initialPadding);
+      await tester.pump(const Duration(milliseconds: 160));
+      await _settle(tester);
+      expect(contentPadding(), const EdgeInsets.fromLTRB(30, 48, 0, 24));
+      expect(_location(tester).anchor.paragraphIndex, 40);
+      expect(tester.takeException(), isNull);
+      await _remove(tester);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('鸿蒙键盘 resize 与 padding 抵扣不触发安全区重排', (tester) async {
+    final ohosTarget = _ohosTarget();
+    if (ohosTarget == null) {
+      markTestSkipped('当前 Flutter SDK 不含 ohos TargetPlatform');
+      return;
+    }
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    const initialPadding = EdgeInsets.only(top: 36, bottom: 24);
+    final pad = ValueNotifier<EdgeInsets>(initialPadding);
+    addTearDown(pad.dispose);
+    debugDefaultTargetPlatformOverride = ohosTarget;
+    try {
+      tester.view.physicalSize = const Size(400, 800);
+      await _seed(tester, store, _progress());
+      await _mount(
+        tester,
+        repository,
+        store,
+        resume: true,
+        paddingList: pad,
+        mergeCutout: true,
+      );
+      EdgeInsets contentPadding() => tester
+          .widget<NovelReaderViewport>(find.byType(NovelReaderViewport))
+          .contentPadding;
+
+      tester.view.viewInsets = const FakeViewPadding(bottom: 240);
+      tester.view.physicalSize = const Size(400, 560);
+      pad.value = const EdgeInsets.only(top: 36);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await _settle(tester);
+      expect(contentPadding(), initialPadding);
+
+      tester.view.viewInsets = FakeViewPadding.zero;
+      tester.view.physicalSize = const Size(400, 800);
+      pad.value = initialPadding;
+      await tester.pump();
+      await _settle(tester);
+      expect(contentPadding(), initialPadding);
+      expect(tester.takeException(), isNull);
+      await _remove(tester);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('鸿蒙连续窗口尺寸变化期间不逐帧改安全区快照', (tester) async {
+    final ohosTarget = _ohosTarget();
+    if (ohosTarget == null) {
+      markTestSkipped('当前 Flutter SDK 不含 ohos TargetPlatform');
+      return;
+    }
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    const initialPadding = EdgeInsets.only(top: 36, bottom: 24);
+    final pad = ValueNotifier<EdgeInsets>(initialPadding);
+    addTearDown(pad.dispose);
+    debugDefaultTargetPlatformOverride = ohosTarget;
+    try {
+      tester.view.physicalSize = const Size(400, 800);
+      await _seed(tester, store, _progress());
+      await _mount(
+        tester,
+        repository,
+        store,
+        resume: true,
+        paddingList: pad,
+        mergeCutout: true,
+      );
+      EdgeInsets contentPadding() => tester
+          .widget<NovelReaderViewport>(find.byType(NovelReaderViewport))
+          .contentPadding;
+
+      final steps = <(Size, EdgeInsets)>[
+        (const Size(480, 700), const EdgeInsets.fromLTRB(12, 30, 8, 20)),
+        (const Size(600, 520), const EdgeInsets.fromLTRB(20, 10, 18, 16)),
+        (const Size(800, 400), const EdgeInsets.fromLTRB(30, 24, 26, 18)),
+      ];
+      for (final (stepSize, stepPadding) in steps) {
+        tester.view.physicalSize = stepSize;
+        pad.value = stepPadding;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(contentPadding(), initialPadding);
+      }
+      await tester.pump(const Duration(milliseconds: 160));
+      await _settle(tester);
+      expect(contentPadding(), const EdgeInsets.fromLTRB(30, 24, 26, 18));
       expect(tester.takeException(), isNull);
       await _remove(tester);
     } finally {

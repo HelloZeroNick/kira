@@ -315,15 +315,18 @@ class NovelReaderPageViewState extends State<NovelReaderPageView>
 
   // ── 分页构建 ──
 
-  void _scheduleRepaginate(NovelReaderAnchor anchor) {
+  void _scheduleRepaginate(
+    NovelReaderAnchor anchor, {
+    bool showLoading = true,
+  }) {
     _restoring = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _restart(anchor);
+      if (mounted) _restart(anchor, showLoading: showLoading);
     });
   }
 
   /// 整体重建分页（字体/行距/尺寸/文本缩放变化），并围绕 [anchor] 重新定位。
-  void _restart(NovelReaderAnchor anchor) {
+  void _restart(NovelReaderAnchor anchor, {bool showLoading = true}) {
     if (_size == null) return;
     final generation = ++_generation;
     _buildTimer?.cancel();
@@ -333,17 +336,21 @@ class NovelReaderPageViewState extends State<NovelReaderPageView>
       spec: _spec(_size!, _contentPadding ?? EdgeInsets.zero),
     );
     _paginator = paginator;
-    unawaited(_pumpPagination(generation, anchor));
+    unawaited(_pumpPagination(generation, anchor, showLoading: showLoading));
   }
 
   /// 构建到目标页可用，跳转并放行交互，随后后台续建剩余页。
-  Future<void> _pumpPagination(int generation, NovelReaderAnchor anchor) async {
+  Future<void> _pumpPagination(
+    int generation,
+    NovelReaderAnchor anchor, {
+    bool showLoading = true,
+  }) async {
     final paginator = _paginator;
     if (paginator == null) return;
     // 分页重建会改变页码含义：中止进行中的卷曲，避免落到过期页。
     _cancelTurn();
     _pendingAnchor = anchor;
-    setState(() => _paginationPending = true);
+    if (showLoading) setState(() => _paginationPending = true);
     final clock = Stopwatch()..start();
     while (paginator.pageForAnchor(anchor) == null && !paginator.complete) {
       paginator.buildMore(maxItems: 1);
@@ -788,7 +795,12 @@ class NovelReaderPageViewState extends State<NovelReaderPageView>
         _contentPadding = contentPadding;
         if (sizeChanged || paddingChanged) {
           final anchor = _paginator == null ? widget.target : _anchorNow();
-          _scheduleRepaginate(anchor);
+          // 鸿蒙旋转后迟到的安全区会触发第二次分页。仅 inset 修正时保留
+          // 当前页直到新分页就绪，避免用户看到第二次整页 loading。
+          _scheduleRepaginate(
+            anchor,
+            showLoading: sizeChanged || _paginator == null,
+          );
         }
         final paginator = _paginator;
         if (paginator == null || _paginationPending) {

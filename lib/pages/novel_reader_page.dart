@@ -29,6 +29,7 @@ import '../theme/reader_chrome.dart';
 import '../utils/adaptive_motion.dart';
 import '../utils/app_logger.dart';
 import '../utils/app_platform.dart';
+import '../utils/cutout_safe_area.dart';
 import '../utils/novel_bookmark_store.dart';
 import '../utils/novel_chapter_display.dart';
 import '../utils/novel_reading_store.dart';
@@ -217,9 +218,16 @@ class _NovelReaderPageState extends ConsumerState<NovelReaderPage>
   /// 进入页面时的系统栏内边距快照。工具栏显隐会切换沉浸模式，
   /// MediaQuery.padding 随之变化；正文用它作列表内容层的固定 inset
   /// （viewport 本身全屏恒定），避免触发 anchor restoration。
-  /// 鸿蒙下窗口尺寸/方向变化时随尺寸刷新快照（此时本就会重分页）。
+  /// 鸿蒙下窗口尺寸/挖孔变化后等安全区稳定再刷新快照。
   EdgeInsets? _systemPadding;
-  Size? _systemPaddingSize;
+  Size? _lastSafeAreaSize;
+  EdgeInsets _latestObservedPadding = EdgeInsets.zero;
+  EdgeInsets _pendingSafeAreaPadding = EdgeInsets.zero;
+  EdgeInsets _latestObservedViewInsets = EdgeInsets.zero;
+  EdgeInsets _lastCutoutInsets = EdgeInsets.zero;
+  Timer? _safeAreaSyncTimer;
+  int _safeAreaSyncRevision = 0;
+  bool _ignoreSystemBarPaddingChanges = false;
 
   bool _disposed = false;
   bool _offline = false;
@@ -273,15 +281,75 @@ class _NovelReaderPageState extends ConsumerState<NovelReaderPage>
     super.didChangeDependencies();
     _statsRoute = ModalRoute.of(context);
     final size = MediaQuery.sizeOf(context);
-    final isFirst = _systemPadding == null;
-    if (isFirst || (AppPlatform.isOhos && size != _systemPaddingSize)) {
-      _systemPadding = MediaQuery.paddingOf(context);
-      _systemPaddingSize = size;
-      if (isFirst) {
-        // 先保存常规系统栏 inset，再同步首次进入的沉浸模式。
-        _syncSystemUi();
+    final padding = MediaQuery.paddingOf(context);
+    if (_systemPadding == null) {
+      _systemPadding = padding;
+      _lastSafeAreaSize = size;
+      if (AppPlatform.isOhos) {
+        _latestObservedPadding = MediaQuery.viewPaddingOf(context);
+        _pendingSafeAreaPadding = _latestObservedPadding;
+        _latestObservedViewInsets = MediaQuery.viewInsetsOf(context);
+        _lastCutoutInsets = CutoutSafeArea.insets.value;
       }
+      // 先保存常规系统栏 inset，再同步首次进入的沉浸模式。
+      _syncSystemUi();
+      return;
     }
+    if (!AppPlatform.isOhos) return;
+    // viewPadding 不像 padding 会被键盘 viewInsets 抵扣，适合作为阅读正文
+    // 的固定安全区。工具栏显隐只改系统栏；同尺寸、非挖孔的垂直变化仍忽略。
+    final observedPadding = MediaQuery.viewPaddingOf(context);
+    final observedViewInsets = MediaQuery.viewInsetsOf(context);
+    final cutoutInsets = CutoutSafeArea.insets.value;
+    final sizeChanged = size != _lastSafeAreaSize;
+    final paddingChanged = observedPadding != _latestObservedPadding;
+    final cutoutChanged = cutoutInsets != _lastCutoutInsets;
+    final keyboardChanged = observedViewInsets != _latestObservedViewInsets;
+    _lastSafeAreaSize = size;
+    _latestObservedPadding = observedPadding;
+    _latestObservedViewInsets = observedViewInsets;
+    _lastCutoutInsets = cutoutInsets;
+
+    if (cutoutChanged) {
+      // 原生挖孔推送本身就是事件源：即使上一轮防抖已结束、尺寸未变，
+      // 迟到或启动重试得到的最终值也必须被吸收，不能永久留在中间态。
+      _pendingSafeAreaPadding = observedPadding;
+      _scheduleSafeAreaSync();
+      return;
+    }
+    // 键盘导致的窗口 resize 不是旋转安全区变化。viewPadding 本身不含
+    // 键盘抵扣；这里再排除 viewInsets 同帧变化，避免弹键盘启动收敛。
+    if (keyboardChanged) return;
+    if (sizeChanged) {
+      // 新窗口尺寸开启一轮安全区观察；此前工具栏切换的屏蔽状态不应
+      // 泄漏到旋转之后，迟到多久都允许继续收敛到引擎最终值。
+      _ignoreSystemBarPaddingChanges = false;
+      _pendingSafeAreaPadding = observedPadding;
+      _scheduleSafeAreaSync();
+      return;
+    }
+    if (paddingChanged && !_ignoreSystemBarPaddingChanges) {
+      _pendingSafeAreaPadding = observedPadding;
+      _scheduleSafeAreaSync();
+    }
+  }
+
+  void _scheduleSafeAreaSync() {
+    final revision = ++_safeAreaSyncRevision;
+    _safeAreaSyncTimer?.cancel();
+    _safeAreaSyncTimer = Timer(const Duration(milliseconds: 160), () {
+      _safeAreaSyncTimer = null;
+      // Timer 与 MediaQuery 的 build 没有固定先后顺序。只在帧后提交当时
+      // 最新的候选值，避免先落旧缓存、再把同帧到达的终值误判为可忽略。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || revision != _safeAreaSyncRevision) return;
+        final next = _pendingSafeAreaPadding;
+        if (next != _systemPadding) {
+          setState(() => _systemPadding = next);
+        }
+      });
+      WidgetsBinding.instance.scheduleFrame();
+    });
   }
 
   Future<void> _loadBookmarks() async {
@@ -372,6 +440,9 @@ class _NovelReaderPageState extends ConsumerState<NovelReaderPage>
   }
 
   void _syncSystemUi() {
+    // 工具栏显隐是阅读页主动发起的系统栏变化。同尺寸下忽略它带来的
+    // 垂直 inset；尺寸变化或原生挖孔通知有独立入口，不受此标记影响。
+    if (AppPlatform.isOhos) _ignoreSystemBarPaddingChanges = true;
     _systemUi.setToolbarVisible(_toolbarVisible);
   }
 
@@ -1610,6 +1681,8 @@ class _NovelReaderPageState extends ConsumerState<NovelReaderPage>
     ++_session;
     ++_request;
     _saveTimer?.cancel();
+    _safeAreaSyncTimer?.cancel();
+    ++_safeAreaSyncRevision;
     _locationRevision.dispose();
     _highlightTimer?.cancel();
     _highlightFade?.dispose();

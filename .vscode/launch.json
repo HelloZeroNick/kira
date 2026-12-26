@@ -62,7 +62,7 @@
             "program": "lib/main.dart",
             "flutterMode": "debug",
             "deviceId": "${input:ohosDeviceId}",
-            "toolArgs": []
+            "toolArgs": ["--dart-define=ENABLE_FLEX_OVERFLOW=false"]
         },
         {
             "name": "Profile - OHOS",
@@ -71,7 +71,7 @@
             "program": "lib/main.dart",
             "flutterMode": "profile",
             "deviceId": "${input:ohosDeviceId}",
-            "toolArgs": []
+            "toolArgs": ["--dart-define=ENABLE_FLEX_OVERFLOW=false"]
         }
     ],
     "inputs": [

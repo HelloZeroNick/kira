@@ -37,7 +37,7 @@
             "label": "ohos: build hap (release)",
             "detail": "AOT release HAP，产物优先看 build/ohos/hap/entry-default-*-signed.hap；本机签名走 ohos/build-profile.json5 的 default signingConfig。",
             "type": "shell",
-            "command": "flutter build hap --release --target-platform ohos-arm64",
+            "command": "flutter build hap --release --target-platform ohos-arm64 --dart-define=ENABLE_FLEX_OVERFLOW=false",
             "options": {
                 "cwd": "${workspaceFolder}"
             },
@@ -50,7 +50,7 @@
             "label": "ohos: build hap (debug)",
             "detail": "debug HAP（无 libapp.so AOT 载荷），仅用于本机排障，不要分发。",
             "type": "shell",
-            "command": "flutter build hap --debug",
+            "command": "flutter build hap --debug --dart-define=ENABLE_FLEX_OVERFLOW=false",
             "options": {
                 "cwd": "${workspaceFolder}"
             },
@@ -63,7 +63,7 @@
             "label": "ohos: run on device",
             "detail": "在指定鸿蒙设备上启动 debug 会话；设备 ID 来自 ${input:ohosDeviceId}，可先跑 ohos: devices 查看。",
             "type": "shell",
-            "command": "flutter run -d ${input:ohosDeviceId}",
+            "command": "flutter run -d ${input:ohosDeviceId} --dart-define=ENABLE_FLEX_OVERFLOW=false",
             "options": {
                 "cwd": "${workspaceFolder}"
             },

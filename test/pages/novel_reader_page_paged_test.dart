@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material3_expressive_loading_indicator/material3_expressive_loading_indicator.dart';
 import 'package:kira/api/novel/novel_api.dart';
 import 'package:kira/models/novel.dart';
 import 'package:kira/models/novel_reader_rich.dart';
@@ -25,6 +26,7 @@ import 'package:kira/providers/novel_providers.dart';
 import 'package:kira/repositories/epub_library.dart';
 import 'package:kira/repositories/novel_repository.dart';
 import 'package:kira/theme/novel_reader_theme.dart';
+import 'package:kira/utils/cutout_safe_area.dart';
 import 'package:kira/utils/novel_bookmark_store.dart';
 import 'package:kira/utils/novel_reading_store.dart';
 import 'package:kira/widgets/novel_page_curl.dart';
@@ -414,6 +416,7 @@ Future<void> _mount(
   bool settle = true,
   EpubNovelReaderSource? source,
   bool resume = false,
+  ValueListenable<EdgeInsets>? paddingList,
 }) async {
   await _seedSettings(
     tester,
@@ -438,6 +441,28 @@ Future<void> _mount(
           resume: resume,
         ),
         wrapInScaffold: false,
+        builder: paddingList == null
+            ? null
+            : (context, child) => ListenableBuilder(
+                listenable: Listenable.merge([
+                  paddingList,
+                  CutoutSafeArea.insets,
+                ]),
+                builder: (context, _) {
+                  final mediaQuery = MediaQuery.of(context);
+                  final padding = CutoutSafeArea.merge(
+                    paddingList.value,
+                    mediaQuery.devicePixelRatio,
+                  );
+                  return MediaQuery(
+                    data: mediaQuery.copyWith(
+                      padding: padding,
+                      viewPadding: padding,
+                    ),
+                    child: child!,
+                  );
+                },
+              ),
       ),
     ),
   );
@@ -547,6 +572,7 @@ void main() {
   late _Repository repository;
 
   setUp(() async {
+    CutoutSafeArea.insets.value = EdgeInsets.zero;
     setupSecureCredentialStoreForTest();
     SharedPreferences.setMockInitialValues({});
     store = _Store(await SharedPreferences.getInstance());
@@ -557,6 +583,71 @@ void main() {
   });
 
   tearDown(teardownSecureCredentialStoreForTest);
+
+  testWidgets('鸿蒙翻页旋转吸收分帧安全区且 inset 修正不再次转圈', (tester) async {
+    TargetPlatform? ohosTarget;
+    for (final platform in TargetPlatform.values) {
+      if (platform.name == 'ohos') ohosTarget = platform;
+    }
+    if (ohosTarget == null) {
+      markTestSkipped('当前 Flutter SDK 不含 ohos TargetPlatform');
+      return;
+    }
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(() => CutoutSafeArea.insets.value = EdgeInsets.zero);
+
+    const initialPadding = EdgeInsets.only(top: 36, bottom: 24);
+    final pad = ValueNotifier<EdgeInsets>(initialPadding);
+    addTearDown(pad.dispose);
+    debugDefaultTargetPlatformOverride = ohosTarget;
+    try {
+      tester.view.physicalSize = const Size(400, 800);
+      await _mount(
+        tester,
+        repository: repository,
+        store: store,
+        paddingList: pad,
+      );
+      _pager(tester).followAnchor(
+        const NovelReaderAnchor(entryIndex: 1, paragraphIndex: 40),
+      );
+      await _settle(tester);
+      final before = _pagedLocation(tester).anchor;
+      expect(before.paragraphIndex, 40);
+      EdgeInsets contentPadding() => tester
+          .widget<NovelReaderPageView>(find.byType(NovelReaderPageView))
+          .contentPadding;
+      expect(contentPadding(), initialPadding);
+
+      // 尺寸先到，随后是引擎部分避让区和原生挖孔补推。
+      tester.view.physicalSize = const Size(800, 400);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      pad.value = const EdgeInsets.fromLTRB(30, 0, 0, 18);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      CutoutSafeArea.insets.value = const EdgeInsets.fromLTRB(0, 24, 26, 0);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(contentPadding(), initialPadding);
+      expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
+
+      await tester.pump(const Duration(milliseconds: 160));
+      await tester.pump();
+      expect(contentPadding(), const EdgeInsets.fromLTRB(30, 24, 26, 18));
+      // 再推进一帧让 inset 分页任务启动：当前页必须继续可见，不能再次
+      // 被 ExpressiveLoadingIndicator 替换。
+      await tester.pump();
+      expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
+      await _settle(tester);
+      expect(_pagedLocation(tester).anchor.paragraphIndex, 40);
+      expect(tester.takeException(), isNull);
+      await _remove(tester);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 
   for (final mode in NovelReaderMode.values) {
     testWidgets(
@@ -786,163 +877,161 @@ void main() {
     expect(store.writes.last.paragraphIndex, 0);
   });
 
-  testWidgets(
-    'Windows stages a large fixed EPUB page and isolates its URL',
-    (tester) async {
-      final platform = _BookWebViewPlatform();
-      final previousPlatform = InAppWebViewPlatform.instance;
-      InAppWebViewPlatform.instance = platform;
-      if (previousPlatform != null) {
-        addTearDown(() => InAppWebViewPlatform.instance = previousPlatform);
+  testWidgets('Windows stages a large fixed EPUB page and isolates its URL', (
+    tester,
+  ) async {
+    final platform = _BookWebViewPlatform();
+    final previousPlatform = InAppWebViewPlatform.instance;
+    InAppWebViewPlatform.instance = platform;
+    if (previousPlatform != null) {
+      addTearDown(() => InAppWebViewPlatform.instance = previousPlatform);
+    }
+
+    await tester.runAsync(() async {
+      final cache = await Directory.systemTemp.createTemp('kira epub 测试 ');
+      addTearDown(() => cache.deleteSync(recursive: true));
+      final previousPaths = PathProviderPlatform.instance;
+      PathProviderPlatform.instance = _EpubPagePaths(cache);
+      addTearDown(() => PathProviderPlatform.instance = previousPaths);
+      final (_, source) = await _originalBook(mixed: true, largePage: true);
+      final page = source.pages[1];
+      expect(page.html.length, greaterThan(2 * 1024 * 1024));
+      expect(page.html.contains('data:image/png;base64,'), isTrue);
+      final document = NovelReaderDocument(source.content.entries);
+      final positions = <NovelReaderLocation>[];
+      var errors = 0;
+
+      Future<void> mount(int entry) => tester.pumpWidget(
+        wrapWithApp(
+          NovelReaderOriginalEpub(
+            key: ValueKey(entry),
+            entry: entry,
+            load: () async => source.pages[entry],
+            layout: source.layout,
+            target: NovelReaderAnchor(entryIndex: entry),
+            document: document,
+            padding: EdgeInsets.zero,
+            toolbarVisible: false,
+            onPosition: (position, {required moved}) {
+              expect(moved, isFalse);
+              positions.add(position);
+            },
+            onStep: (_) {},
+            onTap: () {},
+            onScroll: () {},
+            onLink: (_) {},
+            onError: () => errors++,
+          ),
+        ),
+      );
+
+      Future<void> waitFor(bool Function() done) async {
+        for (var i = 0; i < 200 && !done(); i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          await tester.pump();
+        }
+        expect(done(), isTrue);
       }
 
-      await tester.runAsync(() async {
-        final cache = await Directory.systemTemp.createTemp('kira epub 测试 ');
-        addTearDown(() => cache.deleteSync(recursive: true));
-        final previousPaths = PathProviderPlatform.instance;
-        PathProviderPlatform.instance = _EpubPagePaths(cache);
-        addTearDown(() => PathProviderPlatform.instance = previousPaths);
-        final (_, source) = await _originalBook(mixed: true, largePage: true);
-        final page = source.pages[1];
-        expect(page.html.length, greaterThan(2 * 1024 * 1024));
-        expect(page.html.contains('data:image/png;base64,'), isTrue);
-        final document = NovelReaderDocument(source.content.entries);
-        final positions = <NovelReaderLocation>[];
-        var errors = 0;
+      Future<_BookWebView> currentWebView() async {
+        final finder = find.byType(InAppWebView);
+        await waitFor(() => finder.evaluate().isNotEmpty);
+        final view = tester.widget<InAppWebView>(finder).platform;
+        return view as _BookWebView;
+      }
 
-        Future<void> mount(int entry) => tester.pumpWidget(
-          wrapWithApp(
-            NovelReaderOriginalEpub(
-              key: ValueKey(entry),
-              entry: entry,
-              load: () async => source.pages[entry],
-              layout: source.layout,
-              target: NovelReaderAnchor(entryIndex: entry),
-              document: document,
-              padding: EdgeInsets.zero,
-              toolbarVisible: false,
-              onPosition: (position, {required moved}) {
-                expect(moved, isFalse);
-                positions.add(position);
-              },
-              onStep: (_) {},
-              onTap: () {},
-              onScroll: () {},
-              onLink: (_) {},
-              onError: () => errors++,
-            ),
-          ),
-        );
+      await mount(1);
+      final fixed = await currentWebView();
+      expect(fixed.params.initialData, isNull);
+      expect(fixed.params.initialUrlRequest, isNull);
+      fixed.created();
+      final url = fixed.fake.requestedUrl!;
+      final file = File.fromUri(url.uriValue);
+      expect(fixed.params.initialSettings!.javaScriptEnabled, isFalse);
+      expect(fixed.params.initialSettings!.allowFileAccess, isFalse);
+      expect(fixed.params.initialSettings!.blockNetworkLoads, isTrue);
+      expect(fixed.params.initialSettings!.useShouldInterceptRequest, isTrue);
+      expect(file.parent.parent.path, cache.path);
+      expect(await file.readAsString() == page.html, isTrue);
 
-        Future<void> waitFor(bool Function() done) async {
-          for (var i = 0; i < 200 && !done(); i++) {
-            await Future<void>.delayed(const Duration(milliseconds: 10));
-            await tester.pump();
-          }
-          expect(done(), isTrue);
-        }
+      Future<NavigationActionPolicy?> navigate(
+        WebUri uri, {
+        bool mainFrame = true,
+      }) => fixed.params.shouldOverrideUrlLoading!(
+        fixed.controller,
+        NavigationAction(
+          request: URLRequest(url: uri),
+          isForMainFrame: mainFrame,
+        ),
+      );
+      Future<WebResourceResponse?> request(
+        WebUri uri, {
+        String method = 'GET',
+      }) => fixed.params.shouldInterceptRequest!(
+        fixed.controller,
+        WebResourceRequest(url: uri, method: method),
+      );
 
-        Future<_BookWebView> currentWebView() async {
-          final finder = find.byType(InAppWebView);
-          await waitFor(() => finder.evaluate().isNotEmpty);
-          final view = tester.widget<InAppWebView>(finder).platform;
-          return view as _BookWebView;
-        }
+      expect(await navigate(url), NavigationActionPolicy.ALLOW);
+      expect(
+        await navigate(url, mainFrame: false),
+        NavigationActionPolicy.CANCEL,
+      );
+      expect(await request(url), isNull);
+      expect((await request(url, method: 'POST'))!.data, isEmpty);
+      expect(await request(WebUri('data:image/png;base64,')), isNull);
+      for (final denied in [
+        WebUri.uri(file.parent.uri.resolve('other.html')),
+        WebUri('file://example.invalid/shared/page.html'),
+        WebUri('https://example.invalid/page'),
+        WebUri.uri(url.replace(query: 'extra=1')),
+      ]) {
+        expect(await navigate(denied), NavigationActionPolicy.CANCEL);
+        expect((await request(denied))!.data, isEmpty);
+      }
 
-        await mount(1);
-        final fixed = await currentWebView();
-        expect(fixed.params.initialData, isNull);
-        expect(fixed.params.initialUrlRequest, isNull);
-        fixed.created();
-        final url = fixed.fake.requestedUrl!;
-        final file = File.fromUri(url.uriValue);
-        expect(fixed.params.initialSettings!.javaScriptEnabled, isFalse);
-        expect(fixed.params.initialSettings!.allowFileAccess, isFalse);
-        expect(fixed.params.initialSettings!.blockNetworkLoads, isTrue);
-        expect(fixed.params.initialSettings!.useShouldInterceptRequest, isTrue);
-        expect(file.parent.parent.path, cache.path);
-        expect(await file.readAsString() == page.html, isTrue);
+      fixed.loaded(); // the initial blank document must not advance progress
+      expect(positions, isEmpty);
+      fixed.loaded(url);
+      await tester.pump();
+      expect(positions.single.anchor.entryIndex, 1);
+      expect(positions.single.anchor.paragraphIndex, 0);
 
-        Future<NavigationActionPolicy?> navigate(
-          WebUri uri, {
-          bool mainFrame = true,
-        }) => fixed.params.shouldOverrideUrlLoading!(
-          fixed.controller,
-          NavigationAction(
-            request: URLRequest(url: uri),
-            isForMainFrame: mainFrame,
-          ),
-        );
-        Future<WebResourceResponse?> request(
-          WebUri uri, {
-          String method = 'GET',
-        }) => fixed.params.shouldInterceptRequest!(
-          fixed.controller,
-          WebResourceRequest(url: uri, method: method),
-        );
+      fixed.params.onReceivedError!(
+        fixed.controller,
+        WebResourceRequest(url: url, isForMainFrame: true),
+        WebResourceError(
+          description: 'local page failed',
+          type: WebResourceErrorType.UNKNOWN,
+        ),
+      );
+      await waitFor(() => errors == 1 && !file.parent.existsSync());
+      expect(find.text('local page failed'), findsOneWidget);
+      expect(await navigate(url), NavigationActionPolicy.CANCEL);
+      expect((await request(url))!.data, isEmpty);
 
-        expect(await navigate(url), NavigationActionPolicy.ALLOW);
-        expect(
-          await navigate(url, mainFrame: false),
-          NavigationActionPolicy.CANCEL,
-        );
-        expect(await request(url), isNull);
-        expect((await request(url, method: 'POST'))!.data, isEmpty);
-        expect(await request(WebUri('data:image/png;base64,')), isNull);
-        for (final denied in [
-          WebUri.uri(file.parent.uri.resolve('other.html')),
-          WebUri('file://example.invalid/shared/page.html'),
-          WebUri('https://example.invalid/page'),
-          WebUri.uri(url.replace(query: 'extra=1')),
-        ]) {
-          expect(await navigate(denied), NavigationActionPolicy.CANCEL);
-          expect((await request(denied))!.data, isEmpty);
-        }
-
-        fixed.loaded(); // the initial blank document must not advance progress
-        expect(positions, isEmpty);
-        fixed.loaded(url);
-        await tester.pump();
-        expect(positions.single.anchor.entryIndex, 1);
-        expect(positions.single.anchor.paragraphIndex, 0);
-
-        fixed.params.onReceivedError!(
-          fixed.controller,
-          WebResourceRequest(url: url, isForMainFrame: true),
-          WebResourceError(
-            description: 'local page failed',
-            type: WebResourceErrorType.UNKNOWN,
-          ),
-        );
-        await waitFor(() => errors == 1 && !file.parent.existsSync());
-        expect(find.text('local page failed'), findsOneWidget);
-        expect(await navigate(url), NavigationActionPolicy.CANCEL);
-        expect((await request(url))!.data, isEmpty);
-
-        await tester.tap(find.text('重试'));
-        final retry = await currentWebView();
-        retry.created();
-        final retryUrl = retry.fake.requestedUrl!;
-        final retryFile = File.fromUri(retryUrl.uriValue);
-        expect(retryUrl, isNot(url));
-        // Turn again before the retried page has finished loading.
-        await mount(0);
-        final intro = await currentWebView();
-        await waitFor(() => !retryFile.parent.existsSync());
-        retry.loaded(retryUrl);
-        expect(positions, hasLength(1));
-        intro.created();
-        final introUrl = intro.fake.requestedUrl!;
-        final introFile = File.fromUri(introUrl.uriValue);
-        intro.loaded(introUrl);
-        expect(intro.fake.script, isNotNull);
-        await tester.pumpWidget(const SizedBox());
-        await waitFor(() => !introFile.parent.existsSync());
-        expect(await cache.list().isEmpty, isTrue);
-      });
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
-  );
+      await tester.tap(find.text('重试'));
+      final retry = await currentWebView();
+      retry.created();
+      final retryUrl = retry.fake.requestedUrl!;
+      final retryFile = File.fromUri(retryUrl.uriValue);
+      expect(retryUrl, isNot(url));
+      // Turn again before the retried page has finished loading.
+      await mount(0);
+      final intro = await currentWebView();
+      await waitFor(() => !retryFile.parent.existsSync());
+      retry.loaded(retryUrl);
+      expect(positions, hasLength(1));
+      intro.created();
+      final introUrl = intro.fake.requestedUrl!;
+      final introFile = File.fromUri(introUrl.uriValue);
+      intro.loaded(introUrl);
+      expect(intro.fake.script, isNotNull);
+      await tester.pumpWidget(const SizedBox());
+      await waitFor(() => !introFile.parent.existsSync());
+      expect(await cache.list().isEmpty, isTrue);
+    });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets(
     'EPUB layout toggle preserves old progress when position has no counterpart',

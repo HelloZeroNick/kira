@@ -406,8 +406,11 @@ class NovelReaderViewportState extends State<NovelReaderViewport> {
         oldWidget.settings.paragraphSpacing !=
             widget.settings.paragraphSpacing ||
         oldWidget.settings.contentWidth != widget.settings.contentWidth ||
+        oldWidget.contentPadding != widget.contentPadding ||
         dialogueLayoutChanged ||
         textLayoutChanged) {
+      // 鸿蒙迟到安全区落盘会改变正文 inset。按原锚点恢复，避免只换列表
+      // padding 导致文字裸平移，并把程序化位移误写成新的阅读位置。
       _scheduleRestore(
         _restoring ? _desired : _lastLocation?.anchor ?? _desired,
       );

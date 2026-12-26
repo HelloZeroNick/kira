@@ -142,6 +142,7 @@ jobs:
           # 实测本机产物在 build/ohos/hap/entry-default-unsigned.hap，
           # 同时 ohos/entry/build/default/outputs/default/ 下也有同名文件。
           flutter build hap --release --no-codesign --no-pub --target-platform ohos-arm64 \
+            --dart-define=ENABLE_FLEX_OVERFLOW=false \
             2>&1 | tee /tmp/flutter_build_hap.log
 
       - name: Collect and validate unsigned HAP
