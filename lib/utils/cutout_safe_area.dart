@@ -37,12 +37,9 @@ class CutoutSafeArea {
     await _invoke('refresh');
   }
 
-  static Future<void> _invoke(
-    String method, [
-    Map<String, Object?>? args,
-  ]) async {
+  static Future<void> _invoke(String method) async {
     try {
-      _apply(await _channel.invokeMethod<Object?>(method, args));
+      _apply(await _channel.invokeMethod<Object?>(method));
     } on MissingPluginException {
       // 旧原生没有该通道：保持 0，行为与改动前一致。
     } catch (error, stack) {
@@ -58,7 +55,11 @@ class CutoutSafeArea {
 
   static void _apply(Object? args) {
     if (args is! Map) return;
-    double side(String key) => (args[key] as num?)?.toDouble() ?? 0;
+    double side(String key) {
+      final value = args[key];
+      return value is num ? value.toDouble() : 0;
+    }
+
     final next = EdgeInsets.fromLTRB(
       side('left'),
       side('top'),

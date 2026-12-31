@@ -917,161 +917,163 @@ void main() {
     expect(store.writes.last.paragraphIndex, 0);
   });
 
-  testWidgets('Windows stages a large fixed EPUB page and isolates its URL', (
-    tester,
-  ) async {
-    final platform = _BookWebViewPlatform();
-    final previousPlatform = InAppWebViewPlatform.instance;
-    InAppWebViewPlatform.instance = platform;
-    if (previousPlatform != null) {
-      addTearDown(() => InAppWebViewPlatform.instance = previousPlatform);
-    }
+  testWidgets(
+    'Windows stages a large fixed EPUB page and isolates its URL',
+    (tester) async {
+      final platform = _BookWebViewPlatform();
+      final previousPlatform = InAppWebViewPlatform.instance;
+      InAppWebViewPlatform.instance = platform;
+      if (previousPlatform != null) {
+        addTearDown(() => InAppWebViewPlatform.instance = previousPlatform);
+      }
 
-    await tester.runAsync(() async {
-      final cache = await Directory.systemTemp.createTemp('kira epub 测试 ');
-      addTearDown(() => cache.deleteSync(recursive: true));
-      final previousPaths = PathProviderPlatform.instance;
-      PathProviderPlatform.instance = _EpubPagePaths(cache);
-      addTearDown(() => PathProviderPlatform.instance = previousPaths);
-      final (_, source) = await _originalBook(mixed: true, largePage: true);
-      final page = source.pages[1];
-      expect(page.html.length, greaterThan(2 * 1024 * 1024));
-      expect(page.html.contains('data:image/png;base64,'), isTrue);
-      final document = NovelReaderDocument(source.content.entries);
-      final positions = <NovelReaderLocation>[];
-      var errors = 0;
+      await tester.runAsync(() async {
+        final cache = await Directory.systemTemp.createTemp('kira epub 测试 ');
+        addTearDown(() => cache.deleteSync(recursive: true));
+        final previousPaths = PathProviderPlatform.instance;
+        PathProviderPlatform.instance = _EpubPagePaths(cache);
+        addTearDown(() => PathProviderPlatform.instance = previousPaths);
+        final (_, source) = await _originalBook(mixed: true, largePage: true);
+        final page = source.pages[1];
+        expect(page.html.length, greaterThan(2 * 1024 * 1024));
+        expect(page.html.contains('data:image/png;base64,'), isTrue);
+        final document = NovelReaderDocument(source.content.entries);
+        final positions = <NovelReaderLocation>[];
+        var errors = 0;
 
-      Future<void> mount(int entry) => tester.pumpWidget(
-        wrapWithApp(
-          NovelReaderOriginalEpub(
-            key: ValueKey(entry),
-            entry: entry,
-            load: () async => source.pages[entry],
-            layout: source.layout,
-            target: NovelReaderAnchor(entryIndex: entry),
-            document: document,
-            padding: EdgeInsets.zero,
-            toolbarVisible: false,
-            onPosition: (position, {required moved}) {
-              expect(moved, isFalse);
-              positions.add(position);
-            },
-            onStep: (_) {},
-            onTap: () {},
-            onScroll: () {},
-            onLink: (_) {},
-            onError: () => errors++,
+        Future<void> mount(int entry) => tester.pumpWidget(
+          wrapWithApp(
+            NovelReaderOriginalEpub(
+              key: ValueKey(entry),
+              entry: entry,
+              load: () async => source.pages[entry],
+              layout: source.layout,
+              target: NovelReaderAnchor(entryIndex: entry),
+              document: document,
+              padding: EdgeInsets.zero,
+              toolbarVisible: false,
+              onPosition: (position, {required moved}) {
+                expect(moved, isFalse);
+                positions.add(position);
+              },
+              onStep: (_) {},
+              onTap: () {},
+              onScroll: () {},
+              onLink: (_) {},
+              onError: () => errors++,
+            ),
           ),
-        ),
-      );
+        );
 
-      Future<void> waitFor(bool Function() done) async {
-        for (var i = 0; i < 200 && !done(); i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 10));
-          await tester.pump();
+        Future<void> waitFor(bool Function() done) async {
+          for (var i = 0; i < 200 && !done(); i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+            await tester.pump();
+          }
+          expect(done(), isTrue);
         }
-        expect(done(), isTrue);
-      }
 
-      Future<_BookWebView> currentWebView() async {
-        final finder = find.byType(InAppWebView);
-        await waitFor(() => finder.evaluate().isNotEmpty);
-        final view = tester.widget<InAppWebView>(finder).platform;
-        return view as _BookWebView;
-      }
+        Future<_BookWebView> currentWebView() async {
+          final finder = find.byType(InAppWebView);
+          await waitFor(() => finder.evaluate().isNotEmpty);
+          final view = tester.widget<InAppWebView>(finder).platform;
+          return view as _BookWebView;
+        }
 
-      await mount(1);
-      final fixed = await currentWebView();
-      expect(fixed.params.initialData, isNull);
-      expect(fixed.params.initialUrlRequest, isNull);
-      fixed.created();
-      final url = fixed.fake.requestedUrl!;
-      final file = File.fromUri(url.uriValue);
-      expect(fixed.params.initialSettings!.javaScriptEnabled, isFalse);
-      expect(fixed.params.initialSettings!.allowFileAccess, isFalse);
-      expect(fixed.params.initialSettings!.blockNetworkLoads, isTrue);
-      expect(fixed.params.initialSettings!.useShouldInterceptRequest, isTrue);
-      expect(file.parent.parent.path, cache.path);
-      expect(await file.readAsString() == page.html, isTrue);
+        await mount(1);
+        final fixed = await currentWebView();
+        expect(fixed.params.initialData, isNull);
+        expect(fixed.params.initialUrlRequest, isNull);
+        fixed.created();
+        final url = fixed.fake.requestedUrl!;
+        final file = File.fromUri(url.uriValue);
+        expect(fixed.params.initialSettings!.javaScriptEnabled, isFalse);
+        expect(fixed.params.initialSettings!.allowFileAccess, isFalse);
+        expect(fixed.params.initialSettings!.blockNetworkLoads, isTrue);
+        expect(fixed.params.initialSettings!.useShouldInterceptRequest, isTrue);
+        expect(file.parent.parent.path, cache.path);
+        expect(await file.readAsString() == page.html, isTrue);
 
-      Future<NavigationActionPolicy?> navigate(
-        WebUri uri, {
-        bool mainFrame = true,
-      }) => fixed.params.shouldOverrideUrlLoading!(
-        fixed.controller,
-        NavigationAction(
-          request: URLRequest(url: uri),
-          isForMainFrame: mainFrame,
-        ),
-      );
-      Future<WebResourceResponse?> request(
-        WebUri uri, {
-        String method = 'GET',
-      }) => fixed.params.shouldInterceptRequest!(
-        fixed.controller,
-        WebResourceRequest(url: uri, method: method),
-      );
+        Future<NavigationActionPolicy?> navigate(
+          WebUri uri, {
+          bool mainFrame = true,
+        }) => fixed.params.shouldOverrideUrlLoading!(
+          fixed.controller,
+          NavigationAction(
+            request: URLRequest(url: uri),
+            isForMainFrame: mainFrame,
+          ),
+        );
+        Future<WebResourceResponse?> request(
+          WebUri uri, {
+          String method = 'GET',
+        }) => fixed.params.shouldInterceptRequest!(
+          fixed.controller,
+          WebResourceRequest(url: uri, method: method),
+        );
 
-      expect(await navigate(url), NavigationActionPolicy.ALLOW);
-      expect(
-        await navigate(url, mainFrame: false),
-        NavigationActionPolicy.CANCEL,
-      );
-      expect(await request(url), isNull);
-      expect((await request(url, method: 'POST'))!.data, isEmpty);
-      expect(await request(WebUri('data:image/png;base64,')), isNull);
-      for (final denied in [
-        WebUri.uri(file.parent.uri.resolve('other.html')),
-        WebUri('file://example.invalid/shared/page.html'),
-        WebUri('https://example.invalid/page'),
-        WebUri.uri(url.replace(query: 'extra=1')),
-      ]) {
-        expect(await navigate(denied), NavigationActionPolicy.CANCEL);
-        expect((await request(denied))!.data, isEmpty);
-      }
+        expect(await navigate(url), NavigationActionPolicy.ALLOW);
+        expect(
+          await navigate(url, mainFrame: false),
+          NavigationActionPolicy.CANCEL,
+        );
+        expect(await request(url), isNull);
+        expect((await request(url, method: 'POST'))!.data, isEmpty);
+        expect(await request(WebUri('data:image/png;base64,')), isNull);
+        for (final denied in [
+          WebUri.uri(file.parent.uri.resolve('other.html')),
+          WebUri('file://example.invalid/shared/page.html'),
+          WebUri('https://example.invalid/page'),
+          WebUri.uri(url.replace(query: 'extra=1')),
+        ]) {
+          expect(await navigate(denied), NavigationActionPolicy.CANCEL);
+          expect((await request(denied))!.data, isEmpty);
+        }
 
-      fixed.loaded(); // the initial blank document must not advance progress
-      expect(positions, isEmpty);
-      fixed.loaded(url);
-      await tester.pump();
-      expect(positions.single.anchor.entryIndex, 1);
-      expect(positions.single.anchor.paragraphIndex, 0);
+        fixed.loaded(); // the initial blank document must not advance progress
+        expect(positions, isEmpty);
+        fixed.loaded(url);
+        await tester.pump();
+        expect(positions.single.anchor.entryIndex, 1);
+        expect(positions.single.anchor.paragraphIndex, 0);
 
-      fixed.params.onReceivedError!(
-        fixed.controller,
-        WebResourceRequest(url: url, isForMainFrame: true),
-        WebResourceError(
-          description: 'local page failed',
-          type: WebResourceErrorType.UNKNOWN,
-        ),
-      );
-      await waitFor(() => errors == 1 && !file.parent.existsSync());
-      expect(find.text('local page failed'), findsOneWidget);
-      expect(await navigate(url), NavigationActionPolicy.CANCEL);
-      expect((await request(url))!.data, isEmpty);
+        fixed.params.onReceivedError!(
+          fixed.controller,
+          WebResourceRequest(url: url, isForMainFrame: true),
+          WebResourceError(
+            description: 'local page failed',
+            type: WebResourceErrorType.UNKNOWN,
+          ),
+        );
+        await waitFor(() => errors == 1 && !file.parent.existsSync());
+        expect(find.text('local page failed'), findsOneWidget);
+        expect(await navigate(url), NavigationActionPolicy.CANCEL);
+        expect((await request(url))!.data, isEmpty);
 
-      await tester.tap(find.text('重试'));
-      final retry = await currentWebView();
-      retry.created();
-      final retryUrl = retry.fake.requestedUrl!;
-      final retryFile = File.fromUri(retryUrl.uriValue);
-      expect(retryUrl, isNot(url));
-      // Turn again before the retried page has finished loading.
-      await mount(0);
-      final intro = await currentWebView();
-      await waitFor(() => !retryFile.parent.existsSync());
-      retry.loaded(retryUrl);
-      expect(positions, hasLength(1));
-      intro.created();
-      final introUrl = intro.fake.requestedUrl!;
-      final introFile = File.fromUri(introUrl.uriValue);
-      intro.loaded(introUrl);
-      expect(intro.fake.script, isNotNull);
-      await tester.pumpWidget(const SizedBox());
-      await waitFor(() => !introFile.parent.existsSync());
-      expect(await cache.list().isEmpty, isTrue);
-    });
-  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+        await tester.tap(find.text('重试'));
+        final retry = await currentWebView();
+        retry.created();
+        final retryUrl = retry.fake.requestedUrl!;
+        final retryFile = File.fromUri(retryUrl.uriValue);
+        expect(retryUrl, isNot(url));
+        // Turn again before the retried page has finished loading.
+        await mount(0);
+        final intro = await currentWebView();
+        await waitFor(() => !retryFile.parent.existsSync());
+        retry.loaded(retryUrl);
+        expect(positions, hasLength(1));
+        intro.created();
+        final introUrl = intro.fake.requestedUrl!;
+        final introFile = File.fromUri(introUrl.uriValue);
+        intro.loaded(introUrl);
+        expect(intro.fake.script, isNotNull);
+        await tester.pumpWidget(const SizedBox());
+        await waitFor(() => !introFile.parent.existsSync());
+        expect(await cache.list().isEmpty, isTrue);
+      });
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
 
   testWidgets(
     'EPUB layout toggle preserves old progress when position has no counterpart',

@@ -223,7 +223,6 @@ class _NovelReaderPageState extends ConsumerState<NovelReaderPage>
   Size? _lastSafeAreaSize;
   EdgeInsets _latestObservedPadding = EdgeInsets.zero;
   EdgeInsets _pendingSafeAreaPadding = EdgeInsets.zero;
-  EdgeInsets _latestObservedViewInsets = EdgeInsets.zero;
   EdgeInsets _lastCutoutInsets = EdgeInsets.zero;
   Timer? _safeAreaSyncTimer;
   int _safeAreaSyncRevision = 0;
@@ -288,7 +287,6 @@ class _NovelReaderPageState extends ConsumerState<NovelReaderPage>
       if (AppPlatform.isOhos) {
         _latestObservedPadding = MediaQuery.viewPaddingOf(context);
         _pendingSafeAreaPadding = _latestObservedPadding;
-        _latestObservedViewInsets = MediaQuery.viewInsetsOf(context);
         _lastCutoutInsets = CutoutSafeArea.insets.value;
       }
       // 先保存常规系统栏 inset，再同步首次进入的沉浸模式。
@@ -299,15 +297,12 @@ class _NovelReaderPageState extends ConsumerState<NovelReaderPage>
     // viewPadding 不像 padding 会被键盘 viewInsets 抵扣，适合作为阅读正文
     // 的固定安全区。工具栏显隐只改系统栏；同尺寸、非挖孔的垂直变化仍忽略。
     final observedPadding = MediaQuery.viewPaddingOf(context);
-    final observedViewInsets = MediaQuery.viewInsetsOf(context);
     final cutoutInsets = CutoutSafeArea.insets.value;
     final sizeChanged = size != _lastSafeAreaSize;
     final paddingChanged = observedPadding != _latestObservedPadding;
     final cutoutChanged = cutoutInsets != _lastCutoutInsets;
-    final keyboardChanged = observedViewInsets != _latestObservedViewInsets;
     _lastSafeAreaSize = size;
     _latestObservedPadding = observedPadding;
-    _latestObservedViewInsets = observedViewInsets;
     _lastCutoutInsets = cutoutInsets;
 
     if (cutoutChanged) {
@@ -317,10 +312,10 @@ class _NovelReaderPageState extends ConsumerState<NovelReaderPage>
       _scheduleSafeAreaSync();
       return;
     }
-    // 键盘导致的窗口 resize 不是旋转安全区变化。viewPadding 本身不含
-    // 键盘抵扣；这里再排除 viewInsets 同帧变化，避免弹键盘启动收敛。
-    if (keyboardChanged) return;
     if (sizeChanged) {
+      // 键盘导致的窗口 resize 不是旋转安全区变化；键盘收起后尺寸恢复，
+      // 会再次进入这里完成安全区刷新。
+      if (MediaQuery.viewInsetsOf(context) != EdgeInsets.zero) return;
       // 新窗口尺寸开启一轮安全区观察；此前工具栏切换的屏蔽状态不应
       // 泄漏到旋转之后，迟到多久都允许继续收敛到引擎最终值。
       _ignoreSystemBarPaddingChanges = false;
