@@ -10,7 +10,7 @@ import battery_plus
 import connectivity_plus
 import cryptography_flutter
 import dynamic_color
-import file_picker_ohos
+import file_picker
 import file_selector_macos
 import flutter_inappwebview_macos
 import gal
