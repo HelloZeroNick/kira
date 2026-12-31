@@ -1,0 +1,85 @@
+dependency_overrides:
+  flutter_inappwebview_platform_interface:
+    git:
+      url: https://gitcode.com/CPF-Flutter/flutter_inappwebview.git
+      path: flutter_inappwebview_platform_interface
+      ref: br_v6.1.5_ohos_dev
+  path_provider:
+    git:
+      url: https://gitcode.com/CPF-Flutter/flutter_packages.git
+      path: packages/path_provider/path_provider
+      ref: br_path_provider-v2.1.5_ohos_dev
+  sqflite:
+    git:
+      url: https://gitcode.com/CPF-Flutter/flutter_sqflite.git
+      path: sqflite
+      ref: br_3.41_dev
+  package_info_plus:
+    git:
+      url: https://gitcode.com/CPF-Flutter/flutter_plus_plugins.git
+      path: packages/package_info_plus/package_info_plus
+      ref: package_info_plus-9.0.0-ohos-1.0.0
+  shared_preferences:
+    git:
+      url: https://gitcode.com/CPF-Flutter/flutter_packages.git
+      path: packages/shared_preferences/shared_preferences
+      ref: shared_preferences-v2.5.5-ohos-1.0.0
+  share_plus:
+    git:
+      url: https://gitcode.com/CPF-Flutter/flutter_plus_plugins.git
+      path: packages/share_plus/share_plus
+      ref: br_share_plus-v12.0.1_ohos
+  url_launcher:
+    git:
+      url: https://gitcode.com/hellozeronick/url_launcher.git
+      path: url_launcher
+      ref: main
+  flex_color_picker:
+    git:
+      url: https://gitcode.com/CPF-Flutter/fluttertpc_flex_color_picker.git
+      ref: dev
+  cryptography_flutter:
+    git:
+      url: https://gitcode.com/CPF-Flutter/fluttertpc_cryptography_flutter.git
+      ref: br_v2.9.0_ohos_dev
+      path: cryptography_flutter
+  flutter_displaymode:
+    git:
+      url: https://gitcode.com/oh-flutter/flutter_displaymode.git
+      ref: master
+  native_flutter_proxy:
+    git:
+      url: https://gitcode.com/CPF-Flutter/fluttertpc_native_flutter_proxy.git
+      ref: br_native_flutter_proxy-v0.3.1_ohos_dev
+  flutter_inappwebview:
+    git:
+      url: https://gitcode.com/CPF-Flutter/flutter_inappwebview.git
+      path: flutter_inappwebview
+      ref: br_v6.1.5_ohos_dev
+  battery_plus:
+    git:
+      url: https://gitcode.com/CPF-Flutter/flutter_plus_plugins.git
+      path: packages/battery_plus/battery_plus
+      ref: br_battery_plus-v7.0.0_ohos
+  connectivity_plus_ohos:
+    git:
+      url: https://github.com/HelloZeroNick/connectivity_plus_ohos.git
+      ref: main
+  file_picker:
+    git:
+      url: https://gitcode.com/hellozeronick/fluttertpc_file_picker.git
+      ref: br_v12.3.0_file_picker
+  flutter_foreground_task:
+    git:
+      url: https://gitcode.com/CPF-Flutter/fluttertpc_flutter_foreground_task.git
+      ref: br_3.35_dev
+  audioplayers:
+    git:
+      url: https://gitcode.com/CPF-Flutter/flutter_audioplayers.git
+      path: packages/audioplayers
+      ref: br_v6.5.1_ohos
+  wakelock_plus: 1.3.3
+  material_ui:
+    path: packages/material_ui
+  cupertino_ui:
+    path: packages/cupertino_ui

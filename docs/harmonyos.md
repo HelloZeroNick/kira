@@ -39,8 +39,10 @@ GitHub Actions 不设置镜像源，而是临时把锁文件中的 `pub.flutter-
 鸿蒙相关的依赖是 gitcode 上的 CPF-Flutter fork（`shared_preferences`、`path_provider`、
 `url_launcher`、`flutter_inappwebview`、`sqflite`、`package_info_plus`、`share_plus`、
 `connectivity_plus_ohos`、`permission_handler_ohos`、`wakelock_plus_ohos`、
-`flutter_foreground_task`、`cryptography_flutter`、`flex_color_picker` 等），已在 `pubspec.yaml`
-里按分支固定，不要手工改回 pub 版本。
+`flutter_foreground_task`、`cryptography_flutter`、`flex_color_picker` 等），已在
+`pubspec_overrides.yaml` 里按分支固定（`pubspec.yaml` 保持上游样式），不要手工改回 pub 版本。
+`connectivity_plus_ohos`、`permission_handler_ohos`、`wakelock_plus_ohos` 作为平台实现插件需保留为
+`pubspec.yaml` 的直接依赖，否则不会进入 Flutter 插件注册。
 
 ## 构建 HAP
 
