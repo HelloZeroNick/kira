@@ -388,6 +388,17 @@ TargetPlatform? _ohosTarget() {
   return null;
 }
 
+/// 模拟原生收敛推送：同时更新挖孔与递增 generation，推进到 post-frame 快照落盘。
+Future<void> _pushOhosConverged(
+  WidgetTester tester, [
+  EdgeInsets? insets,
+]) async {
+  if (insets != null) CutoutSafeArea.insets.value = insets;
+  CutoutSafeArea.generation.value = CutoutSafeArea.generation.value + 1;
+  await tester.pump();
+  await tester.pump();
+}
+
 ThemeData _readingTheme(WidgetTester tester) => tester
     .element(find.byType(NovelReaderViewport))
     .findAncestorWidgetOfExactType<Theme>()!
@@ -2082,7 +2093,7 @@ void main() {
       final beforeAlignment = _location(tester).anchor.alignment;
 
       // 真实旋转时序：窗口尺寸先变，旧竖屏 padding 短暂滞留；随后引擎避让区
-      // 与原生 32ms 延时挖孔补推分帧到达。
+      // 与原生挖孔分帧到达，原生尚未发出收敛代次。
       const partialPadding = EdgeInsets.fromLTRB(30, 0, 0, 18);
       const landscapePadding = EdgeInsets.fromLTRB(30, 24, 26, 18);
       tester.view.physicalSize = const Size(800, 400);
@@ -2095,10 +2106,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 32));
       CutoutSafeArea.insets.value = const EdgeInsets.fromLTRB(0, 24, 26, 0);
       await tester.pump();
-      // 防抖窗口内不落中间态快照，也不使用旧竖屏值。
+      // 原生未确认收敛前不落中间态快照，也不使用旧竖屏值（Dart 自身无计时器）。
+      expect(contentPadding(), initialPadding);
+      await tester.pump(const Duration(milliseconds: 200));
       expect(contentPadding(), initialPadding);
 
-      await tester.pump(const Duration(milliseconds: 160));
+      await _pushOhosConverged(tester);
       await _settle(tester);
       expect(contentPadding(), landscapePadding);
       expect(_location(tester).anchor.paragraphIndex, 40);
@@ -2155,17 +2168,17 @@ void main() {
 
       tester.view.physicalSize = const Size(800, 400);
       await tester.pump();
-      // 第一轮防抖已完成，但快照没有新值可提交。
+      // 首轮原生收敛窗口已过但无新值推送，快照保持不变。
       await tester.pump(const Duration(milliseconds: 200));
       await _settle(tester);
       expect(contentPadding(), initialPadding);
 
-      // 模拟引擎避让区晚于首轮防抖才稳定；没有原生挖孔变化作提示。
+      // 引擎避让区晚于首轮才稳定，原生随后补发一次收敛代次。
       const finalPadding = EdgeInsets.fromLTRB(30, 24, 26, 18);
       pad.value = finalPadding;
       await tester.pump();
       expect(contentPadding(), initialPadding);
-      await tester.pump(const Duration(milliseconds: 160));
+      await _pushOhosConverged(tester);
       await _settle(tester);
       expect(contentPadding(), finalPadding);
       expect(_location(tester).anchor.paragraphIndex, 40);
@@ -2204,13 +2217,12 @@ void main() {
           .widget<NovelReaderViewport>(find.byType(NovelReaderViewport))
           .contentPadding;
 
-      // 原生窗口未就绪时可能经过 200ms 退避重试才首次上报挖孔；
-      // 此时没有尺寸变化，也没有正在运行的防抖计时器。
+      // 原生窗口未就绪时可能经过 200ms 退避重试才首次上报挖孔并递增代次。
       await tester.pump(const Duration(milliseconds: 250));
       CutoutSafeArea.insets.value = const EdgeInsets.only(left: 30, top: 48);
       await tester.pump();
       expect(contentPadding(), initialPadding);
-      await tester.pump(const Duration(milliseconds: 160));
+      await _pushOhosConverged(tester);
       await _settle(tester);
       expect(contentPadding(), const EdgeInsets.fromLTRB(30, 48, 0, 24));
       expect(_location(tester).anchor.paragraphIndex, 40);
@@ -2310,7 +2322,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 60));
         expect(contentPadding(), initialPadding);
       }
-      await tester.pump(const Duration(milliseconds: 160));
+      await _pushOhosConverged(tester);
       await _settle(tester);
       expect(contentPadding(), const EdgeInsets.fromLTRB(30, 24, 26, 18));
       expect(tester.takeException(), isNull);

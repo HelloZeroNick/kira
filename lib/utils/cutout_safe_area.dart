@@ -14,6 +14,8 @@ import 'app_platform.dart';
 /// 内容点不到。原生 KiraCutoutChannel 单独上报挖孔区（物理像素），这里换算
 /// 成逻辑像素并入根 MediaQuery，让 SafeArea 与顶部气泡等消费 padding 的
 /// UI 一起避让；全屏铺满的页面自己不消费 padding 即可。
+/// 原生侧负责 160ms 收敛防抖：四边值变化只更新 [insets]，收敛确认通过递增
+/// [generation] 通知阅读页同步安全区快照（两者独立通知，互不强制触发）。
 class CutoutSafeArea {
   const CutoutSafeArea._();
 
@@ -23,6 +25,9 @@ class CutoutSafeArea {
   static final ValueNotifier<EdgeInsets> insets = ValueNotifier(
     EdgeInsets.zero,
   );
+
+  /// 原生确认安全区已收敛的递增代次；旧原生未上报时保持 0。
+  static final ValueNotifier<int> generation = ValueNotifier(0);
 
   static bool _attached = false;
 
@@ -67,10 +72,14 @@ class CutoutSafeArea {
       side('bottom'),
     );
     if (next != insets.value) insets.value = next;
+    final gen = args['generation'];
+    if (gen is num && gen.isFinite && gen.toInt() > generation.value) {
+      generation.value = gen.toInt();
+    }
   }
 
   /// 把 [insets]（物理像素）换算为逻辑像素后与 [padding] 按边取 max。
-  /// [devicePixelRatio] 须是引擎上报的原始 DPR（uiScale 缩放前）。
+  /// [devicePixelRatio] 须是引擎上报的原始 DPR。
   ///
   /// 非鸿蒙平台 [insets] 恒为零，此处无需再判平台。
   static EdgeInsets merge(EdgeInsets padding, double devicePixelRatio) {

@@ -4,6 +4,9 @@
  * flutter_ohos 计算 viewPadding 时只读 TYPE_SYSTEM 避让区，不读 TYPE_CUTOUT，
  * 挖孔在 Flutter 侧完全不可见（横屏时左右恒为 0）。本通道单独读取挖孔避让区，
  * 并在旋转、折展、窗口尺寸变化后重新推送，由 Dart 并入根 MediaQuery。
+ * 原生侧统一做 160ms 收敛防抖：仅挖孔/窗口尺寸/窗口状态变化（含窗口重试
+ * 晚到的挖孔变化）才递增 generation，供阅读页刷新安全区快照；纯
+ * TYPE_SYSTEM 变化（如工具栏显隐切换状态栏）只更新四边挖孔值，不动 generation。
  *
  * 只上报「系统避让带没盖住」的那部分挖孔，避免角落挖孔与状态栏重复让位。
  * 避让区始终如实上报：铺不铺由页面自己决定（与 Android 的 displayCutout
@@ -25,8 +28,8 @@ import Log from '@ohos/flutter_ohos/src/main/ets/util/Log';
 
 const TAG = 'KiraCutoutChannel';
 const CHANNEL = 'io.github.caolib.kira/cutout';
-/** 旋转/折展时避让区可能晚一拍才更新，延时补推一次（ms）。 */
-const REREAD_DELAY_MS = 32;
+/** 旋转/折展时避让区与引擎 metrics 分帧到达，静默该时长后再收敛重读（ms）。 */
+const CONVERGE_DELAY_MS = 160;
 /** 窗口未就绪时的退避重试（次数 / 间隔 ms）。 */
 const MAX_WINDOW_RETRY = 5;
 const WINDOW_RETRY_DELAY_MS = 200;
@@ -38,7 +41,9 @@ export default class KiraCutoutChannel implements FlutterPlugin, AbilityAware {
   private attaching: boolean = false;
   private listening: boolean = false;
   private lastSignature: string = '';
-  private rereadTimer: number = -1;
+  private convergeTimer: number = -1;
+  private convergePending: boolean = false;
+  private generation: number = 0;
   private retryTimer: number = -1;
   private retryCount: number = 0;
 
@@ -78,22 +83,23 @@ export default class KiraCutoutChannel implements FlutterPlugin, AbilityAware {
     }
   }
 
-  /** 重新读取一次挖孔避让区并回给 Dart（同时把结果推给已注册的监听方）。 */
+  /** 重新读取一次挖孔避让区并立即回给 Dart（同时推给已注册的监听方并递增代次）。 */
   private async refresh(result: MethodResult): Promise<void> {
-    const insets = await this.readAndEmit();
+    const insets = await this.readAndEmit(false);
     result.success(insets);
   }
 
-  private async readAndEmit(): Promise<Record<string, number>> {
+  private async readAndEmit(fromRetry: boolean): Promise<Record<string, number>> {
     const w = await this.ensureWindow();
     if (w == null) {
       // 窗口尚未创建（首帧前的调用）：退避重试几次，别把避让区永久留在 0。
       this.scheduleWindowRetry();
-      return this.emit();
+      return fromRetry ? this.computeInsets() : this.emit(false);
     }
     this.retryCount = 0;
     this.startListening(w);
-    return this.emit();
+    // 首拉立即下发并递增代次；退避重试仅在晚到的挖孔签名变化时递增代次。
+    return this.emit(!fromRetry, fromRetry);
   }
 
   private scheduleWindowRetry(): void {
@@ -103,7 +109,7 @@ export default class KiraCutoutChannel implements FlutterPlugin, AbilityAware {
     this.retryCount += 1;
     this.retryTimer = setTimeout(() => {
       this.retryTimer = -1;
-      this.readAndEmit().catch((error: BusinessError) => {
+      this.readAndEmit(true).catch((error: BusinessError) => {
         Log.w(TAG, `retry read failed: ${error.code} ${error.message}`);
       });
     }, WINDOW_RETRY_DELAY_MS);
@@ -164,10 +170,11 @@ export default class KiraCutoutChannel implements FlutterPlugin, AbilityAware {
   }
 
   private stopListening(): void {
-    if (this.rereadTimer >= 0) {
-      clearTimeout(this.rereadTimer);
-      this.rereadTimer = -1;
+    if (this.convergeTimer >= 0) {
+      clearTimeout(this.convergeTimer);
+      this.convergeTimer = -1;
     }
+    this.convergePending = false;
     if (this.retryTimer >= 0) {
       clearTimeout(this.retryTimer);
       this.retryTimer = -1;
@@ -180,39 +187,56 @@ export default class KiraCutoutChannel implements FlutterPlugin, AbilityAware {
     this.detachListeners(w);
   }
 
-  private onAvoidAreaChange = (): void => {
-    this.scheduleEmit();
+  private onAvoidAreaChange = (data: window.AvoidAreaOptions): void => {
+    this.scheduleConverge(data.type === window.AvoidAreaType.TYPE_CUTOUT);
   };
 
   private onWindowSizeChange = (): void => {
-    this.scheduleEmit();
+    this.scheduleConverge(true);
   };
 
   private onWindowStatusChange = (): void => {
-    this.scheduleEmit();
+    this.scheduleConverge(true);
   };
 
-  private scheduleEmit(): void {
-    this.emit();
-    // 部分机型旋转时不单独推 TYPE_CUTOUT，延时补读一次兜底。
-    if (this.rereadTimer >= 0) {
-      clearTimeout(this.rereadTimer);
+  private scheduleConverge(forceGeneration: boolean): void {
+    if (forceGeneration) {
+      this.convergePending = true;
     }
-    this.rereadTimer = setTimeout(() => {
-      this.rereadTimer = -1;
-      this.emit();
-    }, REREAD_DELAY_MS);
+    // 同尺寸工具栏显隐只触发 TYPE_SYSTEM：仍重读四边挖孔（去重带可能变），
+    // 但不递增 generation，避免阅读页把工具栏 inset 误写进正文快照。
+    if (this.convergeTimer >= 0) {
+      clearTimeout(this.convergeTimer);
+    }
+    this.convergeTimer = setTimeout(() => {
+      this.convergeTimer = -1;
+      const bumpGeneration = this.convergePending;
+      this.convergePending = false;
+      this.emit(bumpGeneration);
+    }, CONVERGE_DELAY_MS);
   }
 
-  /** 计算并推送当前挖孔避让区；值没变时不重复下发。 */
-  private emit(): Record<string, number> {
+  /** 计算并推送当前挖孔避让区与收敛代次；无变化且不强制代次时不重复下发。 */
+  private emit(bumpGeneration: boolean = false,
+    bumpOnSignatureChange: boolean = false): Record<string, number> {
     const insets = this.computeInsets();
     const signature = `${insets['left']}|${insets['top']}|${insets['right']}|${insets['bottom']}`;
-    if (signature === this.lastSignature) {
+    const signatureChanged = signature !== this.lastSignature;
+    if (!signatureChanged && !bumpGeneration) {
       return insets;
     }
     this.lastSignature = signature;
-    this.channel?.invokeMethod('onCutoutInsets', insets, {
+    if (bumpGeneration || (bumpOnSignatureChange && signatureChanged)) {
+      this.generation += 1;
+    }
+    const payload: Record<string, number> = {
+      'left': insets['left'],
+      'top': insets['top'],
+      'right': insets['right'],
+      'bottom': insets['bottom'],
+      'generation': this.generation,
+    };
+    this.channel?.invokeMethod('onCutoutInsets', payload, {
       success: (): void => {},
       error: (code: string, message: string): void => {
         Log.w(TAG, `push cutout insets failed: ${code} ${message}`);

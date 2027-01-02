@@ -446,6 +446,7 @@ Future<void> _mount(
                 listenable: Listenable.merge([
                   paddingList,
                   CutoutSafeArea.insets,
+                  CutoutSafeArea.generation,
                 ]),
                 builder: (context, _) {
                   final mediaQuery = MediaQuery.of(context);
@@ -626,10 +627,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 32));
       CutoutSafeArea.insets.value = const EdgeInsets.fromLTRB(0, 24, 26, 0);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 20));
+      // 未收到原生收敛代次前，即使超过 160ms 也不提交中间态快照。
+      await tester.pump(const Duration(milliseconds: 200));
       expect(contentPadding(), initialPadding);
 
-      await tester.pump(const Duration(milliseconds: 160));
+      CutoutSafeArea.generation.value = CutoutSafeArea.generation.value + 1;
+      await tester.pump();
       await tester.pump();
       expect(contentPadding(), const EdgeInsets.fromLTRB(30, 24, 26, 18));
       await _settle(tester);
