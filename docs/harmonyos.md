@@ -105,6 +105,36 @@ run / install / hilog / clean），`.vscode/launch.json` 里有 `Debug - OHOS` �
 | `hdc install` 报 `error: failed to install bundle. code:9568320 error: no signature file` | 装的是 unsigned HAP，先签名 |
 | CI 报 `ld.lld: error while loading shared libraries: libxml2.so.2` | runner 镜像必须是 `ubuntu-24.04`；Ubuntu 25.10+ 把 libxml2 的 soname 换成 `.so.16`，SDK 自带的 `ld.lld` 仍要 `.so.2` |
 
+## 同步上游
+
+上游代码在本地合并，不使用 GitHub 网页端自动合并（网页端没有本地 `merge.ours` 驱动配置）：
+
+```bash
+bash scripts/merge_upstream.sh            # 合并 upstream/main
+bash scripts/merge_upstream.sh <ref>      # 合并指定的上游 ref
+```
+
+Windows / PowerShell 入口（内部调用 Git Bash 执行上面的脚本）：
+
+```powershell
+pwsh ./scripts/merge_upstream.ps1          # 合并 upstream/main
+pwsh ./scripts/merge_upstream.ps1 <ref>    # 合并指定的上游 ref
+```
+
+脚本会把以下路径整体固定为当前分支版本，因此上游其它平台 CI、问题模板改动
+以及上游删除的 `docs/persistence-and-cache.md` 都不会进入合并结果：
+
+- `.github/workflows/`、`.github/actions/setup-flutter/action.yml`
+- `.github/ISSUE_TEMPLATE/`、`.github/CONTRIBUTING.md`
+- `docs/persistence-and-cache.md`
+
+其余冲突仍按常规解决后再 `git commit`；`pubspec.yaml`、`pubspec.lock` 等依赖文件不锁定，须人工合并。
+
+`.gitattributes` 中 `merge=ours` 仅覆盖双方都修改的共享 CI 文件
+(`.github/actions/setup-flutter/action.yml`、`.github/workflows/flutter-tests.yml`)，
+且要求本地已配置 `merge.ours.driver true`（脚本会自动配置）；
+对「我方删除 / 上游修改」等增删类变化无效，这部分完全依赖上面的脚本清理。
+
 ## 发布
 
 CI 只构建鸿蒙（`.github/workflows/ohos.yml`），不再有 Android / Windows 的 Actions 构建：

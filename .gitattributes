@@ -1,2 +1,12 @@
 # Git hooks are executed by sh; CRLF would break the shebang.
 scripts/git-hooks/* text eol=lf
+scripts/merge_upstream.sh text eol=lf
+
+# 双方相对共同祖先都修改这些 CI 文件时保留 ohos 分支版本。
+# 需要先配置本地驱动（scripts/merge_upstream.sh 会自动配置）：
+#   git config merge.ours.name 'keep ours version'
+#   git config merge.ours.driver true
+# 注意：merge=ours 只作用于内容合并；「我方删除 / 上游修改」的 workflow 冲突、
+# 问题模板与存储指南等锁定路径由 scripts/merge_upstream.sh 处理，GitHub 网页端合并不会生效。
+.github/actions/setup-flutter/action.yml merge=ours
+.github/workflows/flutter-tests.yml merge=ours
