@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kira/models/novel.dart';
 import 'package:kira/models/novel_reader_rich.dart';
 import 'package:kira/models/novel_reading_progress.dart';
 import 'package:kira/models/reader_settings.dart';
+import 'package:kira/theme/ink_theme.dart';
 import 'package:kira/widgets/error_retry_view.dart';
 import 'package:kira/widgets/novel_volume_catalog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -69,6 +71,8 @@ class _Fixture {
   }
 
   Widget app({
+    ThemeData? theme,
+    String groupLabel = '本地',
     NovelReadingProgress? progress,
     String? lastId,
     int revision = 0,
@@ -81,7 +85,7 @@ class _Fixture {
         const SliverToBoxAdapter(child: SizedBox(height: 100)),
         NovelVolumeCatalog(
           key: const ValueKey('catalog'),
-          groupLabel: '本地',
+          groupLabel: groupLabel,
           volumes: volumes,
           loadDetail: load,
           gridItemBuilder: (_, item) => Text(item.name),
@@ -96,6 +100,7 @@ class _Fixture {
         ),
       ],
     ),
+    theme: theme,
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(
         context,
@@ -125,6 +130,66 @@ void main() {
     await ReaderSettings().initFromPrefs(await SharedPreferences.getInstance());
   });
   tearDown(teardownSecureCredentialStoreForTest);
+
+  for (final brightness in Brightness.values) {
+    for (final ink in [false, true]) {
+      testWidgets('${ink ? '漫绘' : '默认'} $brightness 小说详情分组文字跟随选中前景色', (
+        tester,
+      ) async {
+        final base = ThemeData(brightness: brightness);
+        final theme = ink ? InkTheme.apply(base) : base;
+        final expected =
+            theme.extension<InkTheme>()?.onSolid ??
+            theme.colorScheme.onSecondaryContainer;
+        final fixture = _Fixture(count: 1);
+        for (final label in ['在线', '本地']) {
+          await tester.pumpWidget(fixture.app(theme: theme, groupLabel: label));
+          final text = tester.renderObject<RenderParagraph>(find.text(label));
+          expect(text.text.style?.color, expected, reason: label);
+          expect(text.text.style?.fontSize, 13);
+        }
+      });
+    }
+  }
+
+  for (final ink in [false, true]) {
+    testWidgets('${ink ? '漫绘' : '默认'}卷行、章节面板和选中背景使用一致的主题形状', (tester) async {
+      final fixture = _Fixture(count: 1);
+      await tester.pumpWidget(
+        fixture.app(
+          theme: ink ? InkTheme.apply(ThemeData.light()) : ThemeData.light(),
+          progress: _progress('v0', 1),
+        ),
+      );
+      await tester.tap(_volume('v0'));
+      await _settle(tester);
+      final sort = tester.widget<FilledButton>(_action('sort'));
+      final shape = sort.style!.shape!.resolve({})! as RoundedRectangleBorder;
+      expect(
+        shape.borderRadius,
+        ink ? BorderRadius.zero : BorderRadius.circular(12),
+      );
+      const corner = Radius.circular(16);
+      for (final (row, outer) in [
+        (_volume('v0'), BorderRadius.circular(16)),
+        (_chapter('v0', 0), const BorderRadius.vertical(top: corner)),
+        (_chapter('v0', 1), BorderRadius.zero),
+        (_chapter('v0', 3), const BorderRadius.vertical(bottom: corner)),
+      ]) {
+        final clip = find
+            .ancestor(of: row, matching: find.byType(ClipRRect))
+            .first;
+        expect(
+          tester.widget<ClipRRect>(clip).borderRadius,
+          ink ? BorderRadius.zero : outer,
+        );
+      }
+      expect(
+        tester.widget<Material>(_chapter('v0', 1)).borderRadius,
+        ink ? BorderRadius.zero : BorderRadius.circular(12),
+      );
+    });
+  }
 
   testWidgets('本地分组与小按钮沿用漫画规格，章节行紧凑排列', (tester) async {
     final fixture = _Fixture(count: 1);

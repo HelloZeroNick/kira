@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -14,6 +13,7 @@ import '../../utils/comment_text.dart';
 import '../../utils/json_helpers.dart';
 import '../../utils/network_error.dart';
 import '../api_transport.dart';
+import '../network/hot_node_selector.dart' show HotReadKind;
 
 class MangaApi {
   final ApiTransport _t;
@@ -41,6 +41,7 @@ class MangaApi {
   Future<MangaHome> getMangaHome() async {
     final data = await _t.get(
       '/api/v3/h5/discoverIndex/freeComic',
+      kind: HotReadKind.home,
       params: {'platform': 3, '_update': true},
     );
     return MangaHome.fromJson(data);
@@ -251,28 +252,6 @@ class MangaApi {
     return _parseCopyDirectComicResult(data);
   }
 
-  /// Fetches latest COPY app version automatically.
-  Future<String> fetchCopyLatestAppVersion() async {
-    final resp = await _copyMinimalDio().get(
-      'https://${_t.user.copyApiHost}/api/v3/system/appVersion/last',
-      queryParameters: {'platform': 3},
-    );
-    final data = _decodeCopyResponse(resp.data);
-    final version = _copyAppVersionFromResponse(data);
-    if (resp.statusCode == 200 && version != null) {
-      return version;
-    }
-
-    final message = data is Map
-        ? (data['message']?.toString() ?? 'Failed to fetch COPY app version')
-        : 'Failed to fetch COPY app version';
-    NetworkError.throwBadResponse(
-      response: resp,
-      message: message,
-      source: 'copy_api',
-    );
-  }
-
   Map<String, String> _copyBasicHeaders() {
     final version = _t.user.copyAppVersion;
     return {
@@ -284,48 +263,33 @@ class MangaApi {
     };
   }
 
-  /// Long-lived COPY clients.
-  ///
-  /// These are reused across requests so the underlying HttpClient connection
-  /// pool survives — creating a Dio per call leaked sockets and forced a fresh
-  /// TLS handshake every time. Headers depend on the user-configurable app
-  /// version, so they are injected per request instead of baked into
-  /// [BaseOptions].
-  late final Dio _copyDioInstance = _createCopyDio(
-    extraHeaders: const {
-      'Connection': 'keep-alive',
-      'Accept-Encoding': 'gzip',
-      'webp': '1',
-    },
+  /// 复用连接池，每次请求使用当前设置中的 COPY 版本号。
+  late final Dio _copyDio = AppDio.create(
+    source: 'copy_api',
+    options: BaseOptions(
+      validateStatus: (_) => true,
+      headers: const {
+        'Connection': 'keep-alive',
+        'Accept-Encoding': 'gzip',
+        'webp': '1',
+      },
+    ),
+    interceptors: [
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          options.headers.addAll(_copyBasicHeaders());
+          handler.next(options);
+        },
+      ),
+    ],
   );
-
-  late final Dio _copyMinimalDioInstance = _createCopyDio();
-
-  Dio _createCopyDio({Map<String, String> extraHeaders = const {}}) {
-    return AppDio.create(
-      source: 'copy_api',
-      options: BaseOptions(validateStatus: (_) => true),
-      interceptors: [
-        InterceptorsWrapper(
-          onRequest: (options, handler) {
-            options.headers.addAll({..._copyBasicHeaders(), ...extraHeaders});
-            handler.next(options);
-          },
-        ),
-      ],
-    );
-  }
-
-  Dio _copyDio() => _copyDioInstance;
-
-  Dio _copyMinimalDio() => _copyMinimalDioInstance;
 
   Future<Map<String, dynamic>> _copyGet(
     String path, {
     Map<String, dynamic>? params,
     required String errorMessage,
   }) async {
-    final resp = await _copyDio().get(
+    final resp = await _copyDio.get(
       'https://${_t.user.copyApiHost}$path',
       queryParameters: params,
     );
@@ -344,48 +308,6 @@ class MangaApi {
       message: message,
       source: 'copy_api',
     );
-  }
-
-  dynamic _decodeCopyResponse(dynamic data) {
-    if (data is String && data.isNotEmpty) {
-      try {
-        return jsonDecode(data);
-      } catch (_) {
-        return data;
-      }
-    }
-    return data;
-  }
-
-  String? _copyAppVersionFromResponse(dynamic data) {
-    if (data is! Map) return null;
-    final code = data['code'];
-    if (code != 200 && code?.toString() != '200') return null;
-
-    final results = data['results'];
-    if (results is! Map) return null;
-
-    final android = results['android'];
-    final androidVersion = android is Map
-        ? _nonEmptyCopyVersion(android['version'])
-        : null;
-    if (androidVersion != null) return androidVersion;
-
-    final directVersion = _nonEmptyCopyVersion(results['version']);
-    if (directVersion != null) return directVersion;
-
-    for (final value in results.values) {
-      if (value is Map) {
-        final version = _nonEmptyCopyVersion(value['version']);
-        if (version != null) return version;
-      }
-    }
-    return null;
-  }
-
-  String? _nonEmptyCopyVersion(dynamic value) {
-    final version = value?.toString().trim() ?? '';
-    return version.isEmpty ? null : version;
   }
 
   ({List<Comic> list, int total}) _parseCopyNestedComicResult(
@@ -426,6 +348,7 @@ class MangaApi {
   Future<List<String>> getHotKeywords() async {
     final data = await _t.get(
       '/api/v3/search/key',
+      kind: HotReadKind.keywords,
       params: {'limit': 20, 'offset': 0},
     );
     return jsonList(data, 'list')
@@ -439,6 +362,7 @@ class MangaApi {
   Future<List<Theme>> getComicTags() async {
     final data = await _t.get(
       '/api/v3/theme/comic/count',
+      kind: HotReadKind.tags,
       params: {'free_type': 1, 'limit': 500, 'offset': 0, '_update': true},
     );
     return _mapList(data, 'list', Theme.fromJson);
@@ -452,6 +376,7 @@ class MangaApi {
   }) async {
     final data = await _t.get(
       '/api/v3/recs',
+      kind: HotReadKind.recommendations,
       params: {'pos': pos, 'limit': limit, 'offset': offset, 'free_type': 1},
     );
     return jsonList(data, 'list')
@@ -478,7 +403,11 @@ class MangaApi {
     };
     if (theme != null) params['theme'] = theme;
     if (author != null) params['author'] = author;
-    final data = await _t.get('/api/v3/comics', params: params);
+    final data = await _t.get(
+      '/api/v3/comics',
+      kind: HotReadKind.comics,
+      params: params,
+    );
     final list = _mapList(data, 'list', Comic.fromJson);
     return (list: list, total: jsonInt(data, 'total', fallback: list.length));
   }
@@ -487,6 +416,7 @@ class MangaApi {
   Future<Comic> getComicDetail(String pathWord) async {
     final data = await _t.get(
       '/api/v3/comic2/$pathWord',
+      kind: HotReadKind.detail,
       params: {'platform': 3},
     );
     return Comic.fromDetailJson(data);
@@ -506,6 +436,7 @@ class MangaApi {
   }) async {
     final data = await _t.get(
       '/api/v3/comic/$pathWord/group/$group/chapters',
+      kind: HotReadKind.chapters,
       params: {'limit': limit, 'offset': offset},
     );
     final list = _mapList(data, 'list', Chapter.fromJson);
@@ -520,6 +451,7 @@ class MangaApi {
   }) async {
     final data = await _t.get(
       '/api/v3/search/comic',
+      kind: HotReadKind.search,
       params: {
         'platform': 3,
         'q': query,
@@ -562,6 +494,7 @@ class MangaApi {
 
     final data = await _t.get(
       '/api/v3/comic/$pathWord/chapter/$chapterUuid',
+      kind: HotReadKind.chapter,
       params: params,
     );
     final detail = ChapterDetail.fromJson(data);
@@ -768,8 +701,10 @@ class MangaApi {
   }
 
   // 10. 个人书架
+  static const bookshelfPageSize = 12;
+
   Future<({List<BookshelfItem> list, int total})> getBookshelf({
-    int limit = 12,
+    int limit = bookshelfPageSize,
     int offset = 0,
     String ordering = ApiOrdering.datetimeModifier,
   }) async {
@@ -807,10 +742,9 @@ class MangaApi {
 
   // 11. 收藏/取消收藏漫画
   Future<void> toggleCollect(String comicId, {required bool collect}) async {
-    await _t.dio.post(
-      _t.url('/api/v3/member/collect/comic'),
-      data: 'comic_id=$comicId&is_collect=${collect ? 1 : 0}',
-      options: Options(contentType: 'application/x-www-form-urlencoded'),
+    await _t.write(
+      '/api/v3/member/collect/comic',
+      form: 'comic_id=$comicId&is_collect=${collect ? 1 : 0}',
     );
   }
 }

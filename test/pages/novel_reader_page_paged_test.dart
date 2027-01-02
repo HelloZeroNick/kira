@@ -20,10 +20,12 @@ import 'package:kira/pages/novel_reader/novel_reader_document.dart';
 import 'package:kira/pages/novel_reader/novel_reader_original_epub.dart';
 import 'package:kira/pages/novel_reader/novel_reader_page_view.dart';
 import 'package:kira/pages/novel_reader/novel_reader_viewport.dart';
+import 'package:kira/pages/novel_reader/novel_tts_bar.dart';
 import 'package:kira/pages/novel_reader_page.dart';
 import 'package:kira/providers/novel_providers.dart';
 import 'package:kira/repositories/epub_library.dart';
 import 'package:kira/repositories/novel_repository.dart';
+import 'package:kira/theme/app_glyph.dart';
 import 'package:kira/theme/novel_reader_theme.dart';
 import 'package:kira/utils/cutout_safe_area.dart';
 import 'package:kira/utils/novel_bookmark_store.dart';
@@ -538,7 +540,7 @@ Future<void> _openSettings(WidgetTester tester) async {
 Future<void> _tapSheetSwitch(WidgetTester tester, String key) async {
   final expand = find.descendant(
     of: find.byKey(const ValueKey('novel-page-turn-settings')),
-    matching: find.byIcon(Icons.expand_more),
+    matching: find.byIcon(AppGlyph.expand),
   );
   if (expand.evaluate().isNotEmpty) {
     await tester.ensureVisible(expand);
@@ -2144,6 +2146,8 @@ void main() {
             ),
             palette: const NovelReaderPalette(Colors.white, Colors.black),
             target: const NovelReaderAnchor(entryIndex: 0),
+            highlight: const NovelReaderAnchor(entryIndex: 0),
+            ttsHighlight: const NovelReaderAnchor(entryIndex: 0),
             jumpRevision: 0,
             emptyChapterText: '',
             contentPadding: EdgeInsets.zero,
@@ -2158,6 +2162,10 @@ void main() {
       await tester.pumpAndSettle();
       final initialProgress = key.currentState!.currentLocation!.progress;
       expect(initialProgress, 0);
+      Finder highlight<T extends CustomPainter>() =>
+          find.byWidgetPredicate((w) => w is CustomPaint && w.painter is T);
+      expect(highlight<NovelHighlightPainter>(), findsOneWidget);
+      expect(highlight<NovelTtsHighlightPainter>(), findsOneWidget);
 
       // 同一长段落翻到后半段所在页：应自动翻页且不触发 onPageTurned。
       key.currentState!.followAnchor(
@@ -2170,6 +2178,9 @@ void main() {
         greaterThan(initialProgress),
       );
       expect(userTurns, 0);
+      // 书签只标段首，朗读高亮覆盖同段的每个分页切片。
+      expect(highlight<NovelHighlightPainter>(), findsNothing);
+      expect(highlight<NovelTtsHighlightPainter>(), findsOneWidget);
 
       // 跟随到第二段：应停在包含第二段的页且仍不触发 onPageTurned。
       key.currentState!.followAnchor(

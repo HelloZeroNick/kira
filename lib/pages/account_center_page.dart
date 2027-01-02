@@ -8,15 +8,18 @@ import '../api/api_client.dart';
 import '../l10n/app_localizations.dart';
 import '../models/copy_account_store.dart';
 import '../models/user_manager.dart';
-import '../routing/app_router.dart';
+import '../routing/route_contracts.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../theme/ink_theme.dart';
 import '../utils/app_logger.dart';
 import '../utils/network_error.dart';
 import '../utils/screen_layout.dart';
 import '../utils/toast.dart';
 import '../widgets/account_avatar.dart';
+import '../widgets/app_back_button.dart';
 import '../widgets/select_tile.dart';
 import '../widgets/setting_search_target.dart';
 import '../widgets/setting_tile_group.dart';
@@ -260,7 +263,10 @@ class _AccountCenterPageState extends State<AccountCenterPage> {
     final l10n = AppLocalizations.of(context)!;
     final hp = ScreenLayout.horizontalPadding(MediaQuery.sizeOf(context).width);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.accountCenterTitle)),
+      appBar: AppBar(
+        leading: AppBackButton.implied(context),
+        title: Text(l10n.accountCenterTitle),
+      ),
       body: SettingsListView(
         padding: EdgeInsets.fromLTRB(hp, AppSpacing.md, hp, AppSpacing.xl),
         children: [
@@ -270,7 +276,7 @@ class _AccountCenterPageState extends State<AccountCenterPage> {
               SettingAnchor(
                 id: 'account.accountCenterComicAccount',
                 child: _accountSelectTile(
-                  Icons.menu_book_rounded,
+                  AppGlyph.comic,
                   l10n.accountCenterComicAccount,
                   _comicSelect(l10n),
                 ),
@@ -278,7 +284,7 @@ class _AccountCenterPageState extends State<AccountCenterPage> {
               SettingAnchor(
                 id: 'account.accountCenterNovelAccount',
                 child: _accountSelectTile(
-                  Icons.auto_stories_rounded,
+                  AppGlyph.novel,
                   l10n.accountCenterNovelAccount,
                   _novelSelect(l10n),
                 ),
@@ -296,7 +302,7 @@ class _AccountCenterPageState extends State<AccountCenterPage> {
             child: Row(
               children: [
                 Icon(
-                  Icons.info_outline,
+                  AppGlyph.about,
                   size: 14,
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
@@ -352,7 +358,7 @@ class _AccountCenterPageState extends State<AccountCenterPage> {
                 id: 'account.addAccountButton',
                 child: ListTile(
                   key: const ValueKey('add-account'),
-                  leading: const Icon(Icons.person_add_alt_1),
+                  leading: const Icon(AppGlyph.personAddAlt1),
                   title: Text(l10n.addAccountButton),
                   onTap: _busy ? null : _login,
                 ),
@@ -623,6 +629,7 @@ class _AccountCenterPageState extends State<AccountCenterPage> {
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(ctx, true),
+                style: InkTheme.maybeOf(ctx)?.dangerButtonStyle,
                 child: Text(l10n.confirmButton),
               ),
             ],
@@ -702,12 +709,14 @@ class _AccountViewFieldState extends State<_AccountViewField> {
             if (widget.obscure)
               IconButton(
                 tooltip: widget.label,
-                icon: Icon(_hidden ? Icons.visibility_off : Icons.visibility),
+                icon: Icon(
+                  _hidden ? AppGlyph.visibilityOff : AppGlyph.visibility,
+                ),
                 onPressed: () => setState(() => _hidden = !_hidden),
               ),
             IconButton(
               tooltip: widget.l10n.copyButton,
-              icon: const Icon(Icons.copy_rounded),
+              icon: const Icon(AppGlyph.copyText),
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: widget.value));
                 if (context.mounted) {
@@ -784,6 +793,7 @@ class _AccountTile extends StatelessWidget {
         ],
       ),
       trailing: PopupMenuButton<_AccountAction>(
+        icon: const Icon(AppGlyph.moreHorizRounded),
         enabled: !busy,
         onSelected: (action) {
           switch (action) {
@@ -812,7 +822,10 @@ class _AccountTile extends StatelessWidget {
           ),
           PopupMenuItem(
             value: _AccountAction.logout,
-            child: Text(l10n.logoutTitle),
+            child: Text(
+              l10n.logoutTitle,
+              style: TextStyle(color: InkTheme.maybeOf(context)?.danger),
+            ),
           ),
         ],
       ),

@@ -80,6 +80,13 @@ class AppTypography {
   /// weight and letter spacing.
   static TextStyle? fabLabel(TextTheme tt) =>
       tt.labelLarge?.copyWith(fontSize: 13, fontWeight: FontWeight.w600);
+
+  /// 显式设置文字样式的 FAB 也沿用主题指定的字重和前景色。
+  static TextStyle? themedFabLabel(ThemeData theme) =>
+      theme.floatingActionButtonTheme.extendedTextStyle ??
+      fabLabel(
+        theme.textTheme,
+      )?.copyWith(color: theme.floatingActionButtonTheme.foregroundColor);
 }
 
 @immutable

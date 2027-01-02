@@ -1,16 +1,5 @@
 part of '../main_shell.dart';
 
-class _NavItem {
-  final IconData icon;
-  final IconData selectedIcon;
-  final String labelKey;
-  const _NavItem({
-    required this.icon,
-    required this.selectedIcon,
-    required this.labelKey,
-  });
-}
-
 class _BadgeIcon extends StatelessWidget {
   const _BadgeIcon({required this.showBadge, required this.child});
 
@@ -34,7 +23,7 @@ class _BadgeIcon extends StatelessWidget {
               width: 8,
               height: 8,
               decoration: BoxDecoration(
-                color: cs.primary,
+                color: InkTheme.maybeOf(context)?.danger ?? cs.primary,
                 shape: BoxShape.circle,
                 border: Border.all(color: cs.surface, width: 1.2),
               ),
@@ -91,38 +80,27 @@ class _DisclaimerDialogState extends State<_DisclaimerDialog> {
       canPop: false,
       child: AlertDialog(
         title: Text(l10n.disclaimerTitle),
+        scrollable: true,
         content: SizedBox(
           width: dialogContentWidth(context, 420),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 280),
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final item in widget.items) ...[
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('• ', style: tt.bodyMedium),
-                            Expanded(child: Text(item, style: tt.bodyMedium)),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                      ],
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        l10n.disclaimerAgreeNote,
-                        style: tt.bodySmall?.copyWith(
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
+              for (final item in widget.items) ...[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('• ', style: tt.bodyMedium),
+                    Expanded(child: Text(item, style: tt.bodyMedium)),
+                  ],
                 ),
+                const SizedBox(height: AppSpacing.sm),
+              ],
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                l10n.disclaimerAgreeNote,
+                style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
               ),
               const SizedBox(height: AppSpacing.lg),
               CheckboxListTile(

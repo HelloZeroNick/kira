@@ -12,6 +12,7 @@ import 'package:kira/pages/comic_detail_page.dart' show ChapterCard;
 import 'package:kira/pages/local_novels_page.dart';
 import 'package:kira/providers/novel_providers.dart';
 import 'package:kira/routing/app_router.dart';
+import 'package:kira/theme/app_glyph.dart';
 import 'package:kira/utils/novel_download_manager.dart';
 import 'package:kira/utils/novel_download_store.dart';
 import 'package:kira/utils/novel_reading_store.dart';
@@ -31,12 +32,50 @@ const _allVolumes = [
   NovelVolume(id: 'v3', name: '第三卷', bookPathWord: 'book'),
 ];
 
+class _BatchDownloads extends ChangeNotifier implements NovelDownloadManager {
+  _BatchDownloads(this.books);
+
+  final Set<String> books;
+  final attempts = <String>[];
+  String? failOn;
+
+  @override
+  Future<void> init() async {}
+
+  @override
+  List<LocalNovelInfo> get localNovels => [
+    for (final id in books)
+      LocalNovelInfo(
+        book: NovelBook(pathWord: id, name: '小说$id'),
+        volumes: const [],
+        downloaded: const {},
+      ),
+  ];
+
+  @override
+  Future<void> deleteNovel(String pathWord) async {
+    attempts.add(pathWord);
+    notifyListeners();
+    await Future<void>.value();
+    if (pathWord == failOn) throw const FileSystemException('文件被占用');
+    books.remove(pathWord);
+    notifyListeners();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw StateError(
+    'Unexpected novel manager call: ${invocation.memberName}',
+  );
+}
+
 class _Fixture {
   _Fixture(this.root);
 
   final Directory root;
+  Future<void> Function(String)? beforeWrite;
   late final NovelDownloadStore store = NovelDownloadStore.forTesting(
     rootDirectory: root,
+    beforeWrite: (path) async => beforeWrite?.call(path),
   );
   late final NovelDownloadManager manager = NovelDownloadManager.forTesting(
     store: store,
@@ -314,6 +353,59 @@ void main() {
     expect(find.byType(LocalContentListPage), findsOneWidget);
   });
 
+  Future<void> selectAllBooks(
+    WidgetTester tester,
+    _BatchDownloads manager,
+  ) async {
+    addTearDown(manager.dispose);
+    await _pump(tester, const LocalNovelsPage(), manager: manager, root: root);
+    await tester.tap(find.byTooltip('批量管理'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('全选'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> confirmDelete(WidgetTester tester, int count) async {
+    await tester.tap(find.byTooltip('删除'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('确定删除选中的 $count 部本地轻小说吗'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '删除'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('逐本删除前后连续通知不打断遍历，成功后退出多选', (tester) async {
+    final manager = _BatchDownloads({'a', 'b'});
+    await selectAllBooks(tester, manager);
+    await confirmDelete(tester, 2);
+    expect(tester.takeException(), isNull);
+    expect(manager.attempts, ['a', 'b']);
+    expect(manager.books, isEmpty);
+    expect(find.text('还没有本地轻小说'), findsOneWidget);
+    expect(find.text('已删除 2 部本地轻小说'), findsOneWidget);
+    expect(find.byTooltip('删除'), findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('部分失败继续处理后续小说，显示实际结果和原因，重试只删除失败项', (tester) async {
+    final manager = _BatchDownloads({'a', 'b', 'c'})..failOn = 'b';
+    await selectAllBooks(tester, manager);
+    await confirmDelete(tester, 3);
+    expect(tester.takeException(), isNull);
+    expect(manager.attempts, ['a', 'b', 'c']);
+    expect(manager.books, {'b'});
+    expect(find.text('已选 1 部'), findsOneWidget);
+    expect(find.textContaining('已删除 2 部，1 部未删除'), findsOneWidget);
+    expect(find.textContaining('文件被占用'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+
+    manager.failOn = null;
+    await confirmDelete(tester, 1);
+    expect(manager.attempts, ['a', 'b', 'c', 'b']);
+    expect(find.text('已删除 1 部本地轻小说'), findsOneWidget);
+    expect(manager.books, isEmpty);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('空列表显示轻小说的空态而不是漫画文案', (tester) async {
     final fixture = _Fixture(root);
     await tester.runAsync(() => fixture.manager.init());
@@ -365,10 +457,10 @@ void main() {
 
     expect(fixture.manager.localInfo('book')!.downloaded.keys, ['v2', 'v1']);
     expect(displayedNames(), ['第一卷', '第二卷']);
-    await tester.tap(find.byIcon(Icons.arrow_upward));
+    await tester.tap(find.byIcon(AppGlyph.ascending));
     await settleFrames(tester);
     expect(displayedNames(), ['第二卷', '第一卷']);
-    await tester.tap(find.byIcon(Icons.arrow_downward));
+    await tester.tap(find.byIcon(AppGlyph.descending));
     await settleFrames(tester);
     expect(displayedNames(), ['第一卷', '第二卷']);
     expect(tester.takeException(), isNull);
@@ -413,7 +505,53 @@ void main() {
     expect(find.widgetWithText(ChapterCard, '第二卷'), findsOneWidget);
   });
 
-  testWidgets('删掉最后一卷后自动退出本地详情', (tester) async {
+  testWidgets('分卷批删清单写入失败不中断后续卷，保留失败卷并显示原因', (tester) async {
+    final fixture = _Fixture(root);
+    await fixture.seed(tester);
+    await _pump(
+      tester,
+      const LocalNovelDetailPage(pathWord: 'book'),
+      manager: fixture.manager,
+      root: root,
+    );
+    var writes = 0;
+    fixture.beforeWrite = (_) async {
+      if (++writes == 1) throw const FileSystemException('清单被占用');
+    };
+    await tester.tap(find.byTooltip('管理分卷'));
+    await settleFrames(tester);
+    await tester.tap(find.byIcon(AppGlyph.selectAll));
+    await settleFrames(tester);
+    final delete = find.widgetWithIcon(IconButton, AppGlyph.delete);
+    final submit = tester.widget<IconButton>(delete).onPressed!;
+    await tester.tap(delete);
+    await settleFrames(tester);
+    expect(find.textContaining('确定删除选中的 2 卷吗'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '删除'));
+    submit();
+    await settleIo(
+      tester,
+      rounds: 400,
+      until: () => find.textContaining('清单被占用').evaluate().isNotEmpty,
+    );
+    await settleFrames(tester);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(writes, 2);
+    expect(fixture.manager.localVolumeIds('book'), {'v1'});
+    expect(find.text('已选 1 卷'), findsOneWidget);
+    expect(find.textContaining('已删除 1 卷，1 卷失败'), findsOneWidget);
+    expect(find.textContaining('清单被占用'), findsOneWidget);
+    expect(tester.widget<IconButton>(delete).onPressed, isNotNull);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.tap(delete);
+    await settleFrames(tester);
+    expect(find.textContaining('确定删除选中的 1 卷吗'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await settleFrames(tester);
+    expect(writes, 2);
+  });
+
+  Future<_Fixture> openDetail(WidgetTester tester) async {
     final fixture = _Fixture(root);
     await fixture.seed(tester);
     await _pump(
@@ -438,7 +576,33 @@ void main() {
     await tester.tap(find.text('打开详情'));
     await settleFrames(tester);
     expect(find.byType(LocalNovelDetailPage), findsOneWidget);
+    return fixture;
+  }
 
+  testWidgets('分卷批删全部成功后只退出一次并显示删除数', (tester) async {
+    final fixture = await openDetail(tester);
+    await tester.tap(find.byTooltip('管理分卷'));
+    await settleFrames(tester);
+    await tester.tap(find.byIcon(AppGlyph.selectAll));
+    await settleFrames(tester);
+    await tester.tap(find.byTooltip('删除'));
+    await settleFrames(tester);
+    await tester.tap(find.widgetWithText(FilledButton, '删除'));
+    await settleIo(
+      tester,
+      // 并发 CI 上真实文件写入可能超过数秒；until 命中即返回，不拖慢正常路径。
+      rounds: 400,
+      until: () => find.text('已删除 2 卷').evaluate().isNotEmpty,
+    );
+    expect(fixture.manager.localVolumeIds('book'), isEmpty);
+    expect(find.text('已删除 2 卷'), findsOneWidget);
+    await settleFrames(tester);
+    expect(find.byType(LocalNovelDetailPage), findsNothing);
+    expect(find.text('打开详情'), findsOneWidget);
+  });
+
+  testWidgets('删掉最后一卷后自动退出本地详情', (tester) async {
+    final fixture = await openDetail(tester);
     await tester.runAsync(() => fixture.manager.deleteNovel('book'));
     await settleIo(
       tester,

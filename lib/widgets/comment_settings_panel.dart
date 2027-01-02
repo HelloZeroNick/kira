@@ -1,4 +1,31 @@
-part of '../chapter_comments_sheet.dart';
+import 'package:flutter/material.dart';
+
+import '../api/ai_settings.dart';
+import '../l10n/app_localizations.dart';
+import '../models/user_manager.dart';
+import '../theme/app_glyph.dart';
+import '../theme/app_spacing.dart';
+import '../utils/chapter_comment_paging.dart';
+import 'app_sheet.dart';
+import 'comment_text_style.dart';
+import 'reader_settings_fold.dart';
+import 'settings_section.dart';
+
+InputBorder _commentInputBorder(BuildContext context) =>
+    Theme.of(context).inputDecorationTheme.border ?? const OutlineInputBorder();
+
+double _commentFontMinPx(double defaultFontSizePx) {
+  final minPx = defaultFontSizePx - 5;
+  return minPx < 10 ? 10 : minPx;
+}
+
+double _commentFontMaxPx(double defaultFontSizePx) => defaultFontSizePx + 14;
+
+double _commentFontScaleToPx(double defaultFontSizePx, double scale) =>
+    defaultFontSizePx * scale;
+
+double _commentFontPxToScale(double defaultFontSizePx, double fontSizePx) =>
+    fontSizePx / defaultFontSizePx;
 
 class CommentSettingsPanel extends StatefulWidget {
   final bool useCompactLayout;
@@ -43,6 +70,18 @@ class CommentSettingsPanel extends StatefulWidget {
     required this.onInitialPagesChanged,
   });
 
+  Future<void> show(BuildContext context, {required bool excludeSemantics}) {
+    final l10n = AppLocalizations.of(context)!;
+    return showAppSheet<void>(
+      context,
+      title: isChapterComments
+          ? l10n.commentSettingsTitle
+          : l10n.comicCommentSettingsTooltip,
+      avoidKeyboard: true,
+      child: excludeSemantics ? ExcludeSemantics(child: this) : this,
+    );
+  }
+
   @override
   State<CommentSettingsPanel> createState() => _CommentSettingsPanelState();
 }
@@ -68,6 +107,46 @@ class _CommentSettingsPanelState extends State<CommentSettingsPanel> {
     _commentInitialPages = widget.commentInitialPages;
   }
 
+  Widget _buildPresetFields(
+    BuildContext context,
+    AppLocalizations l10n,
+    TextEditingController nameCtrl,
+    TextEditingController promptCtrl,
+  ) {
+    return SizedBox(
+      width: 520,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: nameCtrl,
+              decoration: InputDecoration(
+                labelText: l10n.commentSettingsNameLabel,
+                border: _commentInputBorder(context),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            SizedBox(
+              height: 220,
+              child: TextField(
+                controller: promptCtrl,
+                minLines: 6,
+                maxLines: 8,
+                textAlignVertical: TextAlignVertical.top,
+                decoration: InputDecoration(
+                  labelText: l10n.commentSettingsPromptLabel,
+                  border: _commentInputBorder(context),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _editPreset(
     BuildContext context, {
     required PromptPreset preset,
@@ -86,38 +165,7 @@ class _CommentSettingsPanelState extends State<CommentSettingsPanel> {
               : l10n.commentSettingsEditPromptTitle,
         ),
         scrollable: true,
-        content: SizedBox(
-          width: 520,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: nameCtrl,
-                  decoration: InputDecoration(
-                    labelText: l10n.commentSettingsNameLabel,
-                    border: const OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                SizedBox(
-                  height: 220,
-                  child: TextField(
-                    controller: promptCtrl,
-                    minLines: 6,
-                    maxLines: 8,
-                    textAlignVertical: TextAlignVertical.top,
-                    decoration: InputDecoration(
-                      labelText: l10n.commentSettingsPromptLabel,
-                      border: const OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+        content: _buildPresetFields(ctx, l10n, nameCtrl, promptCtrl),
         actions: [
           if (!isBuiltIn)
             TextButton(
@@ -176,38 +224,7 @@ class _CommentSettingsPanelState extends State<CommentSettingsPanel> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(l10n.commentSettingsAddPromptTitle),
-        content: SizedBox(
-          width: 520,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: nameCtrl,
-                  decoration: InputDecoration(
-                    labelText: l10n.commentSettingsNameLabel,
-                    border: const OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                SizedBox(
-                  height: 220,
-                  child: TextField(
-                    controller: promptCtrl,
-                    minLines: 6,
-                    maxLines: 8,
-                    textAlignVertical: TextAlignVertical.top,
-                    decoration: InputDecoration(
-                      labelText: l10n.commentSettingsPromptLabel,
-                      border: const OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+        content: _buildPresetFields(ctx, l10n, nameCtrl, promptCtrl),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -253,7 +270,7 @@ class _CommentSettingsPanelState extends State<CommentSettingsPanel> {
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final defaultFontSizePx = _defaultCommentFontSizePx(
+    final defaultFontSizePx = defaultCommentFontSizePx(
       tt,
       compact: _useCompactLayout,
     );
@@ -278,12 +295,12 @@ class _CommentSettingsPanelState extends State<CommentSettingsPanel> {
                   segments: [
                     ButtonSegment(
                       value: true,
-                      icon: const Icon(Icons.dashboard_outlined),
+                      icon: const Icon(AppGlyph.dashboardOutlined),
                       label: Text(l10n.commentSettingsCompactLayout),
                     ),
                     ButtonSegment(
                       value: false,
-                      icon: const Icon(Icons.view_agenda_outlined),
+                      icon: const Icon(AppGlyph.viewAgendaOutlined),
                       label: Text(l10n.commentSettingsListLayout),
                     ),
                   ],
@@ -415,7 +432,7 @@ class _CommentSettingsPanelState extends State<CommentSettingsPanel> {
                 return ReaderSettingsFold(
                   key: const ValueKey('comment-settings-ai-fold'),
                   title: l10n.commentSettingsAiSummarySection,
-                  icon: Icons.auto_awesome_outlined,
+                  icon: AppGlyph.recommended,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -483,13 +500,14 @@ class _CommentSettingsPanelState extends State<CommentSettingsPanel> {
                                             .toString(),
                                         keyboardType: TextInputType.number,
                                         style: tt.bodySmall,
-                                        decoration: const InputDecoration(
+                                        decoration: InputDecoration(
                                           isDense: true,
-                                          contentPadding: EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 6,
-                                          ),
-                                          border: OutlineInputBorder(),
+                                          contentPadding:
+                                              const EdgeInsets.symmetric(
+                                                horizontal: 8,
+                                                vertical: 6,
+                                              ),
+                                          border: _commentInputBorder(context),
                                         ),
                                         onFieldSubmitted: (v) {
                                           final n = int.tryParse(v);
@@ -617,7 +635,7 @@ class _CommentSettingsPanelState extends State<CommentSettingsPanel> {
                                       if (p.isBuiltIn &&
                                           zhipu.isPresetModified(p.id))
                                         Icon(
-                                          Icons.edit_note,
+                                          AppGlyph.editNote,
                                           size: 16,
                                           color: cs.primary,
                                         ),
@@ -633,7 +651,7 @@ class _CommentSettingsPanelState extends State<CommentSettingsPanel> {
                                   ),
                                   trailing: IconButton(
                                     icon: const Icon(
-                                      Icons.edit_outlined,
+                                      AppGlyph.editOutlined,
                                       size: 20,
                                     ),
                                     tooltip: AppLocalizations.of(
@@ -654,7 +672,7 @@ class _CommentSettingsPanelState extends State<CommentSettingsPanel> {
                         Align(
                           alignment: Alignment.centerLeft,
                           child: TextButton.icon(
-                            icon: const Icon(Icons.add, size: 18),
+                            icon: const Icon(AppGlyph.add, size: 18),
                             label: Text(
                               AppLocalizations.of(
                                 context,
@@ -757,7 +775,7 @@ class _CommentSettingsPanelState extends State<CommentSettingsPanel> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
-                  icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                  icon: const Icon(AppGlyph.deleteSweepOutlined, size: 18),
                   label: Text(
                     AppLocalizations.of(context)!.commentSettingsClearBlacklist,
                   ),
@@ -795,7 +813,7 @@ class _BlockedUserTile extends StatelessWidget {
         tooltip: AppLocalizations.of(
           context,
         )!.commentSettingsRemoveFromBlacklist,
-        icon: const Icon(Icons.remove_circle_outline, size: 22),
+        icon: const Icon(AppGlyph.removeCircleOutline, size: 22),
         color: cs.error,
         onPressed: onRemove,
       ),
@@ -885,13 +903,17 @@ class _BlockwordsEditorState extends State<_BlockwordsEditor> {
                 decoration: InputDecoration(
                   isDense: true,
                   hintText: l10n.commentSettingsBlockwordsHint,
-                  border: const OutlineInputBorder(),
+                  border: _commentInputBorder(context),
                 ),
                 onSubmitted: (_) => _addWord(),
               ),
             ),
             const SizedBox(width: 8),
-            IconButton.filled(onPressed: _addWord, icon: const Icon(Icons.add)),
+            IconButton.filled(
+              onPressed: _addWord,
+              color: cs.onPrimary,
+              icon: const Icon(AppGlyph.add),
+            ),
           ],
         ),
         if (_words.isNotEmpty) ...[
@@ -903,6 +925,7 @@ class _BlockwordsEditorState extends State<_BlockwordsEditor> {
               for (var i = 0; i < _words.length; i++)
                 Chip(
                   label: Text(_words[i]),
+                  deleteIcon: const Icon(AppGlyph.close),
                   onDeleted: () => _removeWord(i),
                   visualDensity: VisualDensity.compact,
                 ),
@@ -911,7 +934,7 @@ class _BlockwordsEditorState extends State<_BlockwordsEditor> {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+              icon: const Icon(AppGlyph.deleteSweepOutlined, size: 18),
               label: Text(l10n.commentSettingsClearBlockwords),
               style: TextButton.styleFrom(foregroundColor: cs.error),
               onPressed: widget.onClear,

@@ -1,5 +1,29 @@
 part of '../user_manager.dart';
 
+List<String> _normalizeCustomValues(
+  Iterable<String> raw, {
+  required String Function(String value) normalize,
+  required bool Function(String value) isBuiltIn,
+  bool Function(String value)? shouldSkip,
+  String? selected,
+}) {
+  final values = <String>[];
+  for (final rawValue in raw) {
+    final value = normalize(rawValue);
+    if (value.isEmpty ||
+        isBuiltIn(value) ||
+        shouldSkip?.call(value) == true ||
+        values.contains(value)) {
+      continue;
+    }
+    values.add(value);
+  }
+  if (selected != null && !isBuiltIn(selected) && !values.contains(selected)) {
+    values.add(selected);
+  }
+  return values;
+}
+
 extension UserManagerInitPart on UserManager {
   Future<void> init({bool persistMigrations = true}) async {
     final revision = ++_accountRevision;
@@ -33,6 +57,22 @@ extension UserManagerInitPart on UserManager {
     _bookshelfOrdering =
         prefs.getString(UserManager._keyBookshelfOrdering) ??
         ApiOrdering.datetimeUpdated;
+    _bookshelfManualRefresh =
+        prefs.getBool(UserManager._keyBookshelfManualRefresh) ?? false;
+    _bookshelfRefreshPages =
+        (prefs.getInt(UserManager._keyBookshelfRefreshPages) ??
+                UserManager.defaultBookshelfRefreshPages)
+            .clamp(
+              UserManager.minBookshelfRefreshPages,
+              UserManager.maxBookshelfRefreshPages,
+            );
+    final ttlMinutes =
+        prefs.getInt(UserManager._keyBookshelfCacheTtlMinutes) ??
+        UserManager.defaultBookshelfCacheTtlMinutes;
+    _bookshelfCacheTtlMinutes =
+        ttlMinutes < UserManager.minBookshelfCacheTtlMinutes
+        ? UserManager.minBookshelfCacheTtlMinutes
+        : ttlMinutes;
     _updateCheckFrequency = UpdateCheckFrequency.fromPreference(
       prefs.get(UserManager._keyUpdateCheckFrequency),
       legacyEnabled: prefs.get(UserManager._keyAutoCheckUpdate) != false,
@@ -60,23 +100,14 @@ extension UserManagerInitPart on UserManager {
       final raw =
           prefs.getStringList(UserManager._keyUpdateMirrorCustomPrefixes) ??
           const <String>[];
-      final custom = <String>[];
-      for (final value in raw) {
-        final prefix = UserManager.normalizeUpdateMirrorPrefix(value);
-        if (custom.contains(prefix) ||
-            UserManager.updateMirrorPrefixOptions.contains(prefix)) {
-          continue;
-        }
-        custom.add(prefix);
-      }
       // 旧版本把自定义镜像只写在 update_mirror_prefix 里，没有列表：并入
       // 后它才可见、可删除、可继续参与兜底，而不是一切换预设就消失。
-      if (!UserManager.updateMirrorPrefixOptions.contains(
-            _updateMirrorPrefix,
-          ) &&
-          !custom.contains(_updateMirrorPrefix)) {
-        custom.add(_updateMirrorPrefix);
-      }
+      final custom = _normalizeCustomValues(
+        raw,
+        normalize: UserManager.normalizeUpdateMirrorPrefix,
+        isBuiltIn: UserManager.updateMirrorPrefixOptions.contains,
+        selected: _updateMirrorPrefix,
+      );
       _customUpdateMirrorPrefixes = custom;
       // 规范化或并入改变了内容才回写，避免每次启动都写一次 prefs。
       var unchanged = custom.length == raw.length;
@@ -129,24 +160,53 @@ extension UserManagerInitPart on UserManager {
     _copyApiHost = UserManager.normalizeCopyApiHost(
       prefs.getString(UserManager._keyCopyApiHost),
     );
-    _copyLoginHost = UserManager.normalizeCopyLoginHost(
-      prefs.getString(UserManager._keyCopyLoginHost),
-    );
+    _copyApiHostChoices = const [];
+    try {
+      final cached = await AppStorage.cache.getAs<List>(
+        UserManager._copyApiHostsCacheKey,
+      );
+      if (revision != _accountRevision) return;
+      if (cached != null) {
+        _copyApiHostChoices = List.unmodifiable(
+          cached
+              .whereType<String>()
+              .map(UserManager.tryNormalizeCopyApiHost)
+              .whereType<String>()
+              .toSet(),
+        );
+      }
+    } catch (error, stack) {
+      unawaited(
+        AppLogger.instance.recordWarning(
+          error,
+          stackTrace: stack,
+          source: 'copy_api_hosts.read',
+        ),
+      );
+    }
+    final storedCopyLoginHost = prefs.getString(UserManager._keyCopyLoginHost);
+    _copyLoginHost = UserManager.normalizeCopyLoginHost(storedCopyLoginHost);
+    if (deprecatedCopyLoginHosts.contains(storedCopyLoginHost?.trim())) {
+      if (persistMigrations) {
+        await prefs.setString(UserManager._keyCopyLoginHost, _copyLoginHost);
+      }
+    }
     {
       // 自定义登录域名：仅去空白、去重（含与内置重复），不校验合法性。
-      final custom = <String>[];
-      for (final raw
-          in prefs.getStringList(UserManager._keyCustomCopyLoginHosts) ??
-              const <String>[]) {
-        final host = raw.trim();
-        if (host.isEmpty ||
-            custom.contains(host) ||
-            copyLoginHostOptions.contains(host)) {
-          continue;
-        }
-        custom.add(host);
-      }
+      final storedCustom =
+          prefs.getStringList(UserManager._keyCustomCopyLoginHosts) ??
+          const <String>[];
+      final custom = _normalizeCustomValues(
+        storedCustom,
+        normalize: (value) => value.trim(),
+        isBuiltIn: copyLoginHostOptions.contains,
+        shouldSkip: deprecatedCopyLoginHosts.contains,
+      );
       _customCopyLoginHosts = custom;
+      if (persistMigrations &&
+          storedCustom.any(deprecatedCopyLoginHosts.contains)) {
+        await prefs.setStringList(UserManager._keyCustomCopyLoginHosts, custom);
+      }
       // 历史内置域名（如 www.mangacopy.com）曾被选为当前域名，内置列表
       // 收窄后不再包含它们——并入自定义列表，保持可见、可切换、可删除。
       // 仅内存合并即可：copyLoginHost 持久不变，下次 init 会重新推导。
@@ -159,23 +219,14 @@ extension UserManagerInitPart on UserManager {
       prefs.getString(UserManager._keyHotWebHost),
     );
     {
-      final custom = <String>[];
-      for (final raw
-          in prefs.getStringList(UserManager._keyCustomHotWebHosts) ??
-              const <String>[]) {
-        final host = raw.trim();
-        if (host.isEmpty ||
-            custom.contains(host) ||
-            hotWebHostOptions.contains(host)) {
-          continue;
-        }
-        custom.add(host);
-      }
+      final custom = _normalizeCustomValues(
+        prefs.getStringList(UserManager._keyCustomHotWebHosts) ??
+            const <String>[],
+        normalize: (value) => value.trim(),
+        isBuiltIn: hotWebHostOptions.contains,
+        selected: _hotWebHost,
+      );
       _customHotWebHosts = custom;
-      if (!hotWebHostOptions.contains(_hotWebHost) &&
-          !_customHotWebHosts.contains(_hotWebHost)) {
-        _customHotWebHosts = [..._customHotWebHosts, _hotWebHost];
-      }
     }
     _copyAppVersion = UserManager.normalizeCopyAppVersion(
       prefs.getString(UserManager._keyCopyAppVersion),
@@ -227,7 +278,9 @@ extension UserManagerInitPart on UserManager {
         ),
       );
     } finally {
-      _endCopyAccountSuppression();
+      // 当前 init 的 COPY 通知由末尾完整快照统一转发；过期 init 仍须
+      // 转发它期间发生的直接 COPY 变更，避免抑制标志吞掉真实事件。
+      _endCopyAccountSuppression(notifyPending: revision != _accountRevision);
     }
     if (revision != _accountRevision) return;
 

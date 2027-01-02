@@ -8,11 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kira/api/novel/novel_api.dart';
 import 'package:kira/models/novel.dart';
 import 'package:kira/models/novel_volume_snapshot.dart';
+import 'package:kira/utils/download_root.dart';
 import 'package:kira/utils/json_helpers.dart';
 import 'package:kira/utils/novel_download_manager.dart';
 import 'package:kira/utils/novel_download_store.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import 'novel_download_store_test.dart'
     show
@@ -21,6 +23,19 @@ import 'novel_download_store_test.dart'
         downloadSnapshot,
         filesUnder,
         saveFixture;
+
+class _FailedDirectoryReset extends InMemorySharedPreferencesStore {
+  _FailedDirectoryReset() : super.empty();
+
+  @override
+  Future<bool> remove(String key) async {
+    final removed = await super.remove(key);
+    // 模拟平台已删除旧值才报告保存失败，必须实际写回才能跨重启恢复。
+    return key == 'flutter.${NovelDownloadManager.saveDirectoryKey}'
+        ? false
+        : removed;
+  }
+}
 
 class _Identity extends ChangeNotifier {
   NovelDownloadIdentity value = const NovelDownloadIdentity(
@@ -69,10 +84,13 @@ void main() {
     selected: [downloadVolume],
   );
 
-  Future<void> restart() async {
+  Future<void> restart({Future<void> Function(String)? beforeWrite}) async {
     manager.dispose();
     await manager.waitForIdle();
-    store = NovelDownloadStore.forTesting(rootDirectory: root);
+    store = NovelDownloadStore.forTesting(
+      rootDirectory: root,
+      beforeWrite: beforeWrite,
+    );
     manager = create();
     await manager.init();
     await manager.waitForIdle();
@@ -241,6 +259,44 @@ void main() {
       expect(manager.statusOf('book', 'v1'), NovelDownloadStatus.completed);
     },
   );
+
+  test('队列旧快照不可删除重新入队的同卷或已完成的正文', () async {
+    await manager.pauseDownloads();
+    await enqueue();
+    final first = manager.tasks.single;
+    expect(await manager.deleteQueueTask(first), isTrue);
+    await enqueue();
+    final next = manager.tasks.single;
+    expect(await manager.deleteQueueTask(first), isFalse);
+    expect(await manager.deleteLocalVolume('book', 'v1'), isFalse);
+    expect(manager.tasks.single, same(next));
+    await manager.resumeDownloads();
+    await manager.waitForIdle();
+    expect(await manager.deleteQueueTask(next), isFalse);
+    expect(manager.isVolumeDownloaded('book', 'v1'), isTrue);
+  });
+
+  test('删除写清单失败时保留小说任务和本地卷，重启后可重试', () async {
+    await saveFixture(store);
+    await seedQueue([savedTask(NovelDownloadStatus.paused)]);
+    await restart(
+      beforeWrite: (_) async => throw const FileSystemException('清单被占用'),
+    );
+    final task = manager.tasks.single;
+    await expectLater(
+      manager.deleteVolume('book', 'v1'),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(manager.tasks.single, same(task));
+    expect(manager.tasks.single.status, NovelDownloadStatus.paused);
+    expect(manager.localVolumeIds('book'), {'v1'});
+    await restart();
+    expect(manager.tasks.single.volumeId, 'v1');
+    await manager.deleteVolume('book', 'v1');
+    expect(manager.tasks, isEmpty);
+    expect(manager.localVolumeIds('book'), isEmpty);
+    expect(snapshots, 0);
+  });
 
   test('delete blocks late image response from recreating volume', () async {
     final entered = Completer<CancelToken>();
@@ -615,6 +671,38 @@ void main() {
     },
   );
 
+  test('恢复默认目录写偏好失败时回滚文件与旧设置，重启仍从原目录读取', () async {
+    await manager.waitForIdle();
+    SharedPreferences.setMockInitialValues({});
+    SharedPreferencesStorePlatform.instance = _FailedDirectoryReset();
+    addTearDown(() => SharedPreferences.setMockInitialValues({}));
+    await restart();
+    await manager.pauseDownloads();
+    await saveFixture(store, complete: true);
+    await manager.setSaveDirectory(p.join(parent.path, 'custom'));
+    final custom = manager.rootPath!;
+    final states = <(bool, String?)>[];
+    manager.addListener(
+      () => states.add((manager.isMigrating, manager.rootPath)),
+    );
+
+    await expectLater(
+      manager.setSaveDirectory(null),
+      throwsA(isA<DownloadDirectoryWriteFailed>()),
+    );
+    expect(states, [(true, custom), (false, custom)]);
+    expect(manager.customSaveDirectory, custom);
+    expect(await root.list().isEmpty, isTrue);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    expect(prefs.getString(NovelDownloadManager.saveDirectoryKey), custom);
+    await restart();
+    expect(manager.rootPath, custom);
+    expect(store.downloadedVolumes('book'), {'v1'});
+    expect(snapshots, 0);
+    expect(imageCalls, isEmpty);
+  });
+
   test(
     'directory rejects comic overlap and busy queue, migrates safely when paused',
     () async {
@@ -631,6 +719,21 @@ void main() {
         manager.setSaveDirectory(parent.path),
         throwsArgumentError,
       );
+      final comicRoot = await Directory(comic).create();
+      final alias = await Link(
+        p.join(parent.path, 'comic-alias'),
+      ).create(comic);
+      await expectLater(
+        manager.setSaveDirectory(p.join(alias.path, 'nested')),
+        throwsArgumentError,
+      );
+      if (Platform.isWindows) {
+        await expectLater(
+          manager.setSaveDirectory(comic.toUpperCase()),
+          throwsArgumentError,
+        );
+      }
+      expect(await comicRoot.list().isEmpty, isTrue);
       final entered = Completer<void>();
       final late = Completer<NovelVolumeSnapshot>();
       snapshotLoader = (_, _, {required cancelToken}) {

@@ -14,7 +14,7 @@ extension _NetworkProxySection on _NetworkPageState {
         SettingAnchor(
           id: 'network.networkProxySettings',
           child: ListTile(
-            leading: const Icon(Icons.shield_outlined),
+            leading: const Icon(AppGlyph.shieldOutlined),
             title: Text(l10n.networkProxySettings),
             subtitle: Text(
               NetworkProxy.activeProxyDescription(l10n),
@@ -83,7 +83,7 @@ extension _NetworkProxySection on _NetworkPageState {
                     width: double.infinity,
                     child: FilledButton.icon(
                       onPressed: _saveManualProxy,
-                      icon: const Icon(Icons.save_outlined),
+                      icon: const Icon(AppGlyph.saveOutlined),
                       label: Text(l10n.networkSaveAndEnableManualProxy),
                     ),
                   ),
@@ -96,11 +96,7 @@ extension _NetworkProxySection on _NetworkPageState {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: Row(
               children: [
-                Icon(
-                  Icons.info_outline_rounded,
-                  size: 16,
-                  color: cs.onSurfaceVariant,
-                ),
+                Icon(AppGlyph.about, size: 16, color: cs.onSurfaceVariant),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(

@@ -59,7 +59,6 @@ extension _CacheEntryFormat on _CacheManagementPageState {
       'use_update_mirror',
       'disclaimer_',
       'startup_notice_',
-      'api_route',
       'banner_',
       'download_',
       'local_bookshelf_',
@@ -201,12 +200,12 @@ extension _CacheEntryFormat on _CacheManagementPageState {
     if (value is String) return value;
     return jsonEncode(value);
   }
+}
 
-  String _formatBytes(int bytes) {
-    if (bytes < 1024) return '$bytes B';
-    final kb = bytes / 1024;
-    if (kb < 1024) return '${kb.toStringAsFixed(kb < 10 ? 1 : 0)} KB';
-    final mb = kb / 1024;
-    return '${mb.toStringAsFixed(mb < 10 ? 1 : 0)} MB';
-  }
+String _formatBytes(int bytes) {
+  if (bytes < 1024) return '$bytes B';
+  final kb = bytes / 1024;
+  if (kb < 1024) return '${kb.toStringAsFixed(kb < 10 ? 1 : 0)} KB';
+  final mb = kb / 1024;
+  return '${mb.toStringAsFixed(mb < 10 ? 1 : 0)} MB';
 }

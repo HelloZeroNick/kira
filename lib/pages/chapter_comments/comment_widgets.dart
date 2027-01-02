@@ -1,39 +1,19 @@
 part of '../chapter_comments_sheet.dart';
 
-class _CommentSkeleton extends StatefulWidget {
+class _CommentSkeleton extends StatelessWidget {
   final bool compact;
   const _CommentSkeleton({required this.compact});
 
   @override
-  State<_CommentSkeleton> createState() => _CommentSkeletonState();
-}
-
-class _CommentSkeletonState extends State<_CommentSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _anim = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1000),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _anim.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final horizontalPadding = widget.compact ? 10.0 : 12.0;
-    final topPadding = widget.compact ? 8.0 : 12.0;
-    final bottomPadding = widget.compact ? 4.0 : 12.0;
-    final avatarSize = widget.compact ? 20.0 : 28.0;
+    final horizontalPadding = compact ? 10.0 : 12.0;
+    final topPadding = compact ? 8.0 : 12.0;
+    final bottomPadding = compact ? 4.0 : 12.0;
+    final avatarSize = compact ? 20.0 : 28.0;
+    final lineRadius = AppRadius.resolve(context, AppRadius.xsR);
 
-    return FadeTransition(
-      opacity: Tween<double>(
-        begin: 0.3,
-        end: 0.7,
-      ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeInOut)),
+    return ShimmerShell(
       child: Container(
         padding: EdgeInsets.fromLTRB(
           horizontalPadding,
@@ -43,7 +23,10 @@ class _CommentSkeletonState extends State<_CommentSkeleton>
         ),
         decoration: BoxDecoration(
           color: _commentCardColor(cs),
-          borderRadius: BorderRadius.circular(_commentCardCornerRadius),
+          borderRadius: AppRadius.resolve(
+            context,
+            BorderRadius.circular(_commentCardCornerRadius),
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -65,7 +48,7 @@ class _CommentSkeletonState extends State<_CommentSkeleton>
                   height: 14,
                   decoration: BoxDecoration(
                     color: _commentCardInsetColor(cs).withValues(alpha: 0.2),
-                    borderRadius: AppRadius.xsR,
+                    borderRadius: lineRadius,
                   ),
                 ),
               ],
@@ -73,19 +56,19 @@ class _CommentSkeletonState extends State<_CommentSkeleton>
             const SizedBox(height: AppSpacing.md),
             Container(
               width: double.infinity,
-              height: widget.compact ? 14 : 16,
+              height: compact ? 14 : 16,
               decoration: BoxDecoration(
                 color: _commentCardInsetColor(cs).withValues(alpha: 0.2),
-                borderRadius: AppRadius.xsR,
+                borderRadius: lineRadius,
               ),
             ),
             const SizedBox(height: 6),
             Container(
               width: MediaQuery.sizeOf(context).width * 0.6,
-              height: widget.compact ? 14 : 16,
+              height: compact ? 14 : 16,
               decoration: BoxDecoration(
                 color: _commentCardInsetColor(cs).withValues(alpha: 0.2),
-                borderRadius: AppRadius.xsR,
+                borderRadius: lineRadius,
               ),
             ),
             const SizedBox(height: AppSpacing.md),
@@ -128,17 +111,70 @@ class _CommentCard extends StatefulWidget {
   State<_CommentCard> createState() => _CommentCardState();
 }
 
+// 合并评论中任一成员命中就遮住整条评论。
+bool _containsSpoiler(ChapterCommentDisplayEntry entry, Set<int> ids) =>
+    entry.comments.any((comment) => ids.contains(comment.id));
+
+/// 勾选只对本次弹窗有效，确认后由卡片决定是否保存。
+class _SpoilerWarningDialog {
+  bool noRemind = false;
+
+  Future<bool?> show(BuildContext context) {
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          final l10n = AppLocalizations.of(context)!;
+          return AlertDialog(
+            title: Text(l10n.spoilerWarningTitle),
+            content: Text(l10n.spoilerWarningContent),
+            actions: [
+              SizedBox(
+                height: 32,
+                child: GestureDetector(
+                  onTap: () => setLocal(() => noRemind = !noRemind),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox.square(
+                        dimension: 18,
+                        child: Checkbox(
+                          value: noRemind,
+                          onChanged: (v) =>
+                              setLocal(() => noRemind = v ?? false),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Text(
+                        l10n.chapterCommentsNoRemindAgain,
+                        style: Theme.of(ctx).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(l10n.cancelButton),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(l10n.openButton),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
 class _CommentCardState extends State<_CommentCard> {
   bool _revealed = false;
 
-  bool get _isSpoiler {
-    // Merged comments are spoilers if any contained comment id matches.
-    if (_revealed) return false;
-    for (final c in widget.entry.comments) {
-      if (widget.spoilerIds.contains(c.id)) return true;
-    }
-    return false;
-  }
+  bool get _isSpoiler =>
+      !_revealed && _containsSpoiler(widget.entry, widget.spoilerIds);
 
   Future<void> _handleSpoilerReveal() async {
     final settings = AiSettings();
@@ -147,55 +183,10 @@ class _CommentCardState extends State<_CommentCard> {
       return;
     }
 
-    var noRemind = false;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: Text(AppLocalizations.of(context)!.spoilerWarningTitle),
-          content: Text(AppLocalizations.of(context)!.spoilerWarningContent),
-          actions: [
-            SizedBox(
-              height: 32,
-              child: GestureDetector(
-                onTap: () => setLocal(() => noRemind = !noRemind),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: Checkbox(
-                        value: noRemind,
-                        onChanged: (v) => setLocal(() => noRemind = v ?? false),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      AppLocalizations.of(
-                        context,
-                      )!.chapterCommentsNoRemindAgain,
-                      style: Theme.of(ctx).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(AppLocalizations.of(context)!.cancelButton),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(AppLocalizations.of(context)!.openButton),
-            ),
-          ],
-        ),
-      ),
-    );
+    final warning = _SpoilerWarningDialog();
+    final ok = await warning.show(context);
     if (ok != true || !mounted) return;
-    if (noRemind) {
+    if (warning.noRemind) {
       await settings.setSpoilerWarn(false);
       if (!mounted) return;
     }
@@ -223,7 +214,7 @@ class _CommentCardState extends State<_CommentCard> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      Icons.visibility_off_outlined,
+                      AppGlyph.visibilityOff,
                       size: compact ? 16 : 20,
                       color: cs.onSurfaceVariant,
                     ),
@@ -254,20 +245,16 @@ class _CommentCardState extends State<_CommentCard> {
     final showUserName = widget.showUserName;
     final showCommentTime = widget.showCommentTime;
     final relativeTime = widget.relativeTime;
-    final horizontalPadding = compact ? 10.0 : 12.0;
-    final topPadding = compact ? 8.0 : 12.0;
-    final bottomPadding = compact ? 4.0 : 12.0;
     final avatarSize = compact ? 20.0 : 28.0;
     final contentSpacing = compact ? 9.0 : 8.0;
-    final userStyle = _buildCommentUserStyle(tt, cs, compact: compact);
-    final timeStyle = _buildCommentTimeStyle(tt, cs);
+    final userStyle = buildCommentUserStyle(tt, cs, compact: compact);
+    final timeStyle = buildCommentTimeStyle(tt, cs);
     final showMetaRow = showAvatar || showUserName || showCommentTime;
     final isHotMergedComment =
         entry.isMerged && _isHotMergedComment(entry.count);
-    final bodyStyle = buildCommentBodyStyle(
-      tt,
-      compact: compact,
-    )?.copyWith(color: isHotMergedComment ? _hotCommentAccentColor : null);
+    final bodyStyle = buildCommentBodyStyle(tt, compact: compact)?.copyWith(
+      color: isHotMergedComment ? AppStatusColors.hotOf(context) : null,
+    );
     // 仅合并评论响应点击：弹出所有发表该评论的用户列表。
     final tapMerged = entry.isMerged && widget.onTapMerged != null
         ? () => widget.onTapMerged!(entry)
@@ -283,73 +270,81 @@ class _CommentCardState extends State<_CommentCard> {
           ? null
           : (details) => widget.onLongPress!(entry, details.globalPosition),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(_commentCardCornerRadius),
+        borderRadius: InkTheme.maybeOf(context) == null
+            ? BorderRadius.circular(_commentCardCornerRadius)
+            : BorderRadius.zero,
+        clipBehavior: InkTheme.maybeOf(context) == null
+            ? Clip.antiAlias
+            : Clip.none,
         child: Stack(
           fit: compact ? StackFit.expand : StackFit.loose,
           children: [
             Container(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                topPadding,
-                horizontalPadding,
-                bottomPadding,
-              ),
-              decoration: _buildCommentCardDecoration(
-                cs,
+              decoration: commentCardDecoration(
+                context,
                 highlightAsHot: isHotMergedComment,
               ),
-              child: entry.isMerged
-                  ? _MergedCommentContent(
-                      entry: entry,
-                      compact: compact,
-                      contentSpacing: contentSpacing,
-                      bodyStyle: bodyStyle,
-                      userStyle: userStyle,
-                      showAvatar: showAvatar,
-                      showUserName: showUserName,
-                    )
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (showMetaRow) ...[
-                          Row(
-                            children: [
-                              if (showAvatar) ...[
-                                _CommentAvatar(
-                                  imageUrl: entry.primaryComment.userAvatar,
-                                  size: avatarSize,
-                                ),
-                                SizedBox(width: compact ? 6 : 8),
-                              ],
-                              if (showUserName)
-                                Expanded(
-                                  child: Text(
-                                    entry.primaryComment.userName.trim().isEmpty
-                                        ? AppLocalizations.of(
-                                            context,
-                                          )!.commentSettingsAnonymousUser
-                                        : entry.primaryComment.userName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: userStyle,
+              child: CommentCardPadding(
+                hot: isHotMergedComment,
+                compact: compact,
+                child: entry.isMerged
+                    ? _MergedCommentContent(
+                        entry: entry,
+                        compact: compact,
+                        contentSpacing: contentSpacing,
+                        bodyStyle: bodyStyle,
+                        userStyle: userStyle,
+                        showAvatar: showAvatar,
+                        showUserName: showUserName,
+                      )
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (showMetaRow) ...[
+                            Row(
+                              children: [
+                                if (showAvatar) ...[
+                                  _CommentAvatar(
+                                    imageUrl: entry.primaryComment.userAvatar,
+                                    size: avatarSize,
                                   ),
-                                ),
-                              if (showUserName && showCommentTime)
-                                SizedBox(width: compact ? 6 : 8),
-                              if (showCommentTime)
-                                Text(relativeTime, style: timeStyle),
-                            ],
-                          ),
-                          SizedBox(height: contentSpacing),
+                                  SizedBox(width: compact ? 6 : 8),
+                                ],
+                                if (showUserName)
+                                  Expanded(
+                                    child: Text(
+                                      entry.primaryComment.userName
+                                              .trim()
+                                              .isEmpty
+                                          ? AppLocalizations.of(
+                                              context,
+                                            )!.commentSettingsAnonymousUser
+                                          : entry.primaryComment.userName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: userStyle,
+                                    ),
+                                  ),
+                                if (showUserName && showCommentTime)
+                                  SizedBox(width: compact ? 6 : 8),
+                                if (showCommentTime)
+                                  Text(relativeTime, style: timeStyle),
+                              ],
+                            ),
+                            SizedBox(height: contentSpacing),
+                          ],
+                          Text(entry.content, style: bodyStyle),
                         ],
-                        Text(entry.content, style: bodyStyle),
-                      ],
-                    ),
+                      ),
+              ),
             ),
             if (_isSpoiler)
               Positioned.fill(
-                child: _buildSpoilerMask(cs, tt, compact: compact),
+                // 漫绘卡片不裁剪外侧硬影，单独限制背景模糊，避免波及整张列表。
+                child: ClipRect(
+                  child: _buildSpoilerMask(cs, tt, compact: compact),
+                ),
               ),
           ],
         ),
@@ -385,13 +380,8 @@ class _MergedCommentContent extends StatefulWidget {
 class _MergedCommentContentState extends State<_MergedCommentContent> {
   bool _revealed = false;
 
-  bool get _isSpoiler {
-    if (_revealed) return false;
-    for (final c in widget.entry.comments) {
-      if (widget.spoilerIds.contains(c.id)) return true;
-    }
-    return false;
-  }
+  bool get _isSpoiler =>
+      !_revealed && _containsSpoiler(widget.entry, widget.spoilerIds);
 
   Widget _buildSpoilerOverlay(ColorScheme cs, TextTheme tt) {
     return Positioned.fill(
@@ -402,63 +392,15 @@ class _MergedCommentContentState extends State<_MergedCommentContent> {
             setState(() => _revealed = true);
             return;
           }
-          var noRemind = false;
-          final ok = await showDialog<bool>(
-            context: context,
-            builder: (ctx) => StatefulBuilder(
-              builder: (ctx, setLocal) => AlertDialog(
-                title: Text(AppLocalizations.of(context)!.spoilerWarningTitle),
-                content: Text(
-                  AppLocalizations.of(context)!.spoilerWarningContent,
-                ),
-                actions: [
-                  SizedBox(
-                    height: 32,
-                    child: GestureDetector(
-                      onTap: () => setLocal(() => noRemind = !noRemind),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: Checkbox(
-                              value: noRemind,
-                              onChanged: (v) =>
-                                  setLocal(() => noRemind = v ?? false),
-                              visualDensity: VisualDensity.compact,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.xs),
-                          Text(
-                            AppLocalizations.of(
-                              context,
-                            )!.chapterCommentsNoRemindAgain,
-                            style: Theme.of(ctx).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx, false),
-                    child: Text(AppLocalizations.of(context)!.cancelButton),
-                  ),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(ctx, true),
-                    child: Text(AppLocalizations.of(context)!.openButton),
-                  ),
-                ],
-              ),
-            ),
-          );
+          final warning = _SpoilerWarningDialog();
+          final ok = await warning.show(context);
           if (ok == true) {
-            if (noRemind) await settings.setSpoilerWarn(false);
+            if (warning.noRemind) await settings.setSpoilerWarn(false);
             setState(() => _revealed = true);
           }
         },
         child: ClipRRect(
-          borderRadius: AppRadius.xsR,
+          borderRadius: AppRadius.resolve(context, AppRadius.xsR),
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
             child: Container(
@@ -468,7 +410,7 @@ class _MergedCommentContentState extends State<_MergedCommentContent> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      Icons.visibility_off_outlined,
+                      AppGlyph.visibilityOff,
                       size: widget.compact ? 16 : 20,
                       color: cs.onSurfaceVariant,
                     ),
@@ -541,7 +483,7 @@ class _MergedCommentContentState extends State<_MergedCommentContent> {
                 else
                   const Spacer(),
                 SizedBox(width: compact ? 6 : AppSpacing.sm),
-                _MergedCommentCountTag(count: entry.count, compact: compact),
+                MergedCommentCountTag(count: entry.count, compact: compact),
               ],
             ),
             SizedBox(height: compact ? 4 : 6),
@@ -570,7 +512,7 @@ class _MergedCommentContentState extends State<_MergedCommentContent> {
             const Spacer(),
             if (showCountTag) ...[
               const SizedBox(width: AppSpacing.sm),
-              _MergedCommentCountTag(count: entry.count, compact: compact),
+              MergedCommentCountTag(count: entry.count, compact: compact),
             ],
           ],
         ),
@@ -680,68 +622,6 @@ class _RotatingUserNameState extends State<_RotatingUserName> {
   }
 }
 
-class _MergedCommentCountTag extends StatelessWidget {
-  final int count;
-  final bool compact;
-
-  const _MergedCommentCountTag({required this.count, required this.compact});
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-    final isHot = _isHotMergedComment(count);
-    final tagHeight = _mergedCountTagHeight(compact: compact);
-    final minWidth = _mergedCountTagMinWidth(compact: compact, isHot: isHot);
-    final horizontalPadding = _mergedCountTagHorizontalPadding(
-      compact: compact,
-    );
-    final colors = _mergedCountTagColors(cs, isHot: isHot);
-    final decoration = _buildMergedCountTagDecoration(cs, isHot: isHot);
-    final label = _formatMergedCount(count);
-    final iconSize = _hotCommentTagIconSize(compact: compact);
-
-    return Container(
-      constraints: BoxConstraints(minWidth: minWidth, minHeight: tagHeight),
-      padding: EdgeInsets.symmetric(horizontal: horizontalPadding / 2),
-      decoration: decoration,
-      child: Center(
-        widthFactor: 1,
-        heightFactor: 1,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (isHot) ...[
-              Icon(
-                Icons.local_fire_department_rounded,
-                size: iconSize,
-                color: colors.foreground,
-              ),
-              const SizedBox(width: AppSpacing.xs),
-            ],
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              textHeightBehavior: const TextHeightBehavior(
-                applyHeightToFirstAscent: false,
-                applyHeightToLastDescent: false,
-              ),
-              strutStyle: const StrutStyle(height: 1, forceStrutHeight: true),
-              style: tt.labelSmall?.copyWith(
-                color: colors.foreground,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0,
-                height: 1,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _CommentAvatarStack extends StatelessWidget {
   final List<ChapterComment> comments;
   final double avatarSize;
@@ -809,6 +689,7 @@ class _CommentAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
 
+    const avatarIcon = AppGlyph.profileSelected;
     return ClipOval(
       child: SizedBox(
         width: size,
@@ -817,7 +698,7 @@ class _CommentAvatar extends StatelessWidget {
             ? ColoredBox(
                 color: cs.surfaceContainerHighest,
                 child: Icon(
-                  Icons.person,
+                  avatarIcon,
                   size: size * 0.5,
                   color: cs.onSurfaceVariant,
                 ),
@@ -828,7 +709,7 @@ class _CommentAvatar extends StatelessWidget {
                 placeholder: (_, _) => ColoredBox(
                   color: cs.surfaceContainerHighest,
                   child: Icon(
-                    Icons.person,
+                    avatarIcon,
                     size: size * 0.5,
                     color: cs.onSurfaceVariant,
                   ),
@@ -836,7 +717,7 @@ class _CommentAvatar extends StatelessWidget {
                 errorWidget: (_, _, _) => ColoredBox(
                   color: cs.surfaceContainerHighest,
                   child: Icon(
-                    Icons.person,
+                    avatarIcon,
                     size: size * 0.5,
                     color: cs.onSurfaceVariant,
                   ),

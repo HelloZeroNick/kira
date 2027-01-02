@@ -15,8 +15,21 @@ class AppIconSwitcher {
       debugSupportedPlatformOverride ??
       (!kIsWeb && (AppPlatform.isOhos || Platform.isAndroid || Platform.isIOS));
 
+  // Windows 只更新当前窗口，不能用已安装的 exe 图标覆盖用户偏好。
+  static bool get usesWindowIcon =>
+      debugSupportedPlatformOverride == null &&
+      Platform.isWindows &&
+      AppPlatform.isWindows;
+
+  static Future<bool> needsStartupLogo() async {
+    if (Platform.isAndroid) {
+      return await _channel.invokeMethod<bool>('usesSystemSplash') == false;
+    }
+    return Platform.isIOS || Platform.isWindows;
+  }
+
   static Future<void> setAppIcon(int index) async {
-    if (!isSupportedPlatform) return;
+    if (!isSupportedPlatform && !usesWindowIcon) return;
     await _channel.invokeMethod<void>('setAppIcon', {'index': index});
   }
 

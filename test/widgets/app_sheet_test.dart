@@ -1,7 +1,11 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kira/theme/app_glyph.dart';
+import 'package:kira/theme/ink_theme.dart';
 import 'package:kira/widgets/app_sheet.dart';
+import 'package:kira/widgets/ink_heading.dart';
+import 'package:kira/widgets/ink_illustration.dart';
 
 import '../test_helpers.dart';
 
@@ -15,6 +19,9 @@ Future<void> _openSheet(
   bool avoidKeyboard = false,
   EdgeInsets padding = EdgeInsets.zero,
   bool reducedMotion = false,
+  ThemeData? theme,
+  double textScale = 1,
+  String? illustrationSlot,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(400, 800);
@@ -26,6 +33,7 @@ Future<void> _openSheet(
           onPressed: () => showAppSheet<void>(
             context,
             title: title,
+            illustrationSlot: illustrationSlot,
             showCloseButton: showCloseButton,
             heightFactor: heightFactor,
             maxHeightFactor: maxHeightFactor,
@@ -35,10 +43,13 @@ Future<void> _openSheet(
           child: const Text('打开'),
         ),
       ),
+      theme: theme,
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(padding: padding, disableAnimations: reducedMotion),
+        data: MediaQuery.of(context).copyWith(
+          padding: padding,
+          disableAnimations: reducedMotion,
+          textScaler: TextScaler.linear(textScale),
+        ),
         child: child!,
       ),
     ),
@@ -50,6 +61,113 @@ Future<void> _openSheet(
 void main() {
   setUp(setupSecureCredentialStoreForTest);
   tearDown(teardownSecureCredentialStoreForTest);
+
+  testWidgets('漫绘弹层仅在把手和标题框之间加 8dp，正文紧随标题栏', (tester) async {
+    const body = ValueKey('sheet-body');
+    final theme = InkTheme.apply(ThemeData.light());
+    for (final showHandle in [false, true]) {
+      await tester.pumpWidget(
+        wrapWithApp(
+          SizedBox(
+            width: 375,
+            child: AppSheet(
+              title: '阅读设置',
+              showHandle: showHandle,
+              heightFactor: 0.7,
+              child: const SizedBox.expand(key: body),
+            ),
+          ),
+          theme: theme,
+        ),
+      );
+      final header = tester.getRect(find.byType(AppSheetHeader));
+      final stamp = tester.getRect(find.byType(InkStamp));
+      expect(header.height, showHandle ? 60 : 52);
+      expect(tester.getTopLeft(find.byKey(body)).dy, header.bottom);
+      if (showHandle) {
+        final handle = tester.getRect(find.byType(AppSheetHandle));
+        expect(stamp.top - handle.bottom, greaterThanOrEqualTo(8));
+      } else {
+        expect(find.byType(AppSheetHandle), findsNothing);
+        expect(stamp.center.dy, header.center.dy);
+      }
+    }
+  });
+
+  testWidgets('墨线排序章标随拖拽保持固定，窄屏大字不遮正文及关闭按钮', (tester) async {
+    await _openSheet(
+      tester,
+      theme: InkTheme.apply(ThemeData.dark()),
+      title: '排序方式',
+      illustrationSlot: 'bookshelf.comic.sort',
+      textScale: 2,
+      child: const SingleChildScrollView(
+        child: SizedBox(
+          height: 1800,
+          width: double.infinity,
+          child: Text('正文'),
+        ),
+      ),
+    );
+    final heading = find.byType(InkHeading);
+    final handle = find.byType(AppSheetHandle);
+    final sheet = find.byType(AppSheet);
+    final close = find.byKey(const ValueKey('app-sheet-close'));
+    expect(
+      tester.widget<InkIllustration>(find.byType(InkIllustration)).slot,
+      'bookshelf.comic.sort',
+    );
+    tester.view.physicalSize = const Size(300, 800);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.text('排序方式')).right,
+      lessThanOrEqualTo(tester.getRect(close).left),
+    );
+    expect(
+      tester.getRect(heading).bottom,
+      lessThanOrEqualTo(tester.getRect(find.text('正文')).top),
+    );
+    expect(tester.getSize(sheet).height, closeTo(560, 0.01));
+    await tester.dragFrom(tester.getCenter(handle), const Offset(0, -80));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(sheet).height, closeTo(720, 0.01));
+    final titleTop = tester.getTopLeft(heading);
+    await tester.dragFrom(tester.getCenter(sheet), const Offset(0, -150));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(heading), titleTop);
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('墨线通用弹层保留头部前后操作区，未指定点位时不插图', (tester) async {
+    await tester.pumpWidget(
+      wrapWithApp(
+        const SizedBox(
+          width: 300,
+          child: AppSheetHeader(
+            title: '长标题长标题长标题',
+            leading: Icon(AppGlyph.back),
+            trailingActions: [Icon(AppGlyph.gear), Icon(Icons.share)],
+          ),
+        ),
+        theme: InkTheme.apply(ThemeData.light()),
+      ),
+    );
+    expect(find.byType(InkIllustration), findsNothing);
+    final title = tester.getRect(find.text('长标题长标题长标题'));
+    expect(
+      title.left,
+      greaterThanOrEqualTo(tester.getRect(find.byIcon(AppGlyph.back)).right),
+    );
+    expect(
+      title.right,
+      lessThanOrEqualTo(tester.getRect(find.byIcon(AppGlyph.gear)).left),
+    );
+    expect(find.byIcon(AppGlyph.close), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('弹层打开后随窗口调整宽度，宽屏限宽并居中', (tester) async {
     await _openSheet(
@@ -126,6 +244,7 @@ void main() {
     final closeFinder = find.byKey(const ValueKey('app-sheet-close'));
     expect(titleFinder, findsOneWidget);
     expect(closeFinder, findsOneWidget);
+    expect(tester.getSize(find.byType(AppSheetHeader)).height, 44);
     final titleBefore = tester.getRect(titleFinder);
     final closeBefore = tester.getRect(closeFinder);
     expect(titleBefore.center.dx, closeTo(sheetRect.center.dx, 1));
@@ -153,7 +272,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('默认动态高度：70%–90% 之间连续停留不跳动，拉高期不带动列表，到顶下拉可停在中间', (tester) async {
+  testWidgets('默认动态高度：不拦截内部滚动，过阈值平滑展开到 90%，内部下拉不会使面板变低', (tester) async {
     final scrollController = ScrollController();
     addTearDown(scrollController.dispose);
     await _openSheet(
@@ -173,45 +292,42 @@ void main() {
     expect(tester.getSize(sheet).height, closeTo(560, 0.01));
     expect(scrollController.offset, closeTo(0, 0.01));
 
-    // 上滑 80px（含 touch slop）：面板停在中间高度，不吸附到 90% 也不回弹，列表不动
-    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -80));
-    await tester.pumpAndSettle();
-    final midHeight = tester.getSize(sheet).height;
-    expect(midHeight, greaterThan(590));
-    expect(midHeight, lessThan(700));
-    expect(scrollController.offset, closeTo(0, 0.5));
-
-    // 继续上滑 240px：先到达 90%（720），剩余距离滚动内部列表
+    // 未滚满 70%→90% 差值（160px）前：列表自由滚动，面板保持 70%
     await tester.drag(
       find.byType(SingleChildScrollView),
-      const Offset(0, -240),
+      const Offset(0, -120),
+    );
+    await tester.pumpAndSettle();
+    expect(scrollController.offset, greaterThan(80));
+    expect(scrollController.offset, lessThan(159));
+    expect(tester.getSize(sheet).height, closeTo(560, 0.01));
+
+    // 继续上滑使累计滚动达到 160px（20% 屏高）：面板以揭幕式平滑展开到 90%（720），
+    // 并补偿 scrollOffset 使屏幕内正在看的内容保持原位不跳动
+    final item5Before = tester.getTopLeft(find.text('项 5')).dy;
+    final offsetBefore = scrollController.offset;
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -120),
     );
     await tester.pumpAndSettle();
     expect(tester.getSize(sheet).height, closeTo(720, 0.01));
-    expect(scrollController.offset, greaterThan(60));
+    // 面板长高 160px 且列表补偿 -160px，项 5 最终位置 = 拖拽位移（约 100px），不会被额外顶高 160px
+    final item5After = tester.getTopLeft(find.text('项 5')).dy;
+    final actualDragDelta = (scrollController.offset + 160) - offsetBefore;
+    expect(item5Before - item5After, closeTo(actualDragDelta, 1.5));
 
-    // 向下滑一点但未到顶：只回滚列表，面板高度不动
-    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 40));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(sheet).height, closeTo(720, 0.01));
-
-    // 回到顶部后，在顶部下拉 70px：停在 70%–90% 中间位置，不跳回 70% 或 90%
+    // 滚回顶部并继续在内容区下拉：面板只变高不变低，保持 90%
     scrollController.jumpTo(0);
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 70));
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 120));
     await tester.pumpAndSettle();
-    final midCollapse = tester.getSize(sheet).height;
-    expect(midCollapse, greaterThan(570));
-    expect(midCollapse, lessThan(700));
-
-    // 继续下拉到底：停在 70%（560）
-    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 180));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(sheet).height, closeTo(560, 0.01));
+    expect(find.byType(AppSheet), findsOneWidget);
+    expect(tester.getSize(sheet).height, closeTo(720, 0.01));
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('默认动态高度：内容 80% 时滚轮与拖拽均在 70%–80% 连续停留，不超内容高度', (tester) async {
+  testWidgets('默认动态高度：内容 80% 时滚轮过阈值贴合到 80%，内部滚轮与下拉不会变低', (tester) async {
     final scrollController = ScrollController();
     addTearDown(scrollController.dispose);
     // 把手 16px + 顶栏 44px + 内容 580px = 640px（正好 80% 屏高）
@@ -225,44 +341,31 @@ void main() {
     final sheet = find.byType(AppSheet);
     expect(tester.getSize(sheet).height, closeTo(560, 0.01));
 
-    // 滚轮向下 40px：停在 600px（75%），内部列表不滚
+    // 滚轮向下 40px（未滚满 80px）：面板保持 70%
     final center = tester.getCenter(sheet);
     final pointer = TestPointer(1, PointerDeviceKind.mouse);
     tester.binding.handlePointerEvent(pointer.hover(center));
     tester.binding.handlePointerEvent(pointer.scroll(const Offset(0, 40)));
     await tester.pumpAndSettle();
-    expect(tester.getSize(sheet).height, closeTo(600, 0.01));
-    expect(scrollController.offset, closeTo(0, 0.5));
-
-    // 再向下滚轮 100px：最多贴合到 80%（640px），不会继续增高
-    tester.binding.handlePointerEvent(pointer.scroll(const Offset(0, 100)));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(sheet).height, closeTo(640, 0.01));
-    expect(scrollController.offset, closeTo(0, 0.5));
-
-    // 滚轮向上 30px：直接从 640 降到 610（无死区）并停留
-    tester.binding.handlePointerEvent(pointer.scroll(const Offset(0, -30)));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(sheet).height, closeTo(610, 0.01));
-
-    // 再向下滚回到 640，再用手指下拉无溢出内容也能停在中间
-    tester.binding.handlePointerEvent(pointer.scroll(const Offset(0, 40)));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(sheet).height, closeTo(640, 0.01));
-
-    await tester.drag(sheet, const Offset(0, 50));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(sheet).height, greaterThan(570));
-    expect(tester.getSize(sheet).height, lessThan(635));
-
-    // 滚轮继续向上收回到 70%（560）
-    tester.binding.handlePointerEvent(pointer.scroll(const Offset(0, -100)));
-    await tester.pumpAndSettle();
     expect(tester.getSize(sheet).height, closeTo(560, 0.01));
+
+    // 再向下滚轮 50px（滚满 80px）：平滑展开并贴合内容 80%（640px），无多余空白
+    tester.binding.handlePointerEvent(pointer.scroll(const Offset(0, 50)));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(sheet).height, closeTo(640, 0.01));
+
+    // 滚轮向上或在内容区下拉：面板保持 80% 不变低
+    tester.binding.handlePointerEvent(pointer.scroll(const Offset(0, -60)));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(sheet).height, closeTo(640, 0.01));
+
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 80));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(sheet).height, closeTo(640, 0.01));
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('70%–90% 区间快速上滑松手后停在当前高度，不跳到 90% 也不带动列表滚冲', (tester) async {
+  testWidgets('快速上滑保持内部列表完整原生惯性，同时面板平滑展开到 90%', (tester) async {
     final scrollController = ScrollController();
     addTearDown(scrollController.dispose);
     await _openSheet(
@@ -282,18 +385,60 @@ void main() {
 
     await tester.fling(
       find.byType(SingleChildScrollView),
-      const Offset(0, -60),
-      1200,
+      const Offset(0, -80),
+      1500,
     );
     await tester.pumpAndSettle();
-    final settledHeight = tester.getSize(sheet).height;
-    expect(settledHeight, greaterThan(580));
-    expect(settledHeight, lessThan(700));
-    expect(scrollController.offset, closeTo(0, 0.5));
+    expect(tester.getSize(sheet).height, closeTo(720, 0.01));
+    // 展开时补偿了 160px，剩余惯性仍完整接续滚动
+    expect(scrollController.offset, greaterThan(50));
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('拖拽顶部把手可在 70%–90% 任意停留，回到 70% 后继续下拉关闭', (tester) async {
+  testWidgets('揭幕展开动画全程不带动屏幕内正在看的内容移动', (tester) async {
+    final scrollController = ScrollController();
+    addTearDown(scrollController.dispose);
+    await _openSheet(
+      tester,
+      child: SingleChildScrollView(
+        controller: scrollController,
+        child: Column(
+          children: [
+            for (var index = 0; index < 30; index++)
+              SizedBox(height: 64, child: Text('项 $index')),
+          ],
+        ),
+      ),
+    );
+    final sheet = find.byType(AppSheet);
+    final center = tester.getCenter(sheet);
+    final pointer = TestPointer(1, PointerDeviceKind.mouse);
+    tester.binding.handlePointerEvent(pointer.hover(center));
+
+    // 先滚轮向下 150px（刚好未触发 160px 阈值）
+    tester.binding.handlePointerEvent(pointer.scroll(const Offset(0, 150)));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(sheet).height, closeTo(560, 0.01));
+    final item5Before = tester.getTopLeft(find.text('项 5')).dy;
+
+    // 再滚 10px 刚好越过 160px 阈值触发揭幕展开
+    tester.binding.handlePointerEvent(pointer.scroll(const Offset(0, 10)));
+    await tester.pump();
+    final item5Mid1 = tester.getTopLeft(find.text('项 5')).dy;
+    await tester.pump(const Duration(milliseconds: 100));
+    final item5Mid2 = tester.getTopLeft(find.text('项 5')).dy;
+    await tester.pumpAndSettle();
+    final item5After = tester.getTopLeft(find.text('项 5')).dy;
+
+    // 项 5 只移动了用户滚轮滚动的那 10px，面板展开动画全程 0px 额外位移
+    expect(item5Before - item5Mid1, closeTo(10, 1.0));
+    expect(item5Mid2, closeTo(item5Mid1, 0.5));
+    expect(item5After, closeTo(item5Mid1, 0.5));
+    expect(tester.getSize(sheet).height, closeTo(720, 0.01));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('拖拽顶部把手在 70% 与 90% 之间切换，回到 70% 后继续下拉关闭', (tester) async {
     await _openSheet(
       tester,
       child: SingleChildScrollView(
@@ -311,21 +456,9 @@ void main() {
 
     await tester.dragFrom(tester.getCenter(handle), const Offset(0, -80));
     await tester.pumpAndSettle();
-    final midUp = tester.getSize(sheet).height;
-    expect(midUp, greaterThan(590));
-    expect(midUp, lessThan(700));
-
-    await tester.dragFrom(tester.getCenter(handle), const Offset(0, -160));
-    await tester.pumpAndSettle();
     expect(tester.getSize(sheet).height, closeTo(720, 0.01));
 
     await tester.dragFrom(tester.getCenter(handle), const Offset(0, 80));
-    await tester.pumpAndSettle();
-    final midDown = tester.getSize(sheet).height;
-    expect(midDown, greaterThan(590));
-    expect(midDown, lessThan(700));
-
-    await tester.dragFrom(tester.getCenter(handle), const Offset(0, 160));
     await tester.pumpAndSettle();
     expect(tester.getSize(sheet).height, closeTo(560, 0.01));
 
@@ -337,6 +470,60 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AppSheet), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('标题栏拒绝横向起手的拖动，下一次纵拖仍可展开并点击关闭', (tester) async {
+    await _openSheet(
+      tester,
+      title: '面板标题',
+      child: const SingleChildScrollView(
+        child: SizedBox(width: double.infinity, height: 1800),
+      ),
+    );
+    final sheet = find.byType(AppSheet);
+    final title = find.text('面板标题');
+    final gesture = await tester.startGesture(tester.getCenter(title));
+    await gesture.moveBy(const Offset(60, -30));
+    await gesture.moveBy(const Offset(0, -80));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(tester.getSize(sheet).height, closeTo(560, 0.01));
+
+    await tester.drag(title, const Offset(0, -80));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(sheet).height, closeTo(720, 0.01));
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+  });
+
+  testWidgets('避让键盘时标题栏不偏移，减少动画下拖动标题栏立即展开和收起', (tester) async {
+    await _openSheet(
+      tester,
+      title: '面板标题',
+      avoidKeyboard: true,
+      reducedMotion: true,
+      child: const SingleChildScrollView(
+        child: SizedBox(width: double.infinity, height: 1800),
+      ),
+    );
+    final header = find.byType(AppSheetHeader);
+    final body = find.byType(SingleChildScrollView);
+    final initial = tester.getRect(header);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 240);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(header), initial);
+    expect(tester.getRect(body).bottom, closeTo(560, 0.01));
+
+    await tester.drag(header, const Offset(0, -80));
+    await tester.pump();
+    expect(tester.getRect(header).top, closeTo(initial.top - 160, 0.01));
+    expect(tester.getRect(body).bottom, closeTo(560, 0.01));
+
+    await tester.drag(header, const Offset(0, 80));
+    await tester.pump();
+    expect(tester.getRect(header), initial);
+    expect(tester.getRect(body).bottom, closeTo(560, 0.01));
   });
 
   testWidgets('既有固定高度参数仍然扩展到指定比例', (tester) async {

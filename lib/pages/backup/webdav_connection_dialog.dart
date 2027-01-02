@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../backup/webdav_config.dart';
 import '../../l10n/app_localizations.dart';
+import '../../theme/app_glyph.dart';
 import '../../theme/app_spacing.dart';
+import '../../theme/ink_theme.dart';
 import '../../utils/dialog_width.dart';
 import 'backup_labels.dart';
 
@@ -95,20 +97,27 @@ class _WebDavConnectionDialogState extends State<WebDavConnectionDialog> {
         setState(() => _confirming = true);
         final accepted = await showDialog<bool>(
           context: context,
-          builder: (context) => AlertDialog(
-            title: Text(l10n.backupHttpWarningTitle),
-            content: Text(l10n.backupHttpWarning),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: Text(l10n.cancelButton),
+          builder: (context) {
+            final ink = InkTheme.maybeOf(context);
+            return AlertDialog(
+              title: Text(l10n.backupHttpWarningTitle),
+              content: Text(
+                l10n.backupHttpWarning,
+                style: ink == null ? null : TextStyle(color: ink.warning),
               ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(l10n.backupAcceptRisk),
-              ),
-            ],
-          ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: Text(l10n.cancelButton),
+                ),
+                FilledButton(
+                  style: ink?.dangerButtonStyle,
+                  onPressed: () => Navigator.pop(context, true),
+                  child: Text(l10n.backupAcceptRisk),
+                ),
+              ],
+            );
+          },
         );
         if (!mounted) return;
         setState(() => _confirming = false);
@@ -127,6 +136,7 @@ class _WebDavConnectionDialogState extends State<WebDavConnectionDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final ink = InkTheme.maybeOf(context);
     final presets = [
       (
         label: l10n.backupWebDavPresetJianguoyun,
@@ -142,6 +152,10 @@ class _WebDavConnectionDialogState extends State<WebDavConnectionDialog> {
           width: dialogContentWidth(context, 480),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            // 漫绘使用完整描边，给浮动标签留出与上一行底边的间距。
+            spacing: ink == null
+                ? 0
+                : MediaQuery.textScalerOf(context).scale(AppSpacing.md),
             children: [
               TextFormField(
                 controller: _server,
@@ -157,7 +171,7 @@ class _WebDavConnectionDialogState extends State<WebDavConnectionDialog> {
                   hintText: 'https://example.com/dav/',
                   suffixIcon: PopupMenuButton<String>(
                     tooltip: l10n.backupWebDavPresetTitle,
-                    icon: const Icon(Icons.arrow_drop_down),
+                    icon: const Icon(AppGlyph.arrowDropDown),
                     onSelected: _fillServer,
                     itemBuilder: (context) => [
                       for (final preset in presets)
@@ -217,7 +231,7 @@ class _WebDavConnectionDialogState extends State<WebDavConnectionDialog> {
                 ),
               ),
               if (_error case final error?) ...[
-                const SizedBox(height: AppSpacing.md),
+                if (ink == null) const SizedBox(height: AppSpacing.md),
                 Text(
                   error,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(

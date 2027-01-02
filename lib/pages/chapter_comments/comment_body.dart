@@ -37,6 +37,27 @@ extension _ChapterCommentBody on _ChapterCommentsSheetState {
     );
   }
 
+  Widget _buildCommentCard(
+    BuildContext context,
+    ChapterCommentDisplayEntry entry, {
+    bool compact = false,
+  }) {
+    return _CommentCard(
+      entry: entry,
+      relativeTime: TimeFormat.relativeOf(
+        entry.createAt,
+        AppLocalizations.of(context)!,
+      ),
+      compact: compact,
+      showAvatar: _showUserAvatar,
+      showUserName: _showUserName,
+      showCommentTime: _showCommentTime,
+      spoilerIds: _aiSettings.spoilerAnalysis ? _spoilerIds : const {},
+      onLongPress: _showCommentActionMenu,
+      onTapMerged: _showMergedCommentUsersDialog,
+    );
+  }
+
   Widget _buildBody(BuildContext context, ColorScheme cs, TextTheme tt) {
     final l10n = AppLocalizations.of(context)!;
     if (_loading && _comments.isEmpty) {
@@ -57,7 +78,7 @@ extension _ChapterCommentBody on _ChapterCommentsSheetState {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.forum_outlined, size: 40, color: cs.onSurfaceVariant),
+              Icon(AppGlyph.comments, size: 40, color: cs.onSurfaceVariant),
               const SizedBox(height: AppSpacing.md),
               Text(
                 l10n.chapterCommentsLoadFailed,
@@ -87,7 +108,7 @@ extension _ChapterCommentBody on _ChapterCommentsSheetState {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.forum_outlined, size: 40, color: cs.onSurfaceVariant),
+            Icon(AppGlyph.comments, size: 40, color: cs.onSurfaceVariant),
             const SizedBox(height: AppSpacing.md),
             Text(
               l10n.chapterCommentsEmptyTitle,
@@ -126,21 +147,7 @@ extension _ChapterCommentBody on _ChapterCommentsSheetState {
               return footer;
             }
 
-            final entry = entries[dataIndex];
-            return _CommentCard(
-              entry: entry,
-              relativeTime: TimeFormat.relativeOf(
-                entry.createAt,
-                AppLocalizations.of(context)!,
-              ),
-              showAvatar: _showUserAvatar,
-              showUserName: _showUserName,
-              showCommentTime: _showCommentTime,
-              spoilerIds: _aiSettings.spoilerAnalysis ? _spoilerIds : const {},
-              onLongPress: (entry, position) =>
-                  _showCommentActionMenu(entry, position),
-              onTapMerged: (entry) => _showMergedCommentUsersDialog(entry),
-            );
+            return _buildCommentCard(context, entries[dataIndex]);
           },
         ),
       );
@@ -180,23 +187,10 @@ extension _ChapterCommentBody on _ChapterCommentsSheetState {
                     for (var i = 0; i < row.items.length; i++) ...[
                       SizedBox(
                         width: row.items[i].width,
-                        child: _CommentCard(
-                          entry: row.items[i].entry,
-                          relativeTime: TimeFormat.relativeOf(
-                            row.items[i].entry.createAt,
-                            AppLocalizations.of(context)!,
-                          ),
+                        child: _buildCommentCard(
+                          context,
+                          row.items[i].entry,
                           compact: true,
-                          showAvatar: _showUserAvatar,
-                          showUserName: _showUserName,
-                          showCommentTime: _showCommentTime,
-                          spoilerIds: _aiSettings.spoilerAnalysis
-                              ? _spoilerIds
-                              : const {},
-                          onLongPress: (entry, position) =>
-                              _showCommentActionMenu(entry, position),
-                          onTapMerged: (entry) =>
-                              _showMergedCommentUsersDialog(entry),
                         ),
                       ),
                       if (i != row.items.length - 1)

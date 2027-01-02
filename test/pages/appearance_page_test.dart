@@ -2,18 +2,40 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kira/l10n/app_localizations.dart';
 import 'package:kira/models/theme_settings.dart';
 import 'package:kira/models/user_manager.dart';
 import 'package:kira/pages/appearance_page.dart';
+import 'package:kira/theme/ink_theme.dart';
 import 'package:kira/utils/font_manager.dart';
+import 'package:kira/widgets/ink_settings.dart';
 import 'package:kira/widgets/select_tile.dart';
+import 'package:kira/widgets/setting_search_target.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import '../test_helpers.dart';
+
+class _RejectStyle extends InMemorySharedPreferencesStore {
+  _RejectStyle() : super.empty();
+
+  bool throwError = false;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (key != 'flutter.interface_style') {
+      return super.setValue(valueType, key, value);
+    }
+    if (throwError) {
+      throw PlatformException(code: 'write_error', message: '磁盘空间不足');
+    }
+    return false;
+  }
+}
 
 class _Paths extends PathProviderPlatform {
   _Paths(this.path);
@@ -132,6 +154,35 @@ Future<void> _openMenu(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Widget _followStyle(BuildContext context, Widget? child) {
+  final settings = UserManager().theme;
+  return ListenableBuilder(
+    listenable: settings,
+    builder: (context, _) {
+      final base = settings.themeMode == ThemeMode.dark
+          ? ThemeData.dark()
+          : ThemeData.light();
+      return Theme(
+        data: settings.interfaceStyle == InterfaceStyle.ink
+            ? InkTheme.apply(base)
+            : base,
+        child: child!,
+      );
+    },
+  );
+}
+
+Future<void> _selectStyle(WidgetTester tester, String label) async {
+  if (UserManager().theme.interfaceStyle == InterfaceStyle.standard) {
+    await tester.tap(find.byType(SelectTile<InterfaceStyle>));
+    await tester.pumpAndSettle();
+  } else {
+    expect(find.byType(SelectTile<InterfaceStyle>), findsNothing);
+  }
+  await tester.tap(find.text(label).last);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _tick(WidgetTester tester, [int seconds = 1]) async {
   await tester.pump(Duration(seconds: seconds));
   await tester.pump();
@@ -174,7 +225,172 @@ void main() {
     directory.deleteSync(recursive: true);
   });
 
+  testWidgets(
+    'desktop font visibility follows the native host, not target override',
+    (tester) async {
+      await tester.pumpWidget(
+        wrapWithApp(const AppearancePage(), wrapInScaffold: false),
+      );
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => FontManager().listDownloadedFonts());
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(AppearancePage)),
+      )!;
+      final nativeDesktop =
+          Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+      expect(
+        find.text(l10n.appearanceDesktopFont),
+        nativeDesktop ? findsOneWidget : findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.android}),
+  );
+
   for (final size in [const Size(420, 900), const Size(1024, 850)]) {
+    for (final dynamicColor in [false, true]) {
+      testWidgets('界面风格保留原配色和其他外观设置 $size dynamic=$dynamicColor', (
+        tester,
+      ) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final theme = UserManager().theme;
+        await theme.setUseDynamicColor(dynamicColor);
+        await theme.setAmoledDark(true);
+        await theme.setThemeVariant(DynamicSchemeVariant.vibrant);
+        await theme.setCustomThemeColor(const Color(0xff9142a9));
+        await theme.setCardShadowElevation(3.5);
+        final prefs = await SharedPreferences.getInstance();
+        final previous = {
+          for (final key in prefs.getKeys()) key: prefs.get(key),
+        };
+        await tester.pumpWidget(
+          wrapWithApp(
+            const SettingSearchScope(
+              targetId: 'appearance.appearanceInterfaceStyle',
+              child: AppearancePage(),
+            ),
+            builder: _followStyle,
+            wrapInScaffold: false,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.runAsync(() => FontManager().listDownloadedFonts());
+        Finder anchor(String key) => find.byWidgetPredicate(
+          (widget) =>
+              widget is SettingAnchor &&
+              widget.id == 'appearance.appearance$key',
+        );
+        expect(
+          find.byKey(
+            const ValueKey(
+              'setting-highlight-appearance.appearanceInterfaceStyle',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester.getTopLeft(find.text('界面风格')).dy,
+          lessThan(tester.getTopLeft(find.text('主题模式')).dy),
+        );
+        expect(find.text('默认'), findsOneWidget);
+        void expectStandard() {
+          for (final key in ['DynamicColor', 'AmoledDark', 'CardShadowSize']) {
+            expect(anchor(key), findsOneWidget, reason: key);
+          }
+          for (final key in ['ThemeStyle', 'ThemeColor']) {
+            expect(
+              anchor(key),
+              dynamicColor ? findsNothing : findsOneWidget,
+              reason: key,
+            );
+          }
+          expect(
+            tester
+                .widget<SwitchListTile>(
+                  find.widgetWithText(SwitchListTile, '动态颜色'),
+                )
+                .value,
+            dynamicColor,
+          );
+          expect(
+            tester
+                .widget<SwitchListTile>(
+                  find.widgetWithText(SwitchListTile, 'AMOLED 纯黑模式'),
+                )
+                .value,
+            isTrue,
+          );
+        }
+
+        expectStandard();
+        final pageState = tester.state(find.byType(AppearancePage));
+        final previousLogo = theme.logoIndex;
+        await _selectStyle(tester, '漫绘');
+        expect(tester.state(find.byType(AppearancePage)), same(pageState));
+        expect(theme.logoIndex, previousLogo);
+        expect(theme.interfaceStyle, InterfaceStyle.ink);
+        expect(find.text('漫绘'), findsOneWidget);
+        expect(prefs.getString('interface_style'), 'ink');
+        for (final key in [
+          'ThemeStyle',
+          'ThemeColor',
+          'DynamicColor',
+          'AmoledDark',
+          'CardShadowSize',
+        ]) {
+          expect(anchor(key), findsNothing, reason: key);
+        }
+        for (final key in [
+          'InterfaceStyle',
+          'ThemeMode',
+          'DarkCoverBrightness',
+          'AppFont',
+          'TextScale',
+          'ReduceMotionTitle',
+          'BottomNavLabelMode',
+        ]) {
+          expect(anchor(key), findsOneWidget, reason: key);
+        }
+        expect(find.byType(InkSettingsGroup), findsNWidgets(4));
+        expect(find.byType(SelectTile<ThemeMode>), findsNothing);
+        for (final (mode, label) in [
+          (ThemeMode.light, '浅色'),
+          (ThemeMode.dark, '深色'),
+          (ThemeMode.system, '系统'),
+        ]) {
+          await tester.tap(find.text(label));
+          await tester.pumpAndSettle();
+          expect(theme.themeMode, mode);
+          expect(
+            tester
+                .widget<SegmentedButton<ThemeMode>>(
+                  find.byType(SegmentedButton<ThemeMode>),
+                )
+                .selected,
+            {mode},
+          );
+          expect(theme.interfaceStyle, InterfaceStyle.ink);
+        }
+        await _selectStyle(tester, '默认');
+        expect(tester.state(find.byType(AppearancePage)), same(pageState));
+        expect(theme.logoIndex, previousLogo);
+        expectStandard();
+        expect(theme.interfaceStyle, InterfaceStyle.standard);
+        expect(theme.themeVariant, DynamicSchemeVariant.vibrant);
+        expect(theme.customThemeColor, const Color(0xff9142a9));
+        expect(theme.cardShadowElevation, 3.5);
+        expect(prefs.getString('interface_style'), 'default');
+        for (final entry in previous.entries) {
+          expect(prefs.get(entry.key), entry.value, reason: entry.key);
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    }
+
     testWidgets(
       'iOS keeps manual themes visible with a restored dynamic-color preference at $size',
       (tester) async {
@@ -217,6 +433,165 @@ void main() {
       variant: const TargetPlatformVariant({TargetPlatform.iOS}),
     );
   }
+
+  testWidgets('界面风格写入失败后保持原选择并显示实际原因', (tester) async {
+    final platform = _RejectStyle();
+    SharedPreferencesStorePlatform.instance = platform;
+    await tester.pumpWidget(
+      wrapWithApp(const AppearancePage(), wrapInScaffold: false),
+    );
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => FontManager().listDownloadedFonts());
+    await _selectStyle(tester, '漫绘');
+    expect(find.text('无法保存界面风格：写入本地设置失败'), findsOneWidget);
+    expect(find.text('默认'), findsOneWidget);
+    expect(UserManager().theme.interfaceStyle, InterfaceStyle.standard);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    platform.throwError = true;
+    await _selectStyle(tester, '漫绘');
+    expect(find.text('无法保存界面风格：磁盘空间不足'), findsOneWidget);
+    expect(find.text('默认'), findsOneWidget);
+    expect(
+      (await SharedPreferences.getInstance()).containsKey('interface_style'),
+      isFalse,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('漫绘小样切回默认失败时保留漫绘选中状态和实际错误', (tester) async {
+    final theme = UserManager().theme;
+    await theme.setInterfaceStyle(InterfaceStyle.ink);
+    final platform = _RejectStyle()..throwError = true;
+    SharedPreferencesStorePlatform.instance = platform;
+    await tester.pumpWidget(
+      wrapWithApp(
+        const AppearancePage(),
+        builder: _followStyle,
+        wrapInScaffold: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => FontManager().listDownloadedFonts());
+    await _selectStyle(tester, '默认');
+    expect(theme.interfaceStyle, InterfaceStyle.ink);
+    expect(find.text('无法保存界面风格：磁盘空间不足'), findsOneWidget);
+    expect(tester.getSemantics(find.text('漫绘')), isSemantics(isSelected: true));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('默认风格可以单独选读书猫，不改变界面风格', (tester) async {
+    final user = UserManager();
+    await tester.pumpWidget(
+      wrapWithApp(const AppearancePage(), wrapInScaffold: false),
+    );
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => FontManager().listDownloadedFonts());
+    final cat = find.image(const AssetImage('assets/ic_launcher_ink.png'));
+    await tester.ensureVisible(cat);
+    await tester.pumpAndSettle();
+    await tester.tap(cat);
+    await tester.pumpAndSettle();
+    expect(user.logoIndex, ThemeSettings.inkLogoIndex);
+    expect(user.theme.interfaceStyle, InterfaceStyle.standard);
+    expect(user.appLogoPath, 'assets/ic_launcher_ink.png');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('漫绘 320 深色大字搜索定位到亮度，滑动保存且导航栏联动', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 740);
+    addTearDown(tester.view.reset);
+    final user = UserManager();
+    await user.theme.setInterfaceStyle(InterfaceStyle.ink);
+    await user.setThemeMode(ThemeMode.dark);
+    await user.theme.setFloatingNavEnabled(false);
+    await user.setBottomNavLabelMode(BottomNavLabelMode.always);
+    const id = 'appearance.appearanceDarkCoverBrightness';
+    await tester.pumpWidget(
+      wrapWithApp(
+        const SettingSearchScope(targetId: id, child: AppearancePage()),
+        wrapInScaffold: false,
+        builder: (context, child) => MediaQuery.withClampedTextScaling(
+          minScaleFactor: 2.5,
+          child: _followStyle(context, child),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => FontManager().listDownloadedFonts());
+    final target = find.byKey(const ValueKey('setting-highlight-$id'));
+    final slider = find.descendant(of: target, matching: find.byType(Slider));
+    expect(slider.hitTestable(), findsOneWidget);
+    expect(find.text('字体与动效'), findsOneWidget);
+    expect(find.text('应用字体'), findsOneWidget);
+    expect(find.text('应用图标'), findsOneWidget);
+    expect(find.text('屏幕刷新率'), findsOneWidget);
+    expect(find.text('导航栏'), findsOneWidget);
+    expect(tester.widget<Slider>(slider).divisions, 18);
+    await tester.tapAt(tester.getCenter(slider));
+    await tester.pumpAndSettle();
+    expect(user.darkModeCoverBrightness, closeTo(.55, .001));
+    expect(find.text('55%'), findsOneWidget);
+    expect(
+      (await SharedPreferences.getInstance()).getDouble(
+        'dark_mode_cover_brightness',
+      ),
+      closeTo(.55, .001),
+    );
+    for (final label in ['减少动画', '悬浮导航栏']) {
+      final tile = find.widgetWithText(ListTile, label);
+      await tester.ensureVisible(tile);
+      await tester.pumpAndSettle();
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+    }
+    expect(user.theme.reduceMotion, isTrue);
+    expect(user.theme.floatingNavEnabled, isTrue);
+    expect(user.bottomNavLabelMode, BottomNavLabelMode.selectedOnly);
+    for (final label in ['选中时显示', '自动 · 60Hz', '漫画']) {
+      final text = find.text(label);
+      expect(text, findsOneWidget);
+      final paragraph = tester.renderObject<RenderParagraph>(text);
+      expect(paragraph.didExceedMaxLines, isFalse, reason: label);
+      expect(
+        paragraph.size.height,
+        greaterThanOrEqualTo(
+          paragraph.getMaxIntrinsicHeight(paragraph.size.width),
+        ),
+        reason: label,
+      );
+    }
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('繁体界面可在独立的 widget 测试中切换和重载', (tester) async {
+    final theme = UserManager().theme;
+    await theme.setInterfaceStyle(InterfaceStyle.ink);
+    await tester.pumpWidget(
+      wrapWithApp(
+        const AppearancePage(),
+        builder: _followStyle,
+        locale: const Locale.fromSubtags(
+          languageCode: 'zh',
+          scriptCode: 'Hant',
+        ),
+        wrapInScaffold: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => FontManager().listDownloadedFonts());
+    expect(find.text('介面風格'), findsOneWidget);
+    expect(find.text('漫繪'), findsOneWidget);
+    await _selectStyle(tester, '預設');
+    expect(theme.interfaceStyle, InterfaceStyle.standard);
+    expect(find.text('預設'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('全局文字缩放以百分比显示，保留原范围与步长', (tester) async {
     final semantics = tester.ensureSemantics();
@@ -592,6 +967,45 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  testWidgets('搜索定位导航排序，隐藏轻小说后按可见顺序重排并保存', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 900);
+    addTearDown(tester.view.reset);
+    final user = UserManager();
+    await user.theme.setShowNovel(false);
+    const id = 'appearance.appearanceNavOrder';
+    await tester.pumpWidget(
+      wrapWithApp(
+        const SettingSearchScope(targetId: id, child: AppearancePage()),
+        wrapInScaffold: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => FontManager().listDownloadedFonts());
+    final preview = find.descendant(
+      of: find.byKey(const ValueKey('setting-highlight-$id')),
+      matching: find.byType(ReorderableListView),
+    );
+    expect(preview.hitTestable(), findsOneWidget);
+    final list = tester.widget<ReorderableListView>(preview);
+    expect(list.scrollDirection, Axis.horizontal);
+    expect(list.itemCount, 4);
+    expect(find.byKey(const ValueKey('novel')), findsNothing);
+    expect(user.navOrder, ThemeSettings.defaultNavOrder);
+
+    list.onReorderItem!(0, 2);
+    await tester.pumpAndSettle();
+    // 预览只传可见项，store 在漫画后补回隐藏的轻小说。
+    const order = ['search', 'bookshelf', 'comic', 'novel', 'profile'];
+    expect(user.navOrder, order);
+    expect(
+      (await SharedPreferences.getInstance()).getStringList('nav_order'),
+      order,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('非悬浮底栏允许始终显示文字且不提示降级', (tester) async {
     final user = UserManager();

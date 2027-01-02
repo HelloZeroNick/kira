@@ -5,7 +5,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
-import 'package:material3_expressive_loading_indicator/material3_expressive_loading_indicator.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../api/api_client.dart';
@@ -13,10 +12,9 @@ import '../l10n/app_localizations.dart';
 import '../models/secure_credential_store.dart';
 import '../models/user_manager.dart';
 import '../repositories/novel_repository.dart';
-import '../theme/app_icon_sizes.dart';
-import '../theme/app_radius.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_spacing.dart';
-import '../theme/app_status_colors.dart';
+import '../theme/ink_theme.dart';
 import '../utils/app_logger.dart';
 import '../utils/app_storage.dart';
 import '../utils/font_manager.dart';
@@ -24,7 +22,11 @@ import '../utils/novel_illustration_cache.dart';
 import '../utils/reading_history.dart';
 import '../utils/settings_reload.dart';
 import '../utils/toast.dart';
+import '../widgets/app_back_button.dart';
+import '../widgets/app_expansion_arrow.dart';
+import '../widgets/app_loading_indicator.dart';
 import '../widgets/setting_search_target.dart';
+import '../widgets/warning_banner.dart';
 
 part 'cache_management/cache_models.dart';
 part 'cache_management/entry_format.dart';
@@ -207,6 +209,7 @@ class _CacheManagementPageState extends State<CacheManagementPage> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
+            style: InkTheme.maybeOf(ctx)?.dangerButtonStyle,
             child: Text(l10n.deleteButton),
           ),
         ],
@@ -270,6 +273,7 @@ class _CacheManagementPageState extends State<CacheManagementPage> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: AppBackButton.implied(context),
         title: Text(
           _selectionMode
               ? l10n.cacheSelectedCards(_selectedSectionIds.length)
@@ -279,31 +283,28 @@ class _CacheManagementPageState extends State<CacheManagementPage> {
           if (_selectionMode)
             IconButton(
               tooltip: l10n.cacheDeleteSelectedCardsTooltip,
+              color: InkTheme.maybeOf(context)?.danger,
               onPressed: _selectedSectionIds.isEmpty
                   ? null
                   : _deleteSelectedSections,
-              icon: const Icon(Icons.delete_sweep_rounded),
+              icon: const Icon(AppGlyph.deleteSweepOutlined),
             ),
           IconButton(
             tooltip: _selectionMode
                 ? l10n.cacheExitMultiSelectTooltip
                 : l10n.cacheMultiSelectTooltip,
             onPressed: _loading ? null : _toggleSelectionMode,
-            icon: Icon(
-              _selectionMode
-                  ? Icons.check_box_rounded
-                  : Icons.check_box_outline_blank_rounded,
-            ),
+            icon: Icon(_selectionMode ? AppGlyph.checked : AppGlyph.unchecked),
           ),
           IconButton(
             tooltip: l10n.refreshButton,
             onPressed: _loading ? null : _loadEntries,
-            icon: const Icon(Icons.refresh_rounded),
+            icon: const Icon(AppGlyph.refresh),
           ),
         ],
       ),
       body: _loading
-          ? const Center(child: ExpressiveLoadingIndicator())
+          ? const Center(child: AppLoadingIndicator())
           : _error != null
           ? _ErrorView(error: _error!, onRetry: _loadEntries)
           : SettingsListView(
@@ -312,7 +313,7 @@ class _CacheManagementPageState extends State<CacheManagementPage> {
                 Card(
                   color: cs.surfaceBright,
                   child: ListTile(
-                    leading: const Icon(Icons.info_outline_rounded),
+                    leading: const Icon(AppGlyph.about),
                     title: Text(
                       l10n.cacheSummary(localTotal, _formatBytes(totalBytes)),
                     ),
@@ -343,7 +344,6 @@ class _CacheManagementPageState extends State<CacheManagementPage> {
                           section: section,
                           selectionMode: _selectionMode,
                           selected: _selectedSectionIds.contains(section.id),
-                          sizeLabel: _formatBytes(section.sizeBytes),
                           onToggleSelected: () =>
                               _toggleImageSectionSelected(section),
                           onClear: () => _deleteImageCacheSection(section),
@@ -373,7 +373,6 @@ class _CacheManagementPageState extends State<CacheManagementPage> {
                         selected: _selectedSectionIds.contains(
                           novelTextSection.id,
                         ),
-                        sizeLabel: _formatBytes(novelTextSection.sizeBytes),
                         onToggleSelected: () =>
                             _toggleNovelTextSectionSelected(novelTextSection),
                         onClear: () =>
@@ -397,11 +396,10 @@ class _CacheManagementPageState extends State<CacheManagementPage> {
                     padding: const EdgeInsets.only(bottom: 12),
                     child: SettingAnchor(
                       id: 'cache.cacheFontLabel',
-                      child: _FontCacheSectionCard(
+                      child: _FileCacheSectionCard.fonts(
                         section: fontSection,
                         selectionMode: _selectionMode,
                         selected: _selectedSectionIds.contains(fontSection.id),
-                        sizeLabel: _formatBytes(fontSection.sizeBytes),
                         onToggleSelected: () =>
                             _toggleFontSectionSelected(fontSection),
                         onClear: () => _deleteFontSection(fontSection),
@@ -419,35 +417,7 @@ class _CacheManagementPageState extends State<CacheManagementPage> {
                 ),
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    decoration: BoxDecoration(
-                      color: AppStatusColors.warning(
-                        cs,
-                      ).withValues(alpha: 0.12),
-                      borderRadius: AppRadius.mdR,
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.warning_amber_outlined,
-                          size: AppIconSize.lg,
-                          color: AppStatusColors.warning(cs),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: Text(
-                            l10n.cacheDataCacheWarning,
-                            style: tt.bodySmall?.copyWith(
-                              color: AppStatusColors.warning(cs),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  child: WarningBanner(message: l10n.cacheDataCacheWarning),
                 ),
                 if (_sections.isEmpty)
                   Card(
@@ -484,6 +454,7 @@ class _CacheManagementPageState extends State<CacheManagementPage> {
                                 trailing: Icon(section.category.icon),
                               )
                             : ExpansionTile(
+                                trailing: const AppExpansionArrow(),
                                 shape: const Border(),
                                 collapsedShape: const Border(),
                                 leading: Icon(section.category.icon),
@@ -539,9 +510,10 @@ class _CacheManagementPageState extends State<CacheManagementPage> {
                                         FilledButton.tonalIcon(
                                           onPressed: () =>
                                               _deleteCacheSection(section),
-                                          icon: const Icon(
-                                            Icons.delete_outline_rounded,
-                                          ),
+                                          style: InkTheme.maybeOf(
+                                            context,
+                                          )?.dangerButtonStyle,
+                                          icon: const Icon(AppGlyph.delete),
                                           label: Text(l10n.cacheClearButton),
                                         ),
                                       ],

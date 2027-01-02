@@ -1,5 +1,47 @@
 part of '../download_center_page.dart';
 
+List<Widget> _queueSelectionMark(
+  ColorScheme cs,
+  bool selected, {
+  double? size,
+}) => [
+  Icon(
+    selected ? AppGlyph.checkCircleFilled : AppGlyph.circle,
+    size: size,
+    color: selected ? cs.primary : cs.onSurfaceVariant,
+  ),
+  const SizedBox(width: AppSpacing.sm),
+];
+
+Widget _queueTaskHeading(
+  ColorScheme cs,
+  TextTheme tt, {
+  required String workName,
+  required String partName,
+  required Widget status,
+}) => Expanded(
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        workName,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: tt.labelMedium?.copyWith(color: cs.onSurfaceVariant),
+      ),
+      const SizedBox(height: AppSpacing.xs),
+      Text(
+        partName,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+      ),
+      const SizedBox(height: AppSpacing.xs),
+      status,
+    ],
+  ),
+);
+
 class _NovelQueueTaskCard extends StatelessWidget {
   const _NovelQueueTaskCard({
     required this.task,
@@ -41,7 +83,7 @@ class _NovelQueueTaskCard extends StatelessWidget {
     return Card(
       color: selected ? cs.primaryContainer : cs.surfaceBright,
       child: InkWell(
-        borderRadius: AppRadius.mdR,
+        borderRadius: AppRadius.resolve(context, AppRadius.mdR),
         onTap: selecting ? onToggleSelect : null,
         onLongPress: selecting ? null : onToggleSelect,
         child: Padding(
@@ -51,46 +93,19 @@ class _NovelQueueTaskCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  if (selecting) ...[
-                    Icon(
-                      selected
-                          ? Icons.check_circle
-                          : Icons.radio_button_unchecked,
-                      color: selected ? cs.primary : cs.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                  ],
+                  if (selecting) ..._queueSelectionMark(cs, selected),
                   _NovelTaskCover(task: task, colorScheme: cs),
                   const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          task.bookName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tt.labelMedium?.copyWith(
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          task.volumeName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tt.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          _statusText(l10n),
-                          style: tt.labelSmall?.copyWith(
-                            color: _statusColor(cs),
-                          ),
-                        ),
-                      ],
+                  _queueTaskHeading(
+                    cs,
+                    tt,
+                    workName: task.bookName,
+                    partName: task.volumeName,
+                    status: Text(
+                      _statusText(l10n),
+                      style: tt.labelSmall?.copyWith(
+                        color: _statusColor(context),
+                      ),
                     ),
                   ),
                   if (!selecting) ...[
@@ -101,18 +116,17 @@ class _NovelQueueTaskCard extends StatelessWidget {
                           : l10n.downloadPauseButton,
                       onPressed: canPause || canResume ? onTogglePause : null,
                       icon: Icon(
-                        canResume
-                            ? Icons.play_arrow_rounded
-                            : Icons.pause_rounded,
+                        canResume ? AppGlyph.play : AppGlyph.pauseRounded,
                       ),
                     ),
                     IconButton(
                       visualDensity: VisualDensity.compact,
                       tooltip: canRetry ? l10n.retryButton : l10n.deleteButton,
                       onPressed: canRetry ? onRetry : onDelete,
-                      icon: Icon(
-                        canRetry ? Icons.refresh : Icons.delete_outline,
-                      ),
+                      color: canRetry
+                          ? null
+                          : InkTheme.maybeOf(context)?.danger,
+                      icon: Icon(canRetry ? AppGlyph.refresh : AppGlyph.delete),
                     ),
                   ],
                 ],
@@ -125,7 +139,9 @@ class _NovelQueueTaskCard extends StatelessWidget {
                   task.error!,
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
-                  style: tt.labelSmall?.copyWith(color: cs.error),
+                  style: tt.labelSmall?.copyWith(
+                    color: InkTheme.maybeOf(context)?.ink ?? cs.error,
+                  ),
                 ),
               ],
               if (status == NovelDownloadStatus.downloading ||
@@ -161,14 +177,19 @@ class _NovelQueueTaskCard extends StatelessWidget {
     NovelDownloadStatus.needsRepair => l10n.novelDownloadNeedsRepair,
   };
 
-  Color _statusColor(ColorScheme cs) => switch (task.status) {
-    NovelDownloadStatus.completed => AppStatusColors.success(cs),
-    NovelDownloadStatus.partial => AppStatusColors.warning(cs),
+  Color _statusColor(BuildContext context) => switch (task.status) {
+    NovelDownloadStatus.completed => AppStatusColors.successOf(context),
+    NovelDownloadStatus.partial => AppStatusColors.warningOf(context),
     NovelDownloadStatus.failed ||
     NovelDownloadStatus.unauthorized ||
     NovelDownloadStatus.locked ||
-    NovelDownloadStatus.needsRepair => AppStatusColors.danger(cs),
-    _ => AppStatusColors.neutral(cs),
+    NovelDownloadStatus.needsRepair => AppStatusColors.danger(
+      Theme.of(context).colorScheme,
+    ),
+    NovelDownloadStatus.downloading =>
+      InkTheme.maybeOf(context)?.info ??
+          Theme.of(context).colorScheme.onSurfaceVariant,
+    _ => AppStatusColors.neutral(Theme.of(context).colorScheme),
   };
 }
 
@@ -182,13 +203,10 @@ class _NovelTaskCover extends StatelessWidget {
   Widget build(BuildContext context) {
     final placeholder = ColoredBox(
       color: colorScheme.surfaceContainerHighest,
-      child: Icon(
-        Icons.auto_stories_outlined,
-        color: colorScheme.onSurfaceVariant,
-      ),
+      child: Icon(AppGlyph.novel, color: colorScheme.onSurfaceVariant),
     );
     return ClipRRect(
-      borderRadius: AppRadius.smR,
+      borderRadius: AppRadius.resolve(context, AppRadius.smR),
       child: SizedBox(
         width: 48,
         height: 64,
@@ -221,6 +239,7 @@ class _BatchSummaryBanner extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final actionColor = InkTheme.maybeOf(context)?.ink ?? cs.onErrorContainer;
     return Material(
       color: cs.errorContainer,
       child: Padding(
@@ -232,7 +251,7 @@ class _BatchSummaryBanner extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(Icons.error_outline, size: 20, color: cs.onErrorContainer),
+            Icon(AppGlyph.errorOutline, size: 20, color: cs.onErrorContainer),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Text(
@@ -242,14 +261,14 @@ class _BatchSummaryBanner extends StatelessWidget {
             ),
             TextButton(
               onPressed: onRetry,
-              style: TextButton.styleFrom(foregroundColor: cs.onErrorContainer),
+              style: TextButton.styleFrom(foregroundColor: actionColor),
               child: Text(l10n.downloadBatchRetryAll),
             ),
             IconButton(
               onPressed: onDismiss,
-              icon: const Icon(Icons.close),
+              icon: const Icon(AppGlyph.close),
               iconSize: 18,
-              color: cs.onErrorContainer,
+              color: actionColor,
               tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
             ),
           ],
@@ -287,7 +306,7 @@ class _ComicQueueTaskCard extends StatelessWidget {
     return Card(
       color: selected ? cs.primaryContainer : cs.surfaceBright,
       child: InkWell(
-        borderRadius: AppRadius.mdR,
+        borderRadius: AppRadius.resolve(context, AppRadius.mdR),
         onTap: selecting ? onToggleSelect : null,
         onLongPress: selecting ? null : onToggleSelect,
         child: Padding(
@@ -297,41 +316,13 @@ class _ComicQueueTaskCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  if (selecting) ...[
-                    Icon(
-                      selected
-                          ? Icons.check_circle
-                          : Icons.radio_button_unchecked,
-                      size: 22,
-                      color: selected ? cs.primary : cs.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                  ],
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          task.comicName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tt.labelMedium?.copyWith(
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          task.chapterName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tt.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        _comicStatusLabel(context, cs, tt),
-                      ],
-                    ),
+                  if (selecting) ..._queueSelectionMark(cs, selected, size: 22),
+                  _queueTaskHeading(
+                    cs,
+                    tt,
+                    workName: task.comicName,
+                    partName: task.chapterName,
+                    status: _comicStatusLabel(context, cs, tt),
                   ),
                   if (!selecting) ...[
                     IconButton(
@@ -342,15 +333,16 @@ class _ComicQueueTaskCard extends StatelessWidget {
                           : l10n.downloadPauseButton,
                       icon: Icon(
                         task.status == ComicDownloadTaskStatus.paused
-                            ? Icons.play_arrow_rounded
-                            : Icons.pause_rounded,
+                            ? AppGlyph.play
+                            : AppGlyph.pauseRounded,
                       ),
                     ),
                     IconButton(
                       onPressed: onDelete,
                       visualDensity: VisualDensity.compact,
                       tooltip: l10n.deleteButton,
-                      icon: const Icon(Icons.delete_outline),
+                      color: InkTheme.maybeOf(context)?.danger,
+                      icon: const Icon(AppGlyph.delete),
                     ),
                   ],
                 ],
@@ -376,7 +368,12 @@ class _ComicQueueTaskCard extends StatelessWidget {
                           task.progress!.completed,
                           task.progress!.total,
                         ),
-                  style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+                  style: tt.labelSmall?.copyWith(
+                    color: task.progress!.failed > 0
+                        ? InkTheme.maybeOf(context)?.warning ??
+                              cs.onSurfaceVariant
+                        : cs.onSurfaceVariant,
+                  ),
                 ),
               ],
             ],
@@ -404,7 +401,7 @@ class _ComicQueueTaskCard extends StatelessWidget {
           )
         else
           Icon(
-            isPaused ? Icons.pause_circle_outline : Icons.schedule,
+            isPaused ? AppGlyph.pauseCircleOutline : AppGlyph.recent,
             size: 14,
             color: cs.onSurfaceVariant,
           ),
@@ -416,7 +413,9 @@ class _ComicQueueTaskCard extends StatelessWidget {
               ? l10n.pausedStatus
               : l10n.waitingStatus,
           style: tt.labelSmall?.copyWith(
-            color: isDownloading ? cs.primary : cs.onSurfaceVariant,
+            color: isDownloading
+                ? AppStatusColors.infoOf(context)
+                : cs.onSurfaceVariant,
           ),
         ),
       ],

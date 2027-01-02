@@ -9,9 +9,11 @@ import '../l10n/app_localizations.dart';
 import '../models/api_ordering.dart';
 import '../models/novel.dart';
 import '../providers/novel_providers.dart';
-import '../routing/app_router.dart';
+import '../routing/route_contracts.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_spacing.dart';
 import '../utils/screen_layout.dart';
+import '../widgets/app_back_button.dart';
 import '../widgets/back_to_top_button.dart';
 import '../widgets/error_retry_view.dart';
 import '../widgets/filter_chip_row.dart'
@@ -131,6 +133,7 @@ class _NovelFilterPageState extends ConsumerState<NovelFilterPage> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: AppBackButton.implied(context),
         title: Text(
           '$title · $label',
           maxLines: 1,
@@ -161,17 +164,19 @@ class _NovelFilterPageState extends ConsumerState<NovelFilterPage> {
                           AppSpacing.sm,
                         ),
                         child: FilterChipRow(
+                          illustrationSlot:
+                              'novel.filter.${widget.kind.name}.ordering',
                           options: [
                             FilterChipOption(
                               label: l10n.popularOrder,
                               value: ApiOrdering.popular,
-                              icon: Icons.whatshot,
+                              icon: AppGlyph.heat,
                               selected: _ordering == ApiOrdering.popular,
                             ),
                             FilterChipOption(
                               label: l10n.updateOrder,
                               value: ApiOrdering.datetimeUpdated,
-                              icon: Icons.schedule,
+                              icon: AppGlyph.recent,
                               selected:
                                   _ordering == ApiOrdering.datetimeUpdated,
                             ),
@@ -198,6 +203,7 @@ class _NovelFilterPageState extends ConsumerState<NovelFilterPage> {
                       SliverFillRemaining(
                         hasScrollBody: false,
                         child: NovelEmptyView(
+                          icon: AppGlyph.novel,
                           message: _isAuthor
                               ? l10n.rankingNoAuthorWorks
                               : l10n.rankingNoThemeWorks,

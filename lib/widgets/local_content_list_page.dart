@@ -2,19 +2,24 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:material3_expressive_loading_indicator/material3_expressive_loading_indicator.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../l10n/app_localizations.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
+import '../theme/ink_theme.dart';
 import '../utils/app_logger.dart';
 import '../utils/app_platform.dart';
 import '../utils/cover_brightness_filter.dart';
 import '../utils/download_manager.dart' show LocalComicEntry;
 import '../utils/folder_opener.dart';
+import '../utils/network_error.dart';
 import '../utils/toast.dart';
+import 'app_back_button.dart';
+import 'app_loading_indicator.dart';
 import 'cover_selection_badge.dart';
+import 'fab_frame.dart';
 
 /// Abstraction over local content entries for the list page.
 abstract class LocalContentEntry {
@@ -50,7 +55,7 @@ class ComicLocalContentEntry implements LocalContentEntry {
       : _entry.info.comic.pathWord;
 
   @override
-  IconData get fallbackIcon => Icons.broken_image_outlined;
+  IconData get fallbackIcon => AppGlyph.brokenCover;
 }
 
 class LocalContentListPage extends StatefulWidget {
@@ -122,6 +127,7 @@ class LocalContentListPage extends StatefulWidget {
 class _LocalContentListPageState extends State<LocalContentListPage> {
   final Set<String> _selectedPathWords = {};
   bool _selectionMode = false;
+  bool _deleting = false;
   bool _loading = true;
 
   bool get _canOpenDownloadFolder => FolderOpener.canOpenDownloadFolder(
@@ -220,39 +226,80 @@ class _LocalContentListPageState extends State<LocalContentListPage> {
   }
 
   Future<void> _deleteSelected() async {
-    if (_selectedPathWords.isEmpty) return;
-    final count = _selectedPathWords.length;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        final l10n = AppLocalizations.of(context)!;
-        return AlertDialog(
-          title: Text(widget.deleteDialogTitle),
-          content: Text(widget.deleteDialogContent(count)),
+    if (_deleting || _selectedPathWords.isEmpty) return;
+    // 弹窗打开期间及逐本删除时，管理器通知都可能改变页面上的选择。
+    final targets = Set<String>.unmodifiable(_selectedPathWords);
+    final l10n = AppLocalizations.of(context)!;
+    final title = widget.deleteDialogTitle;
+    final content = widget.deleteDialogContent(targets.length);
+    setState(() => _deleting = true);
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(title),
+          content: Text(content),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
               child: Text(l10n.cancelButton),
             ),
             FilledButton(
+              style: InkTheme.maybeOf(ctx)?.dangerButtonStyle,
               onPressed: () => Navigator.pop(ctx, true),
               child: Text(l10n.deleteButton),
             ),
           ],
-        );
-      },
-    );
-    if (confirmed != true) return;
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      await _deleteItems(targets, l10n);
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
 
-    await widget.deleteLocalItems(_selectedPathWords);
+  Future<void> _deleteItems(Set<String> targets, AppLocalizations l10n) async {
+    Object? failure;
+    try {
+      await widget.deleteLocalItems(targets);
+    } catch (error, stack) {
+      failure = error;
+      unawaited(
+        AppLogger.instance.recordWarning(
+          error,
+          stackTrace: stack,
+          source: 'local_content_list.delete',
+        ),
+      );
+    }
     if (!mounted) return;
+    // 按最终清单核对结果，既不依赖通知时序，也不把未删除的作品算作成功。
+    final remaining = widget
+        .getLocalItems()
+        .map((item) => item.pathWord)
+        .where(targets.contains)
+        .toSet();
+    final removed = targets.length - remaining.length;
     setState(() {
-      _selectedPathWords.clear();
-      _selectionMode = false;
+      _selectedPathWords
+        ..clear()
+        ..addAll(remaining);
+      _selectionMode = remaining.isNotEmpty;
     });
+    if (failure != null || remaining.isNotEmpty) {
+      final result = l10n.localDeleteResult(removed, remaining.length);
+      final detail = NetworkError.describe(failure, l10n: l10n);
+      showToast(
+        context,
+        detail.isEmpty ? result : '$result：$detail',
+        isError: true,
+      );
+      return;
+    }
     showToast(
       context,
-      '${widget.deleteToastPrefix}$count${widget.deleteToastSuffix}',
+      '${widget.deleteToastPrefix}$removed${widget.deleteToastSuffix}',
     );
   }
 
@@ -268,27 +315,41 @@ class _LocalContentListPageState extends State<LocalContentListPage> {
             style: Theme.of(context).textTheme.labelLarge,
           ),
         ),
-        IconButton(
-          onPressed: items.isEmpty ? null : () => _toggleSelectAll(items),
-          icon: const Icon(Icons.select_all),
-          tooltip: l10n.selectAll,
-        ),
-        IconButton(
-          onPressed: _selectedPathWords.isEmpty ? null : _deleteSelected,
-          icon: const Icon(Icons.delete_outline),
-          tooltip: l10n.deleteButton,
-        ),
-        IconButton(
-          onPressed: () => setState(() {
-            _selectionMode = false;
-            _selectedPathWords.clear();
-          }),
-          icon: const Icon(Icons.close),
-          tooltip: l10n.cancelButton,
-        ),
+        ..._selectionActions(items, l10n),
       ],
     );
   }
+
+  List<Widget> _selectionActions(
+    List<LocalContentEntry> items,
+    AppLocalizations l10n,
+  ) => [
+    IconButton(
+      onPressed: _deleting || items.isEmpty
+          ? null
+          : () => _toggleSelectAll(items),
+      icon: const Icon(AppGlyph.selectAll),
+      tooltip: l10n.selectAll,
+    ),
+    IconButton(
+      onPressed: _deleting || _selectedPathWords.isEmpty
+          ? null
+          : _deleteSelected,
+      icon: const Icon(AppGlyph.delete),
+      color: InkTheme.maybeOf(context)?.danger,
+      tooltip: l10n.deleteButton,
+    ),
+    IconButton(
+      onPressed: _deleting
+          ? null
+          : () => setState(() {
+              _selectionMode = false;
+              _selectedPathWords.clear();
+            }),
+      icon: const Icon(AppGlyph.close),
+      tooltip: l10n.cancelButton,
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -315,38 +376,42 @@ class _LocalContentListPageState extends State<LocalContentListPage> {
             unitLabel: widget.unitLabel,
             selected: selected,
             selectionMode: _selectionMode,
-            onTap: () {
-              if (_selectionMode) {
-                setState(() {
-                  if (selected) {
-                    _selectedPathWords.remove(pathWord);
-                  } else {
+            onTap: _deleting
+                ? null
+                : () {
+                    if (_selectionMode) {
+                      setState(() {
+                        if (selected) {
+                          _selectedPathWords.remove(pathWord);
+                        } else {
+                          _selectedPathWords.add(pathWord);
+                        }
+                        if (_selectedPathWords.isEmpty) _selectionMode = false;
+                      });
+                      return;
+                    }
+                    widget.onOpenDetail(context, pathWord);
+                  },
+            onLongPress: _deleting
+                ? null
+                : () => setState(() {
+                    _selectionMode = true;
                     _selectedPathWords.add(pathWord);
-                  }
-                  if (_selectedPathWords.isEmpty) _selectionMode = false;
-                });
-                return;
-              }
-              widget.onOpenDetail(context, pathWord);
-            },
-            onLongPress: () => setState(() {
-              _selectionMode = true;
-              _selectedPathWords.add(pathWord);
-            }),
+                  }),
           );
         },
       ),
     );
 
     final body = _loading
-        ? const Center(child: ExpressiveLoadingIndicator())
+        ? const Center(child: AppLoadingIndicator())
         : items.isEmpty
         ? Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  Icons.download_done_outlined,
+                  AppGlyph.downloadDone,
                   size: 56,
                   color: cs.onSurfaceVariant,
                 ),
@@ -400,6 +465,7 @@ class _LocalContentListPageState extends State<LocalContentListPage> {
       final l10n = AppLocalizations.of(context)!;
       // 选中态：叠加底部操作条（全选/删除/取消），并隐藏右下角悬浮按钮。
       if (_selectionMode) {
+        final ink = InkTheme.maybeOf(context);
         return Stack(
           children: [
             body,
@@ -408,8 +474,12 @@ class _LocalContentListPageState extends State<LocalContentListPage> {
               right: 16,
               bottom: 16,
               child: Material(
-                elevation: 6,
-                borderRadius: AppRadius.lgR,
+                elevation: ink == null ? 6 : 0,
+                shape: ink == null
+                    ? RoundedRectangleBorder(borderRadius: AppRadius.lgR)
+                    : RoundedRectangleBorder(
+                        side: BorderSide(color: ink.border, width: 2),
+                      ),
                 color: cs.surfaceContainerHigh,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -443,13 +513,15 @@ class _LocalContentListPageState extends State<LocalContentListPage> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                FloatingActionButton.extended(
-                  heroTag: '${widget.heroTagPrefix}_open_folder',
-                  onPressed: _openDownloadFolder,
-                  icon: const Icon(Icons.folder_open, size: 20),
-                  label: Text(
-                    l10n.openDownloadFolder,
-                    style: const TextStyle(fontSize: 13),
+                FabFrame(
+                  child: FloatingActionButton.extended(
+                    heroTag: '${widget.heroTagPrefix}_open_folder',
+                    onPressed: _openDownloadFolder,
+                    icon: const Icon(AppGlyph.folderOpen, size: 20),
+                    label: Text(
+                      l10n.openDownloadFolder,
+                      style: const TextStyle(fontSize: 13),
+                    ),
                   ),
                 ),
                 if (trailing != null) ...[
@@ -467,6 +539,7 @@ class _LocalContentListPageState extends State<LocalContentListPage> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: AppBackButton.implied(context),
         title: Text(
           _selectionMode
               ? l10n.selectedItems(_selectedPathWords.length)
@@ -475,30 +548,13 @@ class _LocalContentListPageState extends State<LocalContentListPage> {
         actions: [
           if (!_selectionMode && items.isNotEmpty)
             IconButton(
-              onPressed: () => setState(() => _selectionMode = true),
-              icon: const Icon(Icons.checklist),
+              onPressed: _deleting
+                  ? null
+                  : () => setState(() => _selectionMode = true),
+              icon: const Icon(AppGlyph.checklist),
               tooltip: l10n.batchManage,
             ),
-          if (_selectionMode) ...[
-            IconButton(
-              onPressed: items.isEmpty ? null : () => _toggleSelectAll(items),
-              icon: const Icon(Icons.select_all),
-              tooltip: l10n.selectAll,
-            ),
-            IconButton(
-              onPressed: _selectedPathWords.isEmpty ? null : _deleteSelected,
-              icon: const Icon(Icons.delete_outline),
-              tooltip: l10n.deleteButton,
-            ),
-            IconButton(
-              onPressed: () => setState(() {
-                _selectionMode = false;
-                _selectedPathWords.clear();
-              }),
-              icon: const Icon(Icons.close),
-              tooltip: l10n.cancelButton,
-            ),
-          ],
+          if (_selectionMode) ..._selectionActions(items, l10n),
         ],
       ),
       body: body,
@@ -511,8 +567,8 @@ class _LocalContentCard extends StatelessWidget {
   final String unitLabel;
   final bool selected;
   final bool selectionMode;
-  final VoidCallback onTap;
-  final VoidCallback onLongPress;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
 
   const _LocalContentCard({
     required this.entry,
@@ -528,16 +584,17 @@ class _LocalContentCard extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
     final coverPath = entry.coverPath;
+    final radius = AppRadius.resolve(context, AppRadius.lgR);
 
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: AppRadius.lgR,
+        borderRadius: radius,
         onTap: onTap,
         onLongPress: onLongPress,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            borderRadius: AppRadius.lgR,
+            borderRadius: radius,
             border: Border.all(
               color: selected ? cs.primary : Colors.transparent,
               width: 1.5,
@@ -550,7 +607,7 @@ class _LocalContentCard extends StatelessWidget {
                 child: Stack(
                   children: [
                     ClipRRect(
-                      borderRadius: AppRadius.lgR,
+                      borderRadius: radius,
                       child: SizedBox.expand(
                         child: coverPath != null && File(coverPath).existsSync()
                             ? CoverBrightnessFilter(

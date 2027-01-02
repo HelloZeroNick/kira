@@ -4,20 +4,23 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
-import 'package:material3_expressive_loading_indicator/material3_expressive_loading_indicator.dart';
 
 import '../../api/novel/novel_api.dart' show novelErrorMessage;
 import '../../l10n/app_localizations.dart';
 import '../../models/novel.dart';
 import '../../models/user_manager.dart';
+import '../../theme/app_glyph.dart';
 import '../../theme/app_spacing.dart';
+import '../../theme/ink_theme.dart';
 import '../../theme/reader_chrome.dart';
 import '../../utils/adaptive_motion.dart';
 import '../../utils/app_logger.dart';
 import '../../utils/reader_system_ui.dart';
+import '../../widgets/app_loading_indicator.dart';
 import '../../widgets/app_sheet.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../widgets/pinch_zoomable.dart';
+import '../../widgets/reader_toolbar.dart';
 import '../../widgets/settings_section.dart';
 import '../reader/reader_image_viewer.dart';
 import '../reader/reader_long_press_zoom.dart';
@@ -216,6 +219,7 @@ class _NovelReaderIllustrationsState extends State<NovelReaderIllustrations> {
       child: StatefulBuilder(
         builder: (context, updatePanel) {
           final l10n = AppLocalizations.of(context)!;
+          final ink = InkTheme.maybeOf(context);
           return SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -227,16 +231,16 @@ class _NovelReaderIllustrationsState extends State<NovelReaderIllustrations> {
                     children: [
                       SegmentedButton<bool>(
                         key: const ValueKey('novel-illustrations-mode'),
-                        showSelectedIcon: false,
+                        showSelectedIcon: ink != null,
                         segments: [
                           ButtonSegment(
                             value: false,
-                            icon: const Icon(Icons.view_day),
+                            icon: const Icon(AppGlyph.viewAgendaOutlined),
                             label: Text(l10n.readerScrollMode),
                           ),
                           ButtonSegment(
                             value: true,
-                            icon: const Icon(Icons.auto_stories),
+                            icon: const Icon(AppGlyph.openBook),
                             label: Text(l10n.readerPageMode),
                           ),
                         ],
@@ -249,21 +253,21 @@ class _NovelReaderIllustrationsState extends State<NovelReaderIllustrations> {
                       const SizedBox(height: AppSpacing.lg),
                       SegmentedButton<int>(
                         key: const ValueKey('novel-illustrations-direction'),
-                        showSelectedIcon: false,
+                        showSelectedIcon: ink != null,
                         segments: [
                           ButtonSegment(
                             value: 0,
-                            icon: const Icon(Icons.arrow_forward),
+                            icon: const Icon(AppGlyph.arrowRightAltRounded),
                             label: Text(l10n.readerLeftToRight),
                           ),
                           ButtonSegment(
                             value: 1,
-                            icon: const Icon(Icons.arrow_back),
+                            icon: const Icon(AppGlyph.back),
                             label: Text(l10n.readerRightToLeft),
                           ),
                           ButtonSegment(
                             value: 2,
-                            icon: const Icon(Icons.arrow_downward),
+                            icon: const Icon(AppGlyph.arrowDown),
                             label: Text(l10n.readerTopToBottom),
                           ),
                         ],
@@ -456,13 +460,11 @@ class _NovelReaderIllustrationsState extends State<NovelReaderIllustrations> {
     final bytes = result.bytes;
     if (!mounted || bytes == null) return;
     await Navigator.of(context).push(
-      PageRouteBuilder<void>(
-        pageBuilder: (_, _, _) => ReaderImageViewer(
-          imageBytes: bytes,
-          pageNumber: index + 1,
-          pageCount: widget.illustrations.length,
-        ),
-      ),
+      ReaderImageViewer(
+        imageBytes: bytes,
+        pageNumber: index + 1,
+        pageCount: widget.illustrations.length,
+      ).asRoute(),
     );
     if (!mounted) return;
     // Returning from the viewer preserves this gallery's chrome visibility.
@@ -532,6 +534,7 @@ class _NovelReaderIllustrationsState extends State<NovelReaderIllustrations> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
+    final bar = ReaderToolbarStyle.of(context);
     final textTheme = theme.textTheme.apply(
       bodyColor: ReaderChrome.onSurface,
       displayColor: ReaderChrome.onSurface,
@@ -552,7 +555,7 @@ class _NovelReaderIllustrationsState extends State<NovelReaderIllustrations> {
         },
         child: AnnotatedRegion<SystemUiOverlayStyle>(
           value: _toolbarVisible
-              ? ReaderChrome.systemUiToolbar
+              ? bar.systemUi(hasBottomBar: false)
               : ReaderChrome.systemUiImmersive,
           child: Dialog.fullscreen(
             backgroundColor: ReaderChrome.surface,
@@ -588,8 +591,9 @@ class _NovelReaderIllustrationsState extends State<NovelReaderIllustrations> {
                         ),
                         curve: adaptiveCurve(context, Curves.easeOutCubic),
                         offset: Offset(0, _toolbarVisible ? 0 : -1),
-                        child: ColoredBox(
-                          color: ReaderChrome.surface,
+                        child: ReaderToolbar(
+                          style: bar,
+                          top: true,
                           child: SafeArea(
                             bottom: false,
                             child: Padding(
@@ -608,19 +612,17 @@ class _NovelReaderIllustrationsState extends State<NovelReaderIllustrations> {
                                     tooltip: MaterialLocalizations.of(
                                       context,
                                     ).backButtonTooltip,
-                                    color: ReaderChrome.onSurface,
+                                    color: bar.foreground,
                                     onPressed: () =>
                                         Navigator.of(context).pop(),
-                                    icon: const Icon(Icons.arrow_back),
+                                    icon: const Icon(AppGlyph.back),
                                   ),
                                   const SizedBox(width: AppSpacing.sm),
                                   Expanded(
-                                    child: Text(
+                                    child: ReaderToolbarTitle(
                                       widget.volumeName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
                                       style: textTheme.labelMedium?.copyWith(
-                                        color: ReaderChrome.onSurfaceMuted,
+                                        color: bar.muted,
                                       ),
                                     ),
                                   ),
@@ -629,9 +631,9 @@ class _NovelReaderIllustrationsState extends State<NovelReaderIllustrations> {
                                       'novel-illustrations-settings',
                                     ),
                                     tooltip: l10n.readerSettingsTitle,
-                                    color: ReaderChrome.onSurface,
+                                    color: bar.foreground,
                                     onPressed: _showSettings,
-                                    icon: const Icon(Icons.settings_outlined),
+                                    icon: const Icon(AppGlyph.gear),
                                   ),
                                 ],
                               ),
@@ -680,14 +682,13 @@ class _IllustrationImage extends StatefulWidget {
 }
 
 class _IllustrationImageState extends State<_IllustrationImage> {
-  // Keep unloaded rows non-zero until decoding finishes, so a lazy list does
-  // not request every illustration while their intrinsic sizes are unknown.
-  Widget _placeholder(BuildContext context) => AspectRatio(
-    aspectRatio: 1,
-    child: Center(
-      child: ExpressiveLoadingIndicator(
-        color: Theme.of(context).colorScheme.primary,
-      ),
+  // 下载和首帧解码属于同一次加载；占位布局变化时复用指示器状态。
+  final _loadingKey = GlobalKey();
+
+  Widget _loading(BuildContext context) => Center(
+    child: AppLoadingIndicator.image(
+      key: _loadingKey,
+      color: Theme.of(context).colorScheme.primary,
     ),
   );
 
@@ -713,7 +714,7 @@ class _IllustrationImageState extends State<_IllustrationImage> {
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: ErrorRetryView(
-        icon: Icons.broken_image_outlined,
+        icon: AppGlyph.brokenCover,
         message: error == null
             ? l10n.novelReaderImageFailed
             : '${l10n.novelReaderImageFailed}：${novelErrorMessage(error)}',
@@ -731,7 +732,10 @@ class _IllustrationImageState extends State<_IllustrationImage> {
       initialData: widget.initialResult,
       builder: (context, snapshot) {
         final result = snapshot.data;
-        if (result == null) return _placeholder(context);
+        if (result == null) {
+          // 解码前预留高度，避免懒列表一次性请求所有插图。
+          return AspectRatio(aspectRatio: 1, child: _loading(context));
+        }
         final bytes = result.bytes;
         if (bytes == null) return _error(context, result.error);
         Offset? tapPosition;
@@ -761,13 +765,7 @@ class _IllustrationImageState extends State<_IllustrationImage> {
                 ? l10n.novelReaderIllustration
                 : widget.entry.name,
             frameBuilder: (context, child, frame, synchronous) =>
-                synchronous || frame != null
-                ? child
-                : Center(
-                    child: ExpressiveLoadingIndicator(
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
+                synchronous || frame != null ? child : _loading(context),
             errorBuilder: (context, error, stack) => _error(context, error),
           ),
         );

@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +10,12 @@ import 'package:kira/pages/home_page.dart';
 import 'package:kira/providers/repository_providers.dart';
 import 'package:kira/repositories/manga_home_repository.dart';
 import 'package:kira/routing/app_router.dart';
+import 'package:kira/theme/app_glyph.dart';
+import 'package:kira/theme/ink_theme.dart';
+import 'package:kira/utils/cover_brightness_filter.dart';
+import 'package:kira/widgets/app_hero.dart';
+import 'package:kira/widgets/comic_card_surface.dart';
+import 'package:kira/widgets/comic_hero_tags.dart';
 import 'package:kira/widgets/cover_image.dart';
 import 'package:kira/widgets/section_header.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,6 +23,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../test_helpers.dart';
 
 class _HomeRepository extends MangaHomeRepository {
+  @override
+  Future<MangaHomeData?> loadAFromCache() async => null;
+
+  @override
+  Future<MangaHomeData> loadA() async =>
+      const MangaHomeData(home: MangaHome(), ranking: []);
+
   final data = CopyMangaHomeData(
     home: CopyMangaHome(
       recComics: [Comic(name: '测试作品', pathWord: 'test', cover: '')],
@@ -128,6 +142,93 @@ void main() {
     await tester.pump();
     await tester.pump();
   }
+
+  for (final brightness in Brightness.values) {
+    testWidgets('漫绘 $brightness 首页专题入口使用纸面与墨线外框，不铺灰底', (tester) async {
+      final theme = InkTheme.apply(ThemeData(brightness: brightness));
+      final ink = theme.extension<InkTheme>()!;
+      await mount(tester, theme: theme);
+      final entry = tester.widget<Material>(
+        find
+            .ancestor(of: find.text('专题'), matching: find.byType(Material))
+            .first,
+      );
+      expect(entry.color, ink.paper);
+      expect(entry.shape, theme.cardTheme.shape);
+      final shape = entry.shape! as RoundedRectangleBorder;
+      expect(shape.borderRadius, BorderRadius.zero);
+      expect(shape.side.color, ink.border);
+      expect(shape.side.width, greaterThan(0));
+    });
+
+    testWidgets('默认 $brightness 首页专题入口保留原底色和圆角', (tester) async {
+      final theme = ThemeData(brightness: brightness);
+      await mount(tester, theme: theme);
+      final entry = tester.widget<Material>(
+        find
+            .ancestor(of: find.text('专题'), matching: find.byType(Material))
+            .first,
+      );
+      expect(entry.color, theme.colorScheme.surfaceBright);
+      expect(entry.borderRadius, BorderRadius.circular(12));
+      expect(entry.shape, isNull);
+    });
+
+    testWidgets('墨线 $brightness 首页切源前后保留纸面、描边、硬影和墨色图文', (tester) async {
+      final theme = InkTheme.apply(ThemeData(brightness: brightness));
+      final ink = theme.extension<InkTheme>()!;
+      await mount(tester, theme: theme);
+      final fab = find.byType(FloatingActionButton);
+      for (final source in ['拷贝', '热辣']) {
+        final label = find.descendant(of: fab, matching: find.text(source));
+        final icon = find.descendant(
+          of: fab,
+          matching: find.byIcon(AppGlyph.switchSource),
+        );
+        final material = find.descendant(
+          of: fab,
+          matching: find.byType(Material),
+        );
+        final surface = tester.widget<Material>(material);
+        expect(surface.color, ink.paper);
+        expect(
+          (surface.shape! as OutlinedBorder).side,
+          BorderSide(color: ink.border, width: 2),
+        );
+        final frame = tester.widget<DecoratedBox>(
+          find.ancestor(of: fab, matching: find.byType(DecoratedBox)).first,
+        );
+        expect((frame.decoration as BoxDecoration).boxShadow, [
+          BoxShadow(color: ink.shadow, offset: const Offset(3, 3)),
+        ]);
+        expect(
+          tester.getSize(fab).height,
+          greaterThanOrEqualTo(kMinInteractiveDimension),
+        );
+        expect(
+          tester.renderObject<RenderParagraph>(label).text.style?.color,
+          ink.ink,
+        );
+        expect(IconTheme.of(tester.element(icon)).color, ink.ink);
+        await tester.tap(fab);
+        await tester.pumpAndSettle();
+      }
+      expect(find.widgetWithText(FloatingActionButton, '拷贝'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('默认主题的首页切源按钮沿用原有 FAB 样式', (tester) async {
+    await mount(tester);
+    final button = tester.widget<FloatingActionButton>(
+      find.widgetWithText(FloatingActionButton, '拷贝'),
+    );
+    expect(button.backgroundColor, isNull);
+    expect(button.foregroundColor, isNull);
+    expect(button.shape, isNull);
+    expect(button.heroTag, 'home-source-switch');
+    expect(find.byIcon(AppGlyph.switchSource), findsOneWidget);
+  });
 
   for (final layout in [
     (size: const Size(1366, 1024), width: 1286.0, columns: 4),
@@ -385,6 +486,28 @@ void main() {
     expect(find.text('刷新失败：暂无可显示内容'), findsOneWidget);
     expect(find.text('重试'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('拷贝推荐横滑卡的 Hero 包含外框，封面按列宽绘制且飞行占位等大', (tester) async {
+    await mount(tester);
+
+    final heroFinder = find.byType(AppHero);
+    final hero = tester.widget<AppHero>(heroFinder);
+    expect(hero.tag, 'comicHero:copy-rec:test:0:cover');
+    expect(hero.createRectTween, ComicHeroTags.createRectTween);
+    final surface = hero.child as ComicCardSurface;
+    final filter = surface.child as CoverBrightnessFilter;
+    final image = filter.child as CoverImage;
+    expect(image.width, tester.getSize(heroFinder).width);
+    expect(image.height, double.infinity);
+
+    const size = Size(97.5, 152.25);
+    final placeholder =
+        hero.placeholderBuilder!(tester.element(heroFinder), size, hero.child)
+            as SizedBox;
+    expect(placeholder.width, size.width);
+    expect(placeholder.height, size.height);
+    expect(placeholder.child, isNull);
   });
 
   testWidgets(

@@ -10,6 +10,7 @@ import 'package:kira/models/chapter.dart';
 import 'package:kira/models/user_manager.dart';
 import 'package:kira/pages/reader/reader_long_press_zoom.dart';
 import 'package:kira/pages/reader_page.dart';
+import 'package:kira/theme/app_glyph.dart';
 import 'package:kira/utils/bookmark_store.dart';
 import 'package:kira/utils/double_page_layout.dart';
 import 'package:kira/utils/reading_history.dart';
@@ -302,7 +303,7 @@ void main() {
     await tester.tapAt(const Offset(400, 300));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.refresh));
+    await tester.tap(find.byIcon(AppGlyph.refresh));
     await tester.runAsync(() async {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     });
@@ -415,7 +416,7 @@ void main() {
     expect(wideBox.width, closeTo(viewport.width, 1));
   });
 
-  testWidgets('落单竖页按阅读方向贴边，另一侧留等宽空白', (tester) async {
+  testWidgets('横图前的落单竖页贴左，空白侧提示不拦截翻页', (tester) async {
     // 11 页 + 不启用「首图单独成页」：自然分组 [0,1] [2,3] [4,5] [6,7]…
     // 下标 5 是横向大图，解码后它独占一屏，下标 4 就成了落单的竖页。
     final contents = [
@@ -445,9 +446,16 @@ void main() {
     // 左到右阅读时贴在左边缘，右侧留空白。
     expect(loneBox.width, closeTo(400, 3));
     expect(loneOrigin.dx, closeTo(0, 3));
+    final hint = tester.getCenter(find.text('下一页是横图'));
+    expect(hint.dx, closeTo(600, 3));
+    await tester.tapAt(hint);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(_controller(tester).page, 3);
+    expect(tester.widget<Slider>(find.byType(Slider)).value, 6);
   });
 
-  testWidgets('右到左阅读时落单竖页贴在右边缘', (tester) async {
+  testWidgets('右到左阅读时落单竖页贴在右边缘，横图提示在左侧', (tester) async {
     final contents = [
       for (var i = 0; i < 11; i++) i == 5 ? _widePath : _portraitPath,
     ];
@@ -467,6 +475,45 @@ void main() {
     );
     // 800 宽的视口里占满右侧槽位：起点在 400 附近，左侧留空白。
     expect(loneOrigin.dx, closeTo(400, 3));
+    expect(tester.getCenter(find.text('下一页是横图')).dx, closeTo(200, 3));
+  });
+
+  testWidgets('横图紧接单独封面时不提示，横图、正常双页和章末落单也不提示', (tester) async {
+    // [封面] [横图] [竖页, 竖页] [章末竖页]。
+    await _openDoublePageReader(
+      tester,
+      chapters: {
+        'only': _chapter(
+          'only',
+          contents: [
+            _portraitPath,
+            _widePath,
+            _portraitPath,
+            _portraitPath,
+            _portraitPath,
+          ],
+        ),
+      },
+    );
+    await _settleImages(tester);
+    expect(find.text('下一页是横图'), findsNothing);
+    tester.widget<Slider>(find.byType(Slider)).onChanged!(5);
+    await _settleImages(tester);
+    expect(_controller(tester).page, 3);
+    expect(find.text('下一页是横图'), findsNothing);
+  });
+
+  testWidgets('当前页加载失败，即使下一页已确认为横图也不提示', (tester) async {
+    final missing = File('${_tempDirectory.path}/missing-portrait.png');
+    await _openDoublePageReader(
+      tester,
+      chapters: {
+        'only': _chapter('only', contents: [missing.absolute.path, _widePath]),
+      },
+      coverAlone: false,
+    );
+    await _settleImages(tester);
+    expect(find.text('下一页是横图'), findsNothing);
   });
 
   testWidgets('本地图片持续解析失败时不会反复重排', (tester) async {
@@ -642,7 +689,7 @@ void main() {
     await tester.tapAt(const Offset(400, 300));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.settings));
+    await tester.tap(find.byIcon(AppGlyph.gear));
     await tester.pumpAndSettle();
 
     final modeCard = find.byKey(const ValueKey('reader-mode-card'));
@@ -655,19 +702,25 @@ void main() {
       findsOneWidget,
     );
 
-    // 在「上到下」下开启双页模式：自动切左到右并将「上到下」置为不可用，且仅重建一次。
+    // 在「上到下」下开启双页模式：自动切右到左并将「上到下」置为不可用，且仅重建一次。
     await tester.tap(
       find.descendant(of: modeCard, matching: find.text('双页模式')),
     );
     await tester.pumpAndSettle();
 
     expect(user.readerDoublePage, isTrue);
-    expect(user.readerScrollDirection, 0);
+    expect(user.readerScrollDirection, 1);
+    expect(
+      (await SharedPreferences.getInstance()).getInt('reader_scroll_direction'),
+      1,
+    );
+    expect(tester.widget<PageView>(find.byType(PageView)).reverse, isTrue);
     final directionButton = tester.widget<SegmentedButton<int>>(
       find
           .descendant(of: modeCard, matching: find.byType(SegmentedButton<int>))
           .last,
     );
+    expect(directionButton.selected, {1});
     final topToBottomSegment = directionButton.segments.firstWhere(
       (s) => s.value == 2,
     );

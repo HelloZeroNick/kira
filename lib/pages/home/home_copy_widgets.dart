@@ -59,7 +59,7 @@ class _CopyCollapsibleSectionState extends State<_CopyCollapsibleSection> {
         children: [
           Material(
             color: _expanded ? Colors.transparent : cs.surfaceBright,
-            borderRadius: AppRadius.mdR,
+            borderRadius: AppRadius.resolve(context, AppRadius.mdR),
             clipBehavior: Clip.antiAlias,
             child: Semantics(
               expanded: _expanded,
@@ -79,10 +79,7 @@ class _CopyCollapsibleSectionState extends State<_CopyCollapsibleSection> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(l10n.moreButton),
-                              const Icon(
-                                Icons.chevron_right,
-                                size: AppIconSize.md,
-                              ),
+                              const Icon(AppGlyph.more, size: AppIconSize.md),
                             ],
                           ),
                         ),
@@ -95,7 +92,7 @@ class _CopyCollapsibleSectionState extends State<_CopyCollapsibleSection> {
                         ),
                         curve: Curves.easeOut,
                         child: Icon(
-                          Icons.expand_more,
+                          AppGlyph.expand,
                           size: AppIconSize.xl,
                           color: cs.onSurfaceVariant,
                         ),
@@ -134,20 +131,22 @@ class _CopyTopicEntry extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final ink = InkTheme.maybeOf(context);
 
     return Padding(
       padding: EdgeInsets.fromLTRB(hp, 0, hp, 12),
       child: Material(
-        color: cs.surfaceBright,
+        color: ink?.paper ?? cs.surfaceBright,
         clipBehavior: Clip.antiAlias,
-        borderRadius: AppRadius.mdR,
+        borderRadius: ink == null ? AppRadius.mdR : null,
+        shape: ink == null ? null : Theme.of(context).cardTheme.shape,
         child: InkWell(
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
             child: Row(
               children: [
-                Icon(Icons.topic_outlined, size: 20, color: cs.primary),
+                Icon(AppGlyph.topics, size: 20, color: cs.primary),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(
@@ -159,7 +158,7 @@ class _CopyTopicEntry extends StatelessWidget {
                     ),
                   ),
                 ),
-                Icon(Icons.chevron_right, size: 22, color: cs.onSurfaceVariant),
+                Icon(AppGlyph.more, size: 22, color: cs.onSurfaceVariant),
               ],
             ),
           ),

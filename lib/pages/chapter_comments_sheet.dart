@@ -13,10 +13,11 @@ import '../api/api_client.dart';
 import '../l10n/app_localizations.dart';
 import '../models/chapter_comment.dart';
 import '../models/user_manager.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_status_colors.dart';
-import '../theme/app_typography.dart';
+import '../theme/ink_theme.dart';
 import '../utils/adaptive_motion.dart';
 import '../utils/app_logger.dart';
 import '../utils/chapter_comment_paging.dart';
@@ -26,16 +27,27 @@ import '../utils/log_sanitizer.dart';
 import '../utils/network_error.dart';
 import '../utils/time_format.dart';
 import '../utils/toast.dart';
+import '../widgets/ai_reasoning_box.dart';
 import '../widgets/app_sheet.dart';
+import '../widgets/comment_block_dialog.dart';
+import '../widgets/comment_post_checks.dart';
+import '../widgets/comment_post_dialog.dart';
+import '../widgets/comment_settings_panel.dart';
+import '../widgets/comment_text_style.dart';
 import '../widgets/confetti_celebration.dart';
 import '../widgets/load_more_footer.dart';
-import '../widgets/reader_settings_fold.dart';
-import '../widgets/settings_section.dart';
-import '../widgets/text_controller_scope.dart';
+import '../widgets/merged_comment_content.dart'
+    show CommentCardPadding, MergedCommentCountTag, commentCardDecoration;
+import '../widgets/merged_comment_members.dart';
+import '../widgets/shimmer_skeleton.dart';
 import 'chapter_comment_display.dart';
 import 'chapter_comments/comment_paging.dart';
 import 'chapter_comments/comment_scroll_behavior.dart';
 import 'chapter_comments/comment_toolbar.dart';
+
+export '../widgets/comment_settings_panel.dart' show CommentSettingsPanel;
+export '../widgets/comment_text_style.dart'
+    show CommentFontScaler, buildCommentBodyStyle;
 
 part 'chapter_comments/ai_summary.dart';
 part 'chapter_comments/comment_actions.dart';
@@ -44,7 +56,6 @@ part 'chapter_comments/comment_compact_layout.dart';
 part 'chapter_comments/comment_data.dart';
 part 'chapter_comments/comment_models.dart';
 part 'chapter_comments/comment_posting.dart';
-part 'chapter_comments/comment_settings_panel.dart';
 part 'chapter_comments/comment_style.dart';
 part 'chapter_comments/comment_widgets.dart';
 part 'chapter_comments/summary_panel.dart';
@@ -333,12 +344,6 @@ class _ChapterCommentsSheetState extends State<ChapterCommentsSheet>
   static final _arrayRegex = RegExp(r'\[\s*([\d,\s]*)\s*\]');
   static final _spoilerLegacyRegex = RegExp(r'<!--\s*SPOILERS\s*:([^>]*)-->');
 
-  /// 解析评论时间字符串，失败返回 null（与 TimeFormat.relativeOf 一致地处理空格分隔）。
-  static DateTime? _parseCommentTime(String dateStr) {
-    if (dateStr.isEmpty) return null;
-    return DateTime.tryParse(dateStr.replaceFirst(' ', 'T'));
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -366,8 +371,13 @@ class _ChapterCommentsSheetState extends State<ChapterCommentsSheet>
                 child: Stack(
                   children: [
                     Material(
-                      color: AppSheet.backgroundColor(cs),
-                      borderRadius: AppSheet.borderRadius,
+                      color:
+                          InkTheme.maybeOf(context)?.paper ??
+                          AppSheet.backgroundColor(cs),
+                      borderRadius: AppRadius.resolve(
+                        context,
+                        AppSheet.borderRadius,
+                      ),
                       clipBehavior: Clip.antiAlias,
                       child: SafeArea(
                         top: false,
@@ -387,7 +397,7 @@ class _ChapterCommentsSheetState extends State<ChapterCommentsSheet>
                                         ? null
                                         : _summarizeComments,
                                     icon: Icon(
-                                      Icons.smart_toy_outlined,
+                                      AppGlyph.smartToyOutlined,
                                       color: _summarizing
                                           ? cs.onSurfaceVariant
                                           : cs.primary,
@@ -397,7 +407,7 @@ class _ChapterCommentsSheetState extends State<ChapterCommentsSheet>
                                 IconButton(
                                   tooltip: l10n.commentSettingsTitle,
                                   onPressed: _showCommentSettings,
-                                  icon: const Icon(Icons.tune),
+                                  icon: const Icon(AppGlyph.settings),
                                   visualDensity: VisualDensity.compact,
                                 ),
                               ],

@@ -3,15 +3,20 @@ part of '../comic_detail_page.dart';
 extension _ComicDetailActions on _ComicDetailPageState {
   Future<void> _toggleCollect() async {
     final comicId = _comic?.uuid;
-    if (comicId == null || comicId.isEmpty || _collecting) return;
+    if (comicId == null ||
+        comicId.isEmpty ||
+        _collecting ||
+        _collectStateLoading) {
+      return;
+    }
 
+    final request = ++_collectRequest;
     final newState = !_isCollected;
-    _setState(() {
-      _collecting = true;
-      _isCollected = newState;
-    });
+    _setState(() => _pendingCollect = newState);
     try {
       await _api.manga.toggleCollect(comicId, collect: newState);
+      if (!_isCurrentCollect(request)) return;
+      _confirmedCollected = newState;
       await _saveCache();
     } catch (e, stack) {
       unawaited(
@@ -21,13 +26,15 @@ extension _ComicDetailActions on _ComicDetailPageState {
           source: 'comic_detail.toggle_collect',
         ),
       );
-      if (mounted) {
-        _setState(() => _isCollected = !newState);
-        await _saveCache();
+      if (mounted && _isCurrentCollect(request)) {
+        showToast(
+          context,
+          NetworkError.message(e, l10n: AppLocalizations.of(context)!),
+          isError: true,
+        );
       }
     } finally {
-      // 早退时也要解锁，否则一次失败就再也点不动。
-      if (mounted) _setState(() => _collecting = false);
+      if (_isCurrentCollect(request)) _setState(() => _pendingCollect = null);
     }
   }
 
@@ -49,49 +56,6 @@ extension _ComicDetailActions on _ComicDetailPageState {
       showHandle: false,
       showCloseButton: false,
       child: ComicCommentsSheet(comicId: comicId, comicName: comic.name),
-    );
-  }
-
-  void _openAuthorWorks(Author author) {
-    final authorPathWord = author.pathWord.trim();
-    if (authorPathWord.isEmpty) {
-      showToast(
-        context,
-        AppLocalizations.of(context)!.comicDetailAuthorUnavailable,
-        isError: true,
-      );
-      return;
-    }
-
-    final authorName = author.name.trim().isEmpty
-        ? authorPathWord
-        : author.name.trim();
-    context.pushNamed(
-      AppRoutes.ranking,
-      extra: RankingExtra(
-        authorPathWord: authorPathWord,
-        authorName: authorName,
-      ),
-    );
-  }
-
-  void _openThemeWorks(comic_model.Theme theme) {
-    final themePathWord = theme.pathWord.trim();
-    if (themePathWord.isEmpty) {
-      showToast(
-        context,
-        AppLocalizations.of(context)!.comicDetailThemeUnavailable,
-        isError: true,
-      );
-      return;
-    }
-
-    final themeName = theme.name.trim().isEmpty
-        ? themePathWord
-        : theme.name.trim();
-    context.pushNamed(
-      AppRoutes.ranking,
-      extra: RankingExtra(themePathWord: themePathWord, themeName: themeName),
     );
   }
 
@@ -178,6 +142,7 @@ extension _ComicDetailActions on _ComicDetailPageState {
       return;
     }
 
+    final request = _chapterRequest;
     final added = await _downloads.enqueueChapters(
       pathWord: widget.pathWord,
       comic: _comic!,
@@ -193,7 +158,7 @@ extension _ComicDetailActions on _ComicDetailPageState {
           ? l10n.comicDetailAddedToDownloadQueue(added)
           : l10n.comicDetailSelectedAlreadyDownloadedOrQueued,
     );
-    _exitSelectionMode();
+    if (request == _chapterRequest) _exitSelectionMode();
   }
 
   Future<void> _showDownloadSettings() async {

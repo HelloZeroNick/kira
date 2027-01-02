@@ -8,8 +8,10 @@ import 'package:kira/l10n/app_localizations.dart';
 import 'package:kira/models/novel.dart';
 import 'package:kira/pages/novel_search_tab.dart';
 import 'package:kira/providers/novel_providers.dart';
+import 'package:kira/theme/ink_theme.dart';
 import 'package:kira/utils/app_storage.dart';
 import 'package:kira/widgets/filter_chip_row.dart';
+import 'package:kira/widgets/ink_illustration.dart';
 import 'package:kira/widgets/load_more_footer.dart';
 import 'package:kira/widgets/shimmer_skeleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -80,21 +82,13 @@ Future<void> _pump(
   _Api api, {
   bool tabs = false,
   double textScale = 1,
+  ThemeData? theme,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [novelApiProvider.overrideWithValue(api)],
-      child: MaterialApp(
-        locale: const Locale('zh'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(textScale)),
-          child: child!,
-        ),
-        home: tabs
+      child: wrapWithApp(
+        tabs
             ? DefaultTabController(
                 length: 2,
                 child: Scaffold(
@@ -112,6 +106,14 @@ Future<void> _pump(
                 ),
               )
             : const Scaffold(body: NovelSearchTab()),
+        wrapInScaffold: false,
+        theme: theme,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
       ),
     ),
   );
@@ -133,11 +135,145 @@ void main() {
   });
   tearDown(teardownSecureCredentialStoreForTest);
 
+  testWidgets('墨线排序手绘紧跟更新，切换排序后避开重置并保持行高', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _Api();
+    await _pump(tester, api, theme: InkTheme.apply(ThemeData.light()));
+    await tester.pumpAndSettle();
+    final updated = find.widgetWithText(FilterChip, '更新');
+    final drawing = find.descendant(
+      of: find.byType(FilterChipRow),
+      matching: find.byType(InkIllustration),
+    );
+    final row = find.byType(FilterChipRow).first;
+    final bounds = tester.getRect(drawing);
+    expect(bounds.width, greaterThan(0));
+    expect(bounds.left, greaterThan(tester.getRect(updated).right));
+    expect(bounds.center.dy, tester.getCenter(updated).dy);
+    expect(tester.getSize(row).height, tester.getSize(updated).height);
+
+    await tester.tap(updated);
+    await tester.pumpAndSettle();
+    expect(api.bookRequests.last.$2, '-datetime_updated');
+    final reset = find.byType(FilterRowResetButton);
+    expect(tester.getRect(drawing), bounds);
+    expect(bounds.right, lessThan(tester.getRect(reset).left));
+    expect(tester.getRect(reset).right, tester.getRect(row).right);
+    await tester.tap(reset);
+    await tester.pumpAndSettle();
+    expect(api.bookRequests.last.$2, '-popular');
+    expect(tester.getRect(drawing), bounds);
+    expect(reset, findsNothing);
+  });
+
+  testWidgets('墨线窄屏大字优先保留排序横滑和重置，空白不足不画手绘', (tester) async {
+    tester.view.physicalSize = const Size(320, 850);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _Api();
+    await _pump(
+      tester,
+      api,
+      theme: InkTheme.apply(ThemeData.dark()),
+      textScale: 2,
+    );
+    await tester.pumpAndSettle();
+    final updated = find.widgetWithText(FilterChip, '更新');
+    await tester.tap(updated);
+    await tester.pumpAndSettle();
+    expect(api.bookRequests.last.$2, '-datetime_updated');
+    final row = find.byType(FilterChipRow).first;
+    expect(
+      find.descendant(
+        of: find.descendant(of: row, matching: find.byType(InkIllustration)),
+        matching: find.byType(CustomPaint),
+      ),
+      findsNothing,
+    );
+    final reset = find.byType(FilterRowResetButton);
+    final resetBounds = tester.getRect(reset);
+    final before = tester.getCenter(updated).dx;
+    await tester.drag(
+      find.widgetWithText(FilterChip, '热度'),
+      const Offset(-100, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(updated).dx, lessThan(before));
+    expect(tester.getRect(reset), resetBounds);
+    await tester.tap(reset);
+    await tester.pumpAndSettle();
+    expect(api.bookRequests.last.$2, '-popular');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('墨线小说空搜索显示手绘并保留空结果文字', (tester) async {
+    final api = _Api()..search = (_, _) async => _page([]);
+    await _pump(tester, api, theme: InkTheme.apply(ThemeData.dark()));
+    await _search(tester, '不存在');
+    final illustration = find.byType(InkIllustration);
+    expect(
+      tester.widget<InkIllustration>(illustration).slot,
+      'novel.search.empty',
+    );
+    expect(
+      find.text(
+        AppLocalizations.of(tester.element(illustration))!.novelSearchEmpty,
+      ),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.search_off_rounded), findsNothing);
+  });
+
   testWidgets('轻小说浏览页不再显示本地书库入口', (tester) async {
     await _pump(tester, _Api());
     await tester.pumpAndSettle();
     expect(find.byType(SearchBar), findsOneWidget);
+    expect(find.byType(InkIllustration), findsNothing);
     expect(find.byTooltip('本地书库'), findsNothing);
+  });
+
+  testWidgets('搜索摘要显示服务端总数，分页去重不改计数，换关键词后更新', (tester) async {
+    tester.view.physicalSize = const Size(1000, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _Api();
+    final first = [
+      for (var i = 0; i < 18; i++) NovelBook(pathWord: 'hit-$i', name: '结果$i'),
+    ];
+    api.search = (keyword, offset) async {
+      if (keyword == '新词') return _page([_book], total: 9);
+      return _page(
+        offset == 0 ? first : [first.last, _hit],
+        total: 70,
+        offset: offset,
+      );
+    };
+    await _pump(tester, api);
+    await tester.pumpAndSettle();
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(NovelSearchTab)),
+    )!;
+    final summary = find.text(
+      l10n.searchResultSummary('test', 70, l10n.novelTitle),
+    );
+
+    await _search(tester, 'test');
+    expect(summary, findsOneWidget);
+    await tester.tap(find.text(l10n.loadMore));
+    await tester.pumpAndSettle();
+    expect(find.text(first.last.name), findsOneWidget);
+    expect(find.text(_hit.name), findsOneWidget);
+    expect(summary, findsOneWidget);
+
+    await _search(tester, '新词');
+    expect(api.searchRequests, [('test', 0), ('test', 18), ('新词', 0)]);
+    expect(summary, findsNothing);
+    expect(
+      find.text(l10n.searchResultSummary('新词', 9, l10n.novelTitle)),
+      findsOneWidget,
+    );
   });
 
   for (final searching in [false, true]) {
@@ -326,7 +462,7 @@ void main() {
       '保存关键词',
     );
     expect(api.searchRequests, [('保存关键词', 0)]);
-    await tester.tap(find.byIcon(Icons.clear));
+    await tester.tap(find.byTooltip('清空搜索内容'));
     await tester.pumpAndSettle();
     expect(find.text(_book.name), findsOneWidget);
     final footer = find.byType(LoadMoreFooter);

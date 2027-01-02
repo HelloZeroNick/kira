@@ -10,16 +10,21 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../api/ai_api.dart';
 import '../l10n/app_localizations.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
+import '../theme/ink_theme.dart';
 import '../utils/network_error.dart';
 import '../utils/toast.dart';
+import '../widgets/ai_reasoning_box.dart';
+import '../widgets/app_back_button.dart';
 import '../widgets/app_sheet.dart';
 import '../widgets/setting_search_target.dart';
 
 part 'ai_config/ai_config_bubbles.dart';
 part 'ai_config/ai_config_models.dart';
 part 'ai_config/ai_config_provider_dialogs.dart';
+part 'ai_config/ai_config_provider_editor.dart';
 
 class AiConfigPage extends StatefulWidget {
   const AiConfigPage({super.key});
@@ -316,6 +321,7 @@ class _AiConfigPageState extends State<AiConfigPage> {
       child: StatefulBuilder(
         builder: (ctx, setLocal) {
           final cs = Theme.of(ctx).colorScheme;
+          final ink = InkTheme.maybeOf(ctx);
           return Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -332,10 +338,13 @@ class _AiConfigPageState extends State<AiConfigPage> {
                         });
                         Navigator.pop(ctx);
                       },
-                      icon: const Icon(Icons.add, size: 18),
+                      icon: const Icon(AppGlyph.add, size: 18),
                       label: Text(l10n.aiConfigNewSession),
                     ),
                     TextButton.icon(
+                      style: ink == null
+                          ? null
+                          : TextButton.styleFrom(foregroundColor: ink.danger),
                       onPressed: () async {
                         setState(() {
                           _sessions.clear();
@@ -345,12 +354,12 @@ class _AiConfigPageState extends State<AiConfigPage> {
                         setLocal(() {});
                         await _saveSessions();
                       },
-                      icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                      icon: const Icon(AppGlyph.deleteSweepOutlined, size: 18),
                       label: Text(l10n.aiConfigClearSessions),
                     ),
                     IconButton(
                       tooltip: l10n.closeButton,
-                      icon: const Icon(Icons.close),
+                      icon: const Icon(AppGlyph.close),
                       onPressed: () => Navigator.pop(ctx),
                     ),
                   ],
@@ -383,8 +392,8 @@ class _AiConfigPageState extends State<AiConfigPage> {
                         selected: selected,
                         leading: Icon(
                           selected
-                              ? Icons.chat_bubble
-                              : Icons.chat_bubble_outline,
+                              ? AppGlyph.chatBubble
+                              : AppGlyph.chatBubbleOutline,
                         ),
                         title: Text(
                           session.title,
@@ -402,7 +411,7 @@ class _AiConfigPageState extends State<AiConfigPage> {
                         ),
                         trailing: IconButton(
                           tooltip: l10n.aiConfigDeleteSession,
-                          icon: Icon(Icons.delete_outline, color: cs.error),
+                          icon: Icon(AppGlyph.delete, color: cs.error),
                           onPressed: () async {
                             final removedActive =
                                 session.id == _activeSessionId;
@@ -492,7 +501,7 @@ class _AiConfigPageState extends State<AiConfigPage> {
                           ),
                           title: Text(choice.model),
                           trailing: selected
-                              ? Icon(Icons.check, color: cs.primary)
+                              ? Icon(AppGlyph.check, color: cs.primary)
                               : null,
                           selected: selected,
                           onTap: () async {
@@ -525,6 +534,7 @@ class _AiConfigPageState extends State<AiConfigPage> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: AppBackButton.implied(context),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -549,7 +559,7 @@ class _AiConfigPageState extends State<AiConfigPage> {
                       ),
                       const SizedBox(width: 2),
                       Icon(
-                        Icons.keyboard_arrow_up,
+                        AppGlyph.collapse,
                         size: 16,
                         color: cs.onSurfaceVariant,
                       ),
@@ -562,20 +572,23 @@ class _AiConfigPageState extends State<AiConfigPage> {
         actions: [
           IconButton(
             tooltip: l10n.aiConfigSessionHistory,
-            icon: const Icon(Icons.history),
+            icon: const Icon(AppGlyph.browsed),
             onPressed: _openSessionHistory,
           ),
           IconButton(
             tooltip: l10n.aiConfigProviderConfig,
             icon: Icon(
-              _settings.hasConfig ? Icons.key : Icons.key_off_outlined,
+              _settings.hasConfig
+                  ? AppGlyph.accessKey
+                  : AppGlyph.keyOffOutlined,
               color: _settings.hasConfig ? null : cs.error,
             ),
             onPressed: _openProviderConfigDialog,
           ),
           IconButton(
             tooltip: l10n.aiConfigClearChat,
-            icon: const Icon(Icons.delete_sweep_outlined),
+            icon: const Icon(AppGlyph.deleteSweepOutlined),
+            color: InkTheme.maybeOf(context)?.danger,
             onPressed: _clearChat,
           ),
         ],
@@ -615,12 +628,12 @@ class _AiConfigPageState extends State<AiConfigPage> {
                   suffixIcon: _sending
                       ? IconButton(
                           onPressed: _stop,
-                          icon: const Icon(Icons.stop),
+                          icon: const Icon(AppGlyph.stop),
                           tooltip: l10n.chapterCommentsStop,
                         )
                       : IconButton(
                           onPressed: _send,
-                          icon: const Icon(Icons.send),
+                          icon: const Icon(AppGlyph.send),
                           tooltip: l10n.aiConfigSend,
                         ),
                 ),

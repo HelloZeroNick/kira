@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 
 import '../../backup/backup_schedule.dart';
 import '../../l10n/app_localizations.dart';
+import '../../theme/app_glyph.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_status_colors.dart';
+import '../../theme/ink_theme.dart';
 import '../../widgets/setting_search_target.dart';
 import '../../widgets/setting_tile_group.dart';
 import 'backup_labels.dart';
@@ -63,7 +65,7 @@ class _BackupScheduleControlsState extends State<BackupScheduleControls> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final schedule = widget.schedule;
-    final warningColor = AppStatusColors.warning(Theme.of(context).colorScheme);
+    final warningColor = AppStatusColors.warningOf(context);
     return SettingTileGroup(
       children: [
         SettingAnchor(
@@ -89,14 +91,14 @@ class _BackupScheduleControlsState extends State<BackupScheduleControls> {
           SettingAnchor(
             id: 'backup.backupScheduleUnencryptedSensitiveHint',
             child: ListTile(
-              leading: Icon(Icons.warning_amber_rounded, color: warningColor),
+              leading: Icon(AppGlyph.warning, color: warningColor),
               title: Text(
                 l10n.backupScheduleUnencryptedSensitiveHint,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: warningColor),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: InkTheme.maybeOf(context)?.ink ?? warningColor,
+                ),
               ),
-              trailing: const Icon(Icons.chevron_right),
+              trailing: const Icon(AppGlyph.more),
               enabled: widget.enabled,
               onTap: widget.onConfirmUnencryptedSensitive,
             ),
@@ -134,6 +136,7 @@ class _BackupScheduleControlsState extends State<BackupScheduleControls> {
                   const SizedBox(width: AppSpacing.sm),
                   DropdownButtonHideUnderline(
                     child: DropdownButton<BackupIntervalUnit>(
+                      icon: const Icon(AppGlyph.arrowDropDown),
                       value: schedule.unit,
                       onChanged: widget.enabled
                           ? (unit) => unit == null

@@ -172,6 +172,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get deleteButton => '删除';
 
   @override
+  String get loadingInProgress => '加载中';
+
+  @override
   String get loadingFailed => '加载失败';
 
   @override
@@ -366,6 +369,32 @@ class AppLocalizationsZh extends AppLocalizations {
   String get unread => '未读';
 
   @override
+  String get filterLabel => '筛选';
+
+  @override
+  String get bookshelfRefreshSettings => '刷新设置';
+
+  @override
+  String get manualRefreshOnly => '仅手动刷新';
+
+  @override
+  String get refreshPages => '刷新页数';
+
+  @override
+  String get cacheTtl => '缓存有效期';
+
+  @override
+  String get minutesUnit => '分钟';
+
+  @override
+  String get hoursUnit => '小时';
+
+  @override
+  String pageCountLabel(int count) {
+    return '$count 页';
+  }
+
+  @override
   String refreshedAt(String time) {
     return '刷新于 $time';
   }
@@ -522,7 +551,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get deleteToastSuffixComic => ' 部本地漫画';
 
   @override
+  String localDeleteResult(int removed, int remaining) {
+    return '已删除 $removed 部，$remaining 部未删除';
+  }
+
+  @override
   String get chapterUnit => '章';
+
+  @override
+  String get profilePreferencesGroup => '偏好设置';
+
+  @override
+  String get profileReadingDataGroup => '阅读与数据';
+
+  @override
+  String get profileMessagesAboutGroup => '消息与关于';
+
+  @override
+  String get generalHabitsGroup => '使用习惯';
+
+  @override
+  String get generalToolsGroup => '工具';
 
   @override
   String get generalTitle => '通用';
@@ -671,10 +720,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tokenCopiedToast => '令牌已复制';
 
   @override
+  String get appearanceFontMotionGroup => '字体与动效';
+
+  @override
+  String get appearanceNavigationGroup => '导航栏';
+
+  @override
+  String get appearanceIconDisplayGroup => '图标与显示';
+
+  @override
   String get appearanceTitle => '外观';
 
   @override
-  String get appearanceLogoChanged => '桌面图标已更换，可能需要重启应用后生效';
+  String get appearanceLogoChanged => '图标已更换，桌面可能稍后刷新';
+
+  @override
+  String appearanceLogoFailed(String reason) {
+    return '无法更换图标：$reason';
+  }
+
+  @override
+  String get appearanceLogoSaveFailed => '无法更换图标：写入本地设置失败';
 
   @override
   String get appearanceColorPickerHeading => '点击色盘选择一个自定义主题色';
@@ -719,6 +785,23 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get appearanceRefreshRateTitle => '屏幕刷新率';
+
+  @override
+  String get appearanceInterfaceStyle => '界面风格';
+
+  @override
+  String get appearanceInterfaceStyleDefault => '默认';
+
+  @override
+  String get appearanceInterfaceStyleInk => '漫绘';
+
+  @override
+  String get appearanceInterfaceStyleSaveFailed => '无法保存界面风格：写入本地设置失败';
+
+  @override
+  String appearanceInterfaceStyleSaveFailedDetail(String reason) {
+    return '无法保存界面风格：$reason';
+  }
 
   @override
   String get appearanceThemeMode => '主题模式';
@@ -913,18 +996,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get networkSelectionMode => '选择模式';
 
   @override
-  String get networkAutoTestEnabled => '定时测速并切换线路';
+  String get networkAutoTestEnabled => '定时测速';
 
   @override
   String get networkAutoTestInterval => '测速间隔';
 
   @override
-  String get networkModeRoute => '线路';
-
-  @override
-  String networkRouteLabel(int index) {
-    return '线路 $index';
-  }
+  String get networkModeAutomatic => '自动选择';
 
   @override
   String get networkTestingNodes => '正在检测各节点…';
@@ -935,7 +1013,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get networkHighLatencyHint => '当前线路延迟较高';
+  String get networkHighLatencyHint => '当前节点延迟较高';
 
   @override
   String get networkRateLimitMessage => '请求过于频繁，已被限速，请稍后再试';
@@ -946,13 +1024,13 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get networkCopyLoginHost => '拷贝网页';
+  String get networkCopyLoginHost => '拷贝链接';
 
   @override
-  String get networkCopyApiHost => '拷贝节点';
+  String get networkCopyApiHost => '拷贝 API 链接';
 
   @override
-  String get networkHotWebHost => '热辣网页';
+  String get networkHotWebHost => '热辣链接';
 
   @override
   String get networkSystemProxyNotDetected => '系统代理：未检测到';
@@ -1042,22 +1120,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get networkFill => '填充';
 
   @override
-  String get networkAverageTesting => '平均：检测中';
-
-  @override
-  String get networkAverageTimeout => '平均：超时';
-
-  @override
-  String networkAverageLatency(int milliseconds) {
-    return '平均：$milliseconds ms';
-  }
-
-  @override
-  String networkNodeLabel(int index) {
-    return '节点 $index';
-  }
-
-  @override
   String get networkTesting => '检测中';
 
   @override
@@ -1083,6 +1145,9 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get networkCopyFillIncomplete => '远程配置不完整，缺失或无效的字段已保留原值';
+
+  @override
   String networkAutoFillFailed(String error) {
     return '自动填充失败：$error';
   }
@@ -1100,7 +1165,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String networkStatusGoodHint(int ms) {
-    return '当前最佳延迟 $ms ms，状态良好';
+    return '当前节点延迟 $ms ms，状态良好';
   }
 
   @override
@@ -1130,13 +1195,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get networkTestLatencyShort => '测速';
 
   @override
-  String get networkModeFixedNodeShort => '节点';
+  String get networkModeFixedNodeShort => '优先固定';
 
   @override
   String get networkCurrentInUse => '使用中';
 
   @override
-  String get networkNodesSectionTitle => '线路与节点';
+  String get networkNodesSectionTitle => '节点选择';
 
   @override
   String get aiConfigTitle => 'AI配置';
@@ -1793,6 +1858,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aboutFeedbackLabel => '反馈';
 
   @override
+  String get aboutQqChannelLabel => '频道';
+
+  @override
   String get aboutCheckUpdateTitle => '检查更新';
 
   @override
@@ -2415,6 +2483,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get readerDoublePageCoverAlone => '首页单独显示';
 
   @override
+  String get readerNextPageLandscapeHint => '下一页是横图';
+
+  @override
   String get readerLongPressZoom => '长按缩放';
 
   @override
@@ -2854,6 +2925,92 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get comicDetailEmptyChapters => '暂无章节';
+
+  @override
+  String get timelineTitle => '更新时间线';
+
+  @override
+  String timelineChapterRange(String first, String last, int count) {
+    return '$first – $last，共 $count 话';
+  }
+
+  @override
+  String timelineDateRange(String start, String end, int days) {
+    return '$start – $end，历经 $days 天';
+  }
+
+  @override
+  String get timelineUnnamed => '未命名章节';
+
+  @override
+  String timelineChapters(int count) {
+    return '$count 话';
+  }
+
+  @override
+  String timelineSinceLatest(int days) {
+    return '已 $days 天未更新';
+  }
+
+  @override
+  String timelineInterval(int days) {
+    return '间隔 $days 天';
+  }
+
+  @override
+  String get timelineUnavailable => '日期暂不可用';
+
+  @override
+  String get timelineNoDates => '当前来源未提供可用日期';
+
+  @override
+  String get timelineUnknown => '日期未知';
+
+  @override
+  String get timelinePageAverage => '平均';
+
+  @override
+  String timelineFinishedAt(String date) {
+    return '已完结于 $date';
+  }
+
+  @override
+  String timelineDaysPerChapter(String days) {
+    return '$days 天/话';
+  }
+
+  @override
+  String get timelineIntervalAxis => '更新间隔（天）';
+
+  @override
+  String get timelineMinPages => '每话最少页数';
+
+  @override
+  String get timelineMinPagesHint => '仅影响所有漫画的柱状图。设为 1 不过滤。';
+
+  @override
+  String get timelineNotEnoughDays => '符合条件的更新日不足两天';
+
+  @override
+  String get timelineUntilNow => '至今';
+
+  @override
+  String timelineExpected(String date, int days) {
+    return '预计下次更新 $date（还有 $days 天）';
+  }
+
+  @override
+  String timelineExpectedToday(String date) {
+    return '预计今天更新（$date）';
+  }
+
+  @override
+  String timelineOverdue(String date, int days) {
+    return '原预计 $date 更新，已过 $days 天';
+  }
+
+  @override
   String get comicDetailCommentsUnavailable => '当前漫画暂时无法查看评论';
 
   @override
@@ -2945,8 +3102,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get downloadMigrateConfirmTitle => '迁移已有下载？';
 
   @override
+  String get downloadTargetNotEmpty => '目标目录不为空，请选择空目录。已有文件不会被覆盖。';
+
+  @override
+  String get downloadRootOverlap => '新旧下载目录不能互相包含，请选择其他目录';
+
+  @override
+  String get downloadDirectoryWriteFailed => '保存目录设置失败，原下载文件已保留';
+
+  @override
   String downloadMigrateConfirmContent(int count) {
-    return '将把已下载的 $count 部漫画移动到新目录，迁移期间请勿退出应用。';
+    return '将把 $count 部漫画迁移到空目录。请预留一份副本所需的空间，迁移期间请勿退出应用。';
   }
 
   @override
@@ -3049,6 +3215,17 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get downloadQueueDeleteSelectedConfirm => '所选下载任务及已保存的相关文件都会被删除。';
+
+  @override
+  String get downloadDeleteFailed => '删除失败，请检查文件权限后重试';
+
+  @override
+  String get downloadQueueTaskChanged => '任务已完成或已变更，已跳过';
+
+  @override
+  String downloadQueueDeleteResult(int removed, int failed, String reason) {
+    return '已删除 $removed 个下载任务，$failed 个未删除：$reason';
+  }
 
   @override
   String get downloadQueueSelect => '多选';
@@ -3933,6 +4110,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backupAutoSyncWindowInvalid => '请输入 1 到 10080 之间的整数';
 
   @override
+  String get backupAutoSyncInProgress => '正在自动同步…';
+
+  @override
   String backupAutoSyncRestored(String time) {
     return '已自动同步 $time 的配置';
   }
@@ -4343,6 +4523,11 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String novelDeletedVolumesToast(int count) {
     return '已删除 $count 卷';
+  }
+
+  @override
+  String novelDeletedVolumesResult(int removed, int failed, String reason) {
+    return '已删除 $removed 卷，$failed 卷失败：$reason';
   }
 
   @override
@@ -5040,6 +5225,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get deleteButton => '刪除';
 
   @override
+  String get loadingInProgress => '載入中';
+
+  @override
   String get loadingFailed => '載入失敗';
 
   @override
@@ -5234,6 +5422,32 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get unread => '未讀';
 
   @override
+  String get filterLabel => '篩選';
+
+  @override
+  String get bookshelfRefreshSettings => '重新整理設定';
+
+  @override
+  String get manualRefreshOnly => '僅手動重新整理';
+
+  @override
+  String get refreshPages => '重新整理頁數';
+
+  @override
+  String get cacheTtl => '快取有效期限';
+
+  @override
+  String get minutesUnit => '分鐘';
+
+  @override
+  String get hoursUnit => '小時';
+
+  @override
+  String pageCountLabel(int count) {
+    return '$count 頁';
+  }
+
+  @override
   String refreshedAt(String time) {
     return '重新整理於 $time';
   }
@@ -5390,7 +5604,27 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get deleteToastSuffixComic => ' 部本地漫畫';
 
   @override
+  String localDeleteResult(int removed, int remaining) {
+    return '已刪除 $removed 部，$remaining 部未刪除';
+  }
+
+  @override
   String get chapterUnit => '章';
+
+  @override
+  String get profilePreferencesGroup => '偏好設定';
+
+  @override
+  String get profileReadingDataGroup => '閱讀與資料';
+
+  @override
+  String get profileMessagesAboutGroup => '訊息與關於';
+
+  @override
+  String get generalHabitsGroup => '使用習慣';
+
+  @override
+  String get generalToolsGroup => '工具';
 
   @override
   String get generalTitle => '通用';
@@ -5539,10 +5773,27 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get tokenCopiedToast => '權杖已複製';
 
   @override
+  String get appearanceFontMotionGroup => '字型與動效';
+
+  @override
+  String get appearanceNavigationGroup => '導覽列';
+
+  @override
+  String get appearanceIconDisplayGroup => '圖示與顯示';
+
+  @override
   String get appearanceTitle => '外觀';
 
   @override
-  String get appearanceLogoChanged => '桌面圖示已更換，可能需要重啟應用後生效';
+  String get appearanceLogoChanged => '圖示已更換，桌面可能稍後重新整理';
+
+  @override
+  String appearanceLogoFailed(String reason) {
+    return '無法更換圖示：$reason';
+  }
+
+  @override
+  String get appearanceLogoSaveFailed => '無法更換圖示：寫入本機設定失敗';
 
   @override
   String get appearanceColorPickerHeading => '點擊色盤選擇一個自訂主題色';
@@ -5587,6 +5838,23 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get appearanceRefreshRateTitle => '螢幕重新整理率';
+
+  @override
+  String get appearanceInterfaceStyle => '介面風格';
+
+  @override
+  String get appearanceInterfaceStyleDefault => '預設';
+
+  @override
+  String get appearanceInterfaceStyleInk => '漫繪';
+
+  @override
+  String get appearanceInterfaceStyleSaveFailed => '無法儲存介面風格：寫入本機設定失敗';
+
+  @override
+  String appearanceInterfaceStyleSaveFailedDetail(String reason) {
+    return '無法儲存介面風格：$reason';
+  }
 
   @override
   String get appearanceThemeMode => '主題模式';
@@ -5781,18 +6049,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get networkSelectionMode => '選擇模式';
 
   @override
-  String get networkAutoTestEnabled => '定時測速並切換線路';
+  String get networkAutoTestEnabled => '定時測速';
 
   @override
   String get networkAutoTestInterval => '測速間隔';
 
   @override
-  String get networkModeRoute => '線路';
-
-  @override
-  String networkRouteLabel(int index) {
-    return '線路 $index';
-  }
+  String get networkModeAutomatic => '自動選擇';
 
   @override
   String get networkTestingNodes => '正在檢測各節點…';
@@ -5803,7 +6066,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get networkHighLatencyHint => '目前線路延遲較高';
+  String get networkHighLatencyHint => '目前節點延遲較高';
 
   @override
   String get networkRateLimitMessage => '請求過於頻繁，已被限速，請稍後再試';
@@ -5814,13 +6077,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get networkCopyLoginHost => '拷貝網頁';
+  String get networkCopyLoginHost => '拷貝連結';
 
   @override
-  String get networkCopyApiHost => '拷貝節點';
+  String get networkCopyApiHost => '拷貝 API 連結';
 
   @override
-  String get networkHotWebHost => '熱辣網頁';
+  String get networkHotWebHost => '熱辣連結';
 
   @override
   String get networkSystemProxyNotDetected => '系統代理：未檢測到';
@@ -5910,22 +6173,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get networkFill => '填入';
 
   @override
-  String get networkAverageTesting => '平均：檢測中';
-
-  @override
-  String get networkAverageTimeout => '平均：逾時';
-
-  @override
-  String networkAverageLatency(int milliseconds) {
-    return '平均：$milliseconds ms';
-  }
-
-  @override
-  String networkNodeLabel(int index) {
-    return '節點 $index';
-  }
-
-  @override
   String get networkTesting => '檢測中';
 
   @override
@@ -5949,6 +6196,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String networkCopyAutoFilled(String apiHost, String version) {
     return '已自動填入 COPY API 地址：$apiHost，版本號：$version';
   }
+
+  @override
+  String get networkCopyFillIncomplete => '遠端設定不完整，缺少或無效的欄位已保留原值';
 
   @override
   String networkAutoFillFailed(String error) {
@@ -5992,19 +6242,19 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get networkStatusUnknown => '尚未檢測';
 
   @override
-  String get networkStatusUnknownHint => '點擊線路按鈕測速，了解各節點延遲';
+  String get networkStatusUnknownHint => '點擊下方按鈕測速，了解各節點延遲';
 
   @override
   String get networkTestLatencyShort => '測速';
 
   @override
-  String get networkModeFixedNodeShort => '節點';
+  String get networkModeFixedNodeShort => '優先固定';
 
   @override
   String get networkCurrentInUse => '使用中';
 
   @override
-  String get networkNodesSectionTitle => '線路與節點';
+  String get networkNodesSectionTitle => '節點選擇';
 
   @override
   String get aiConfigTitle => 'AI 設定';
@@ -6661,6 +6911,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get aboutFeedbackLabel => '回饋';
 
   @override
+  String get aboutQqChannelLabel => '頻道';
+
+  @override
   String get aboutCheckUpdateTitle => '檢查更新';
 
   @override
@@ -7283,6 +7536,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get readerDoublePageCoverAlone => '首頁單獨顯示';
 
   @override
+  String get readerNextPageLandscapeHint => '下一頁是橫圖';
+
+  @override
   String get readerLongPressZoom => '長按縮放';
 
   @override
@@ -7722,6 +7978,92 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
+  String get comicDetailEmptyChapters => '暫無章節';
+
+  @override
+  String get timelineTitle => '更新時間軸';
+
+  @override
+  String timelineChapterRange(String first, String last, int count) {
+    return '$first – $last，共 $count 話';
+  }
+
+  @override
+  String timelineDateRange(String start, String end, int days) {
+    return '$start – $end，歷經 $days 天';
+  }
+
+  @override
+  String get timelineUnnamed => '未命名章節';
+
+  @override
+  String timelineChapters(int count) {
+    return '$count 話';
+  }
+
+  @override
+  String timelineSinceLatest(int days) {
+    return '已 $days 天未更新';
+  }
+
+  @override
+  String timelineInterval(int days) {
+    return '間隔 $days 天';
+  }
+
+  @override
+  String get timelineUnavailable => '日期暫不可用';
+
+  @override
+  String get timelineNoDates => '目前來源未提供可用日期';
+
+  @override
+  String get timelineUnknown => '日期未知';
+
+  @override
+  String get timelinePageAverage => '平均';
+
+  @override
+  String timelineFinishedAt(String date) {
+    return '已完結於 $date';
+  }
+
+  @override
+  String timelineDaysPerChapter(String days) {
+    return '$days 天/話';
+  }
+
+  @override
+  String get timelineIntervalAxis => '更新間隔（天）';
+
+  @override
+  String get timelineMinPages => '每話最少頁數';
+
+  @override
+  String get timelineMinPagesHint => '僅影響所有漫畫的長條圖。設為 1 不篩選。';
+
+  @override
+  String get timelineNotEnoughDays => '符合條件的更新日不足兩天';
+
+  @override
+  String get timelineUntilNow => '至今';
+
+  @override
+  String timelineExpected(String date, int days) {
+    return '預計下次更新 $date（還有 $days 天）';
+  }
+
+  @override
+  String timelineExpectedToday(String date) {
+    return '預計今天更新（$date）';
+  }
+
+  @override
+  String timelineOverdue(String date, int days) {
+    return '原預計 $date 更新，已過 $days 天';
+  }
+
+  @override
   String get comicDetailCommentsUnavailable => '目前漫畫暫時無法查看評論';
 
   @override
@@ -7813,8 +8155,17 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get downloadMigrateConfirmTitle => '遷移已有下載？';
 
   @override
+  String get downloadTargetNotEmpty => '目標目錄不為空，請選擇空目錄。已有檔案不會被覆寫。';
+
+  @override
+  String get downloadRootOverlap => '新舊下載目錄不能互相包含，請選擇其他目錄';
+
+  @override
+  String get downloadDirectoryWriteFailed => '儲存目錄設定失敗，原下載檔案已保留';
+
+  @override
   String downloadMigrateConfirmContent(int count) {
-    return '將把已下載的 $count 部漫畫移動到新目錄，遷移期間請勿退出應用。';
+    return '將把 $count 部漫畫遷移到空目錄。請預留一份副本所需的空間，遷移期間請勿退出應用。';
   }
 
   @override
@@ -7917,6 +8268,17 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get downloadQueueDeleteSelectedConfirm => '所選下載任務及已儲存的相關檔案都會被刪除。';
+
+  @override
+  String get downloadDeleteFailed => '刪除失敗，請檢查檔案權限後重試';
+
+  @override
+  String get downloadQueueTaskChanged => '任務已完成或已變更，已跳過';
+
+  @override
+  String downloadQueueDeleteResult(int removed, int failed, String reason) {
+    return '已刪除 $removed 個下載任務，$failed 個未刪除：$reason';
+  }
 
   @override
   String get downloadQueueSelect => '多選';
@@ -8802,6 +9164,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get backupAutoSyncWindowInvalid => '請輸入 1 到 10080 之間的整數';
 
   @override
+  String get backupAutoSyncInProgress => '正在自動同步…';
+
+  @override
   String backupAutoSyncRestored(String time) {
     return '已自動同步 $time 的設定';
   }
@@ -9212,6 +9577,11 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String novelDeletedVolumesToast(int count) {
     return '已刪除 $count 卷';
+  }
+
+  @override
+  String novelDeletedVolumesResult(int removed, int failed, String reason) {
+    return '已刪除 $removed 卷，$failed 卷失敗：$reason';
   }
 
   @override

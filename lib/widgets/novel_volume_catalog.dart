@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:material3_expressive_loading_indicator/material3_expressive_loading_indicator.dart';
 
 import '../api/novel/novel_api.dart' show novelErrorMessage;
 import '../l10n/app_localizations.dart';
@@ -10,15 +9,18 @@ import '../models/novel.dart';
 import '../models/novel_reader_rich.dart';
 import '../models/novel_reading_progress.dart';
 import '../models/reader_settings.dart';
-import '../pages/comic_detail_page.dart' show chapterTileExtent;
 import '../pages/novel_reader/novel_reader_illustrations.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_icon_sizes.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
+import '../theme/ink_theme.dart';
 import '../utils/adaptive_motion.dart';
 import '../utils/app_logger.dart';
 import '../utils/novel_chapter_display.dart';
 import '../utils/toast.dart';
+import 'app_loading_indicator.dart';
+import 'book_detail_layout.dart' show chapterTileExtent;
 import 'chapter_list_action_style.dart';
 import 'error_retry_view.dart';
 
@@ -262,10 +264,14 @@ class _NovelVolumeCatalogState extends State<NovelVolumeCatalog> {
     await showDialog<void>(
       context: context,
       useSafeArea: false,
-      builder: (_) => NovelReaderIllustrations(
-        volumeName: volume.name,
-        illustrations: detail.volume.contents.where((e) => e.isImage).toList(),
-        loadBytes: (url) => loader(volume.id, url),
+      builder: (_) => ReaderTheme(
+        child: NovelReaderIllustrations(
+          volumeName: volume.name,
+          illustrations: detail.volume.contents
+              .where((e) => e.isImage)
+              .toList(),
+          loadBytes: (url) => loader(volume.id, url),
+        ),
       ),
     );
   }

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -15,6 +16,10 @@ import 'package:kira/providers/local_bookshelf_providers.dart';
 import 'package:kira/repositories/epub_grouping_store.dart';
 import 'package:kira/repositories/epub_library.dart';
 import 'package:kira/routing/app_router.dart';
+import 'package:kira/theme/app_glyph.dart';
+import 'package:kira/theme/ink_theme.dart';
+import 'package:kira/widgets/app_loading_indicator.dart';
+import 'package:kira/widgets/epub_import_fab.dart';
 import 'package:kira/widgets/novel_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -231,6 +236,59 @@ void main() {
     teardownSecureCredentialStoreForTest();
   });
 
+  testWidgets('书库首次加载在剩余空间居中放大，完成后移除动画', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [epubLibraryProvider.overrideWithValue(library)],
+        child: wrapWithApp(const EpubLibraryPage(), wrapInScaffold: false),
+      ),
+    );
+    final loading = find.byType(AppLoadingIndicator);
+    expect(tester.getSize(loading), const Size.square(112));
+    expect(
+      tester.getCenter(loading),
+      tester.getCenter(find.byType(CustomScrollView)),
+    );
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await tester.pumpAndSettle();
+    expect(loading, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('墨线导入按钮使用纸面底色，文字和进度圈均为墨色', (tester) async {
+    final theme = InkTheme.apply(ThemeData.light());
+    final ink = theme.extension<InkTheme>()!;
+    await tester.pumpWidget(
+      wrapWithApp(
+        const EpubImportFab(onPressed: null, importing: true),
+        theme: theme,
+      ),
+    );
+    final surface = tester.widget<Material>(
+      find.descendant(
+        of: find.byType(FloatingActionButton),
+        matching: find.byType(Material),
+      ),
+    );
+    expect(surface.color, ink.paper);
+    expect(
+      tester
+          .renderObject<RenderParagraph>(find.text('导入 EPUB'))
+          .text
+          .style
+          ?.color,
+      ink.ink,
+    );
+    expect(
+      tester
+          .widget<CircularProgressIndicator>(
+            find.byType(CircularProgressIndicator),
+          )
+          .color,
+      ink.ink,
+    );
+  });
+
   testWidgets('书架多选合并包含系列全部卷，可选已有名称且取消不写入', (tester) async {
     final first = EpubBook(id: 'epub-${'3' * 64}', title: '系列 2');
     final second = EpubBook(id: 'epub-${'4' * 64}', title: '系列 10');
@@ -246,7 +304,7 @@ void main() {
     expect(
       tester
           .widget<IconButton>(
-            find.widgetWithIcon(IconButton, Icons.merge_outlined),
+            find.widgetWithIcon(IconButton, AppGlyph.mergeOutlined),
           )
           .onPressed,
       isNull,
@@ -363,7 +421,7 @@ void main() {
       _PickedFile('12.epub'),
     ];
     library.importGate = Completer<void>();
-    expect(find.byIcon(Icons.library_add_outlined), findsOneWidget);
+    expect(find.byIcon(AppGlyph.importBooks), findsOneWidget);
     await _chooseCopy(tester);
     await tester.pump();
     await tester.pump();
@@ -401,6 +459,52 @@ void main() {
     expect(library.books, [eighth, twelfth]);
     expect(find.text('2 卷'), findsNothing);
   });
+
+  for (final covered in [false, true]) {
+    testWidgets('导入中${covered ? '打开其他弹层' : '切走书库标签'}，失败只提示首个原因', (
+      tester,
+    ) async {
+      final active = ValueNotifier(true);
+      addTearDown(active.dispose);
+      picker.selected = [_PickedFile('broken.epub'), _PickedFile('other.zip')];
+      library.rejected.add('broken.epub');
+      library.importGate = Completer<void>();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [epubLibraryProvider.overrideWithValue(library)],
+          child: wrapWithApp(
+            ValueListenableBuilder(
+              valueListenable: active,
+              builder: (_, enabled, child) =>
+                  TickerMode(enabled: enabled, child: child!),
+              child: const EpubLibraryPage(),
+            ),
+            wrapInScaffold: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _chooseCopy(tester);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(library.importedNames, ['broken.epub']);
+      if (covered) {
+        unawaited(
+          showDialog<void>(
+            context: tester.element(find.byType(EpubLibraryPage)),
+            builder: (_) => const Dialog(child: Text('其他弹层')),
+          ),
+        );
+      } else {
+        active.value = false;
+      }
+      await tester.pump();
+      library.importGate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byIcon(AppGlyph.errorOutline), findsOneWidget);
+      expect(find.text('已处理 2 个文件，2 个导入失败\nEPUB 格式无效或文件已损坏。'), findsOneWidget);
+    });
+  }
 
   testWidgets('链接模式不走复制，混合删除只给链接传原文件选项且每次重置', (tester) async {
     const link = EpubLink(EpubLinkKind.android, 'content://test/document/epub');
@@ -614,7 +718,7 @@ void main() {
     library.books.addAll([eighth, twelfth, _book, keep]);
     await _pumpLibrary(tester, library);
 
-    final delete = find.widgetWithIcon(IconButton, Icons.delete_outline);
+    final delete = find.widgetWithIcon(IconButton, AppGlyph.delete);
     await tester.longPress(find.text('系列'));
     await tester.pumpAndSettle();
     expect(find.text('导入 EPUB'), findsNothing);
@@ -623,17 +727,17 @@ void main() {
     await tester.tap(find.byTooltip('全选'));
     await tester.pumpAndSettle();
     expect(find.text('已选 3 部'), findsOneWidget);
-    expect(find.byIcon(Icons.check), findsNWidgets(3));
+    expect(find.byIcon(AppGlyph.check), findsNWidgets(3));
     await tester.tap(find.byTooltip('取消全选'));
     await tester.pumpAndSettle();
     expect(find.text('已选 0 部'), findsOneWidget);
-    expect(find.byIcon(Icons.circle_outlined), findsNWidgets(3));
+    expect(find.byIcon(AppGlyph.circle), findsNWidgets(3));
 
     await tester.tap(find.text('系列'));
     await tester.tap(find.text(_book.title));
     await tester.pumpAndSettle();
     expect(find.text('已选 2 部'), findsOneWidget);
-    expect(find.byIcon(Icons.check), findsNWidgets(2));
+    expect(find.byIcon(AppGlyph.check), findsNWidgets(2));
     await tester.tap(delete);
     await tester.pumpAndSettle();
     expect(find.textContaining('系列的所有已导入分卷都会删除'), findsOneWidget);
@@ -675,9 +779,7 @@ void main() {
     expect(library.deleted, [other.id]);
     expect(
       tester
-          .widget<IconButton>(
-            find.widgetWithIcon(IconButton, Icons.delete_outline),
-          )
+          .widget<IconButton>(find.widgetWithIcon(IconButton, AppGlyph.delete))
           .onPressed,
       isNull,
     );

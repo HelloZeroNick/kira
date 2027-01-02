@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../theme/app_glyph.dart';
 import '../../theme/app_icon_sizes.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
+import '../../theme/ink_theme.dart';
+import '../../widgets/fab_frame.dart';
 
 class ComicDetailReadingActions extends StatelessWidget {
   const ComicDetailReadingActions({
@@ -49,23 +52,26 @@ class ComicDetailReadingActions extends StatelessWidget {
                   .clamp(0.0, double.infinity)
             : double.infinity;
 
-        return FloatingActionButton.extended(
-          key: key,
-          heroTag: heroTag,
-          clipBehavior: Clip.antiAlias,
-          backgroundColor: backgroundColor,
-          foregroundColor: foregroundColor,
-          extendedPadding: _extendedPadding,
-          extendedIconLabelSpacing: _extendedIconLabelSpacing,
-          onPressed: onPressed,
-          icon: Icon(icon, size: AppIconSize.lg),
-          label: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: labelMaxWidth),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: labelStyle,
+        final ink = InkTheme.maybeOf(context);
+        return FabFrame(
+          child: FloatingActionButton.extended(
+            key: key,
+            heroTag: heroTag,
+            clipBehavior: Clip.antiAlias,
+            backgroundColor: ink == null ? backgroundColor : null,
+            foregroundColor: ink == null ? foregroundColor : null,
+            extendedPadding: _extendedPadding,
+            extendedIconLabelSpacing: _extendedIconLabelSpacing,
+            onPressed: onPressed,
+            icon: Icon(icon, size: AppIconSize.lg),
+            label: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: labelMaxWidth),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: labelStyle,
+              ),
             ),
           ),
         );
@@ -78,70 +84,60 @@ class ComicDetailReadingActions extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final labelStyle = AppTypography.fabLabel(theme.textTheme);
+    final labelStyle = AppTypography.themedFabLabel(theme);
 
     final hasReading = onNext != null || onContinue != null;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        // 回顶出现前预留左槽，避免小屏或大字号下右侧按钮移位。
-        SizedBox(
-          width: 56,
-          child: onBackToTop == null
-              ? null
-              : FloatingActionButton(
-                  key: const ValueKey('comic_back_to_top_action'),
-                  heroTag: null,
-                  tooltip: l10n.backToTop,
-                  backgroundColor: cs.secondaryContainer,
-                  foregroundColor: cs.onSecondaryContainer,
-                  onPressed: onBackToTop,
-                  child: const Icon(
-                    Icons.vertical_align_top,
-                    size: AppIconSize.xl,
+        if (onBackToTop != null)
+          floatingToolbarButton(
+            context,
+            key: const ValueKey('comic_back_to_top_action'),
+            tooltip: l10n.backToTop,
+            onPressed: onBackToTop,
+            icon: const Icon(AppGlyph.ascending),
+          ),
+        if (onBackToTop != null && hasReading)
+          const SizedBox(height: AppSpacing.sm),
+        if (hasReading)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (onNext != null)
+                Flexible(
+                  child: _buildExtendedAction(
+                    key: const ValueKey('comic_next_action'),
+                    heroTag: 'next_chapter',
+                    backgroundColor: cs.primaryContainer,
+                    foregroundColor: cs.onPrimaryContainer,
+                    onPressed: onNext!,
+                    icon: AppGlyph.next,
+                    label: nextLabel ?? '',
+                    labelStyle: labelStyle,
                   ),
                 ),
-        ),
-        if (hasReading) const SizedBox(width: AppSpacing.md),
-        if (hasReading)
-          Flexible(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (onNext != null)
-                  Flexible(
-                    child: _buildExtendedAction(
-                      key: const ValueKey('comic_next_action'),
-                      heroTag: 'next_chapter',
-                      backgroundColor: cs.primaryContainer,
-                      foregroundColor: cs.onPrimaryContainer,
-                      onPressed: onNext!,
-                      icon: Icons.skip_next,
-                      label: nextLabel ?? '',
-                      labelStyle: labelStyle,
-                    ),
+              if (onNext != null && onContinue != null)
+                const SizedBox(width: AppSpacing.md),
+              if (onContinue != null)
+                Flexible(
+                  child: _buildExtendedAction(
+                    key: const ValueKey('comic_continue_action'),
+                    heroTag: 'continue_reading',
+                    backgroundColor: onNext == null
+                        ? cs.primaryContainer
+                        : cs.secondaryContainer,
+                    foregroundColor: onNext == null
+                        ? cs.onPrimaryContainer
+                        : cs.onSecondaryContainer,
+                    onPressed: onContinue!,
+                    icon: AppGlyph.play,
+                    label: continueLabel,
+                    labelStyle: labelStyle,
                   ),
-                if (onNext != null && onContinue != null)
-                  const SizedBox(width: AppSpacing.md),
-                if (onContinue != null)
-                  Flexible(
-                    child: _buildExtendedAction(
-                      key: const ValueKey('comic_continue_action'),
-                      heroTag: 'continue_reading',
-                      backgroundColor: onNext == null
-                          ? cs.primaryContainer
-                          : cs.secondaryContainer,
-                      foregroundColor: onNext == null
-                          ? cs.onPrimaryContainer
-                          : cs.onSecondaryContainer,
-                      onPressed: onContinue!,
-                      icon: Icons.play_arrow,
-                      label: continueLabel,
-                      labelStyle: labelStyle,
-                    ),
-                  ),
-              ],
-            ),
+                ),
+            ],
           ),
       ],
     );

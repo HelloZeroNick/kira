@@ -1,113 +1,111 @@
-<p align="center">
-  <img src="assets/ic_launcher.png" width="120" alt="Kira"/>
-</p>
-
-<h1 align="center">Kira · 鸿蒙版</h1>
-
-<p align="center">拷贝漫画、热辣漫画的第三方客户端，同时支持轻小说</p>
+<h1 align="center">
+  <img src="assets/ic_launcher.png" width="88" alt=""><br>
+  Kira
+</h1>
 
 <p align="center">
-  <img alt="GitHub License" src="https://img.shields.io/github/license/HelloZeroNick/kira">
-  <img alt="GitHub Issues or Pull Requests" src="https://img.shields.io/github/issues/HelloZeroNick/kira">
-  <img src="https://img.shields.io/github/stars/HelloZeroNick/kira" alt="Stars"/>
-  <img src="https://img.shields.io/github/downloads/HelloZeroNick/kira/latest/total">
+  <img src="https://skills.syvixor.com/api/icons?perline=15&i=flutter,dart,materialdesign,android,windows,apple"/>
 </p>
 
 <p align="center">
-  <a href="https://github.com/HelloZeroNick/kira/releases/latest"><strong>⬇️ 下载鸿蒙版（.hap）</strong></a>
+  <img alt="GitHub License" src="https://img.shields.io/github/license/caolib/kira">
+  <img alt="GitHub Issues or Pull Requests" src="https://img.shields.io/github/issues/caolib/kira">
+  <img src="https://img.shields.io/github/stars/caolib/kira" alt="Stars"/>
+  <img src="https://img.shields.io/github/downloads/caolib/kira/latest/total">
+  <a href="https://deepwiki.com/caolib/kira"><img src="./docs/img/deepwiki.svg" alt="Ask DeepWiki"></a>
+  <a href="https://pd.qq.com/s/63qy59nir2"><img src="https://img.shields.io/badge/QQ%E9%A2%91%E9%81%93-white?logo=QQ" alt="QQ Channel"/></a>
 </p>
 
-> **本项目是非官方第三方客户端，与漫画平台无关联。** 请先阅读应用内的免责声明再使用。
+<p align="center">
+  <a href="https://kira.caolib.qzz.io/">官网</a> ·
+  <a href="https://github.com/HelloZeroNick/kira/releases/latest">下载最新版</a> ·
+  <a href="docs/CHANGELOG.md">更新日志</a>
+</p>
+
+> 本仓库是 [caolib/kira](https://github.com/caolib/kira) 的鸿蒙移植分支，产品功能与上游一致，鸿蒙侧只做平台适配。
 >
-> 本仓库是 [caolib/kira](https://github.com/caolib/kira) 的鸿蒙移植分支；产品功能与上游一致，鸿蒙侧只做平台适配。
+> - **下载鸿蒙版**：到 [HelloZeroNick/kira Releases](https://github.com/HelloZeroNick/kira/releases/latest) 获取 `kira-<版本>-ohos-arm64-unsigned.hap`（仅 arm64，CI 产物未签名，需用 DevEco Studio 签名后 `hdc install`）。
+> - **反馈约束**：鸿蒙版特有问题请到 [HelloZeroNick/kira Issues](https://github.com/HelloZeroNick/kira/issues)；与鸿蒙无关的功能问题请到 [上游 Issues](https://github.com/caolib/kira/issues)。
 
-## 特色
+## 简介
 
-- **漫画 + 轻小说**：一个应用读完两种内容，各自独立的书架与阅读器。
-- **阅读体验可调**：翻页 / 滚动、连续阅读、长按放大、自动滚动；小说可调字号、行距、段距、字体与阅读主题。
-- **离线可用**：漫画按章节、小说按分卷下载到本地。
-- **进度不丢**：自动记录阅读位置，随时从上次的地方继续。
-- **隐私优先**：账号与偏好保存在本机；备份支持本地文件或你自己的 WebDAV，并可加密。
-- **自带 AI 配置**：接入你自己的 AI 服务，用于章节总结等辅助功能。
+Kira 是拷贝漫画与热辣漫画的第三方客户端，支持漫画、轻小说和本地 EPUB 阅读。
 
-## 功能
+<h2>界面预览</h2>
 
-**漫画**
+<p>在「我的 → 外观 → 界面风格」中切换「默认」和「漫绘」。截图中的作品和阅读内容均为虚构，仅作演示。</p>
 
-- 首页推荐、分类浏览、排行榜（总榜 / 男生 / 女生 / 主题 / 作者）
-- 搜索、详情、章节列表与评论区
-- 阅读器：翻页 / 滚动模式、连续阅读、长按放大、自动滚动、亮度与留白调节
-- 收藏到书架、阅读进度续读、书签、浏览历史
-- 下载到本地离线阅读，支持批量下载与下载中心管理
-
-**轻小说**
-
-- 独立的小说首页、书架、搜索与分类筛选
-- 阅读器：字号 / 行距 / 段距 / 正文宽度 / 字体，阅读主题（纸张 / 夜间 / 白底 / 护眼绿 / 灰，可自定义配色）
-- 仿真翻页、专注模式、阅读时屏幕常亮
-- 收藏、书签、阅读记录，分卷离线下载
-
-**通用**
-
-- 深色模式、多套主题配色、可更换应用图标
-- 阅读统计（阅读时长与达成情况）
-- 备份与恢复：本地文件或 WebDAV，支持备份加密
-- 通知中心、日志导出、镜像源选择
-
-## 截图
-
-[![](https://files.seeusercontent.com/2026/11/15/Rb6x/20261115172824814.png)](https://kira.caolib.qzz.io/)
+<p><img src="docs/img/screenshots/kira-web.png" alt="Kira Web 界面截图"></p>
 
 <details>
-  <summary>查看更多截图</summary>
-<table>
-  <tr>
-    <td><img src="https://kira.caolib.qzz.io/screenshots/reading-edition/discover.webp"/></td>
-    <td><img src="https://kira.caolib.qzz.io/screenshots/reading-edition/reader.webp"/></td>
-  </tr>
-  <tr>
-    <td><img src="https://kira.caolib.qzz.io/screenshots/reading-edition/novels.webp"/></td>
-    <td><img src="https://kira.caolib.qzz.io/screenshots/reading-edition/novel-reader.webp"/></td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center">
-      <img src="https://kira.caolib.qzz.io/screenshots/reading-edition/desktop.webp"/>
-    </td>
-  </tr>
-</table>
+  <summary>漫画首页</summary>
+  <table>
+    <thead>
+      <tr>
+        <th align="center">默认</th>
+        <th align="center">漫绘</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td align="center"><img src="docs/img/screenshots/default-home.webp" width="320" alt="默认风格的漫画首页"></td>
+        <td align="center"><img src="docs/img/screenshots/ink-home.webp" width="320" alt="漫绘风格的漫画首页，带竖排旁白和笔刷标题"></td>
+      </tr>
+    </tbody>
+  </table>
 </details>
 
-## 下载与安装
+<details>
+  <summary>漫画详情与轻小说</summary>
+  <table>
+    <thead>
+      <tr>
+        <th align="center">默认</th>
+        <th align="center">漫绘</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td align="center"><img src="docs/img/screenshots/default-detail.webp" width="320" alt="默认风格的漫画详情与章节列表"></td>
+        <td align="center"><img src="docs/img/screenshots/ink-detail.webp" width="320" alt="漫绘风格的漫画详情与章节列表"></td>
+      </tr>
+      <tr>
+        <td align="center"><img src="docs/img/screenshots/default-novels.webp" width="320" alt="默认风格的轻小说分类与搜索（深色）"></td>
+        <td align="center"><img src="docs/img/screenshots/ink-novels.webp" width="320" alt="漫绘风格的轻小说分类与搜索（深色）"></td>
+      </tr>
+    </tbody>
+  </table>
+</details>
 
-在 [Releases](https://github.com/HelloZeroNick/kira/releases/latest) 下载最新的
-`kira-<版本>-ohos-arm64-unsigned.hap`（仅 arm64）。
+<details>
+  <summary>阅读器</summary>
+  <table>
+    <thead>
+      <tr>
+        <th align="center">漫画</th>
+        <th align="center">轻小说</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td align="center"><img src="docs/img/screenshots/comic-reader.webp" width="320" alt="漫画阅读器与翻页工具栏"></td>
+        <td align="center"><img src="docs/img/screenshots/novel-reader.webp" width="320" alt="轻小说阅读器与排版工具栏"></td>
+      </tr>
+    </tbody>
+  </table>
+</details>
 
-CI 产物为 **release 模式、未签名** 的 HAP（不持有签名材料），无法直接安装到正式设备。
-需要用 DevEco Studio 打开 `ohos/` 工程完成签名，再执行：
-
-```sh
-hdc install <hap 路径>
-```
+<details>
+  <summary>桌面端</summary>
+  <p><strong>默认</strong></p>
+  <p><img src="docs/img/screenshots/default-desktop.webp" alt="默认风格的桌面端双栏首页"></p>
+  <p><strong>漫绘</strong></p>
+  <p><img src="docs/img/screenshots/ink-desktop.webp" alt="漫绘风格的桌面端双栏首页"></p>
+</details>
 
 ## 开发
 
-开发和构建说明集中在次级文档：
-
-- [鸿蒙开发指南](docs/harmonyos.md) —— 鸿蒙环境、HAP 构建、签名、调试、CI 与常见问题
-- [开发指南](docs/development.md) —— 通用开发约定
-- [架构说明](docs/architecture.md)、[轻小说](docs/novel.md)、[组件](docs/widgets.md)、
-  [持久化与缓存](docs/persistence-and-cache.md)、[平台构建](docs/platform-build.md)
-
-## 反馈
-
-- 鸿蒙版特有问题 → [HelloZeroNick/kira/issues](https://github.com/HelloZeroNick/kira/issues)
-- 与鸿蒙无关的功能问题 → [上游 caolib/kira](https://github.com/caolib/kira/issues)
-
-## 感谢
-
-- [caolib/kira](https://github.com/caolib/kira) 上游作者
-- [CPF-Flutter/flutter_flutter](https://gitcode.com/CPF-Flutter/flutter_flutter) 提供鸿蒙 Flutter SDK
-- 所有开发者和贡献者
+提交代码前请先在 [Issues](https://github.com/caolib/kira/issues) 中检索或发起讨论，确认改动需求与方案后再开始实现。开发环境配置、代码规范与提交流程请参阅[贡献指南](.github/CONTRIBUTING.md)。
 
 ## 免责声明
 
@@ -121,3 +119,7 @@ hdc install <hap 路径>
 > - 如第三方内容存在侵权、违法、违规或其他不当情形，相关责任原则上由内容提供方承担；开发者将在收到有效通知后，根据实际情况采取必要处理措施。
 >
 > ✅**继续使用本应用，即表示您已阅读、理解并同意上述说明；如您不同意，请立即停止使用并卸载本应用。**
+
+## 鸿蒙版
+
+构建、签名、调试与发布见 [鸿蒙开发指南](docs/harmonyos.md)。上游项目为 [caolib/kira](https://github.com/caolib/kira)，鸿蒙 Flutter SDK 由 [CPF-Flutter/flutter_flutter](https://gitcode.com/CPF-Flutter/flutter_flutter) 提供。

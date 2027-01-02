@@ -6,9 +6,11 @@ import 'package:go_router/go_router.dart';
 import '../l10n/app_localizations.dart';
 import '../models/user_manager.dart';
 import '../repositories/comic_detail_repository.dart';
-import '../routing/app_router.dart';
+import '../routing/route_contracts.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
+import '../theme/ink_theme.dart';
 import '../utils/app_logger.dart';
 import '../utils/bookmark_store.dart';
 import '../utils/cover_brightness_filter.dart';
@@ -16,6 +18,8 @@ import '../utils/group_bookmarks.dart';
 import '../utils/reading_history.dart';
 import '../utils/screen_layout.dart';
 import '../utils/time_format.dart';
+import '../widgets/app_back_button.dart';
+import '../widgets/app_loading_indicator.dart';
 import '../widgets/bookmark_group_header.dart';
 import '../widgets/cover_image.dart';
 import 'novel_bookmarks_page.dart';
@@ -81,12 +85,14 @@ class _BookmarksPageState extends State<BookmarksPage>
     final hp = ScreenLayout.horizontalPadding(MediaQuery.sizeOf(context).width);
     return Scaffold(
       appBar: AppBar(
+        leading: AppBackButton.implied(context),
         title: Text(l10n.bookmarksTitle),
         actions: [
           if (canClear)
             IconButton(
               key: const ValueKey('bookmarks_clear_current_type'),
-              icon: const Icon(Icons.delete_outline),
+              icon: const Icon(AppGlyph.delete),
+              color: InkTheme.maybeOf(context)?.danger,
               tooltip: l10n.bookmarksClearTitle,
               onPressed: () {
                 if (_tabIndex == 0 || !showNovel) {
@@ -116,14 +122,14 @@ class _BookmarksPageState extends State<BookmarksPage>
               hintText: l10n.bookmarksSearchHint,
               leading: const Padding(
                 padding: EdgeInsets.only(left: AppSpacing.sm),
-                child: Icon(Icons.search),
+                child: Icon(AppGlyph.search),
               ),
               trailing: _query.isEmpty
                   ? null
                   : [
                       IconButton(
                         key: const ValueKey('bookmarks_search_clear'),
-                        icon: const Icon(Icons.clear),
+                        icon: const Icon(AppGlyph.close),
                         tooltip: l10n.searchClearTooltip,
                         onPressed: _searchController.clear,
                       ),
@@ -375,39 +381,18 @@ class _ComicBookmarksPageState extends State<_ComicBookmarksPage>
     List<ComicBookmark> removed, {
     List<ComicBookmarkGroup> removedGroups = const [],
   }) {
-    final l10n = AppLocalizations.of(context)!;
-    // 与消息正文同色,避免默认 primary 蓝色按钮在通知条上过于扎眼。
-    final btnStyle = TextButton.styleFrom(
-      foregroundColor: Theme.of(context).colorScheme.onInverseSurface,
+    final snackBar = bookmarkUndoSnackBar(
+      context,
+      message: message,
+      onUndo: () {
+        _store.restoreAll(removed, groups: removedGroups);
+        _messenger?.hideCurrentSnackBar();
+      },
+      onClose: () => _messenger?.hideCurrentSnackBar(),
     );
-    // SnackBar 原生只支持单个 action,这里用 content 内嵌 Row 放「撤销」「关闭」
-    // 两个按钮,让用户既能撤销删除,也能手动关掉通知。
     _messenger
       ?..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          duration: const Duration(seconds: 5),
-          content: Row(
-            children: [
-              Expanded(child: Text(message)),
-              TextButton(
-                style: btnStyle,
-                onPressed: () {
-                  _store.restoreAll(removed, groups: removedGroups);
-                  _messenger?.hideCurrentSnackBar();
-                },
-                child: Text(l10n.bookmarkUndo),
-              ),
-              TextButton(
-                style: btnStyle,
-                onPressed: () => _messenger?.hideCurrentSnackBar(),
-                child: Text(l10n.closeButton),
-              ),
-            ],
-          ),
-          behavior: SnackBarBehavior.fixed,
-        ),
-      );
+      ..showSnackBar(snackBar);
   }
 
   Future<void> _remove(ComicBookmark bookmark) async {
@@ -444,6 +429,7 @@ class _ComicBookmarksPageState extends State<_ComicBookmarksPage>
             child: Text(l10n.cancelButton),
           ),
           FilledButton(
+            style: InkTheme.maybeOf(ctx)?.dangerButtonStyle,
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(l10n.cacheClearButton),
           ),
@@ -560,7 +546,7 @@ class _ComicBookmarksPageState extends State<_ComicBookmarksPage>
     );
 
     return _loading
-        ? const Center(child: CircularProgressIndicator())
+        ? const Center(child: AppLoadingIndicator())
         : RefreshIndicator(
             onRefresh: _refresh,
             child: groups.isEmpty
@@ -577,9 +563,9 @@ class _ComicBookmarksPageState extends State<_ComicBookmarksPage>
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(
-                                    searching
-                                        ? Icons.search_off
-                                        : Icons.bookmark_border,
+                                    (searching
+                                        ? AppGlyph.noResults
+                                        : AppGlyph.bookmarks),
                                     size: 64,
                                     color: cs.onSurfaceVariant,
                                   ),
@@ -725,7 +711,7 @@ class _BookmarkGroupCard extends StatelessWidget {
                   alignment: Alignment.centerRight,
                   padding: const EdgeInsets.only(right: 20),
                   color: cs.errorContainer,
-                  child: Icon(Icons.delete_outline, color: cs.onErrorContainer),
+                  child: Icon(AppGlyph.delete, color: cs.onErrorContainer),
                 ),
                 confirmDismiss: (_) async {
                   await onRemove(bookmark);
@@ -744,7 +730,7 @@ class _BookmarkGroupCard extends StatelessWidget {
   }
 }
 
-/// 书签封面：带圆角与亮度滤镜，加载失败退化为占位图标。
+/// 书签封面：随主题裁剪并应用亮度滤镜，加载失败退化为占位图标。
 class _BookmarkCover extends StatelessWidget {
   final String coverUrl;
 
@@ -752,27 +738,27 @@ class _BookmarkCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     return ClipRRect(
-      borderRadius: AppRadius.smR,
+      borderRadius: AppRadius.resolve(context, AppRadius.smR),
       child: CoverBrightnessFilter(
         child: coverUrl.isNotEmpty
             ? CoverImage(
                 url: coverUrl,
-                placeholder: _placeholder(cs),
-                errorWidget: _placeholder(cs, error: true),
+                placeholder: _placeholder(context),
+                errorWidget: _placeholder(context, error: true),
               )
-            : _placeholder(cs),
+            : _placeholder(context),
       ),
     );
   }
 
-  Widget _placeholder(ColorScheme cs, {bool error = false}) {
+  Widget _placeholder(BuildContext context, {bool error = false}) {
+    final cs = Theme.of(context).colorScheme;
     return Container(
       color: cs.surfaceContainerHighest,
       child: Center(
         child: Icon(
-          error ? Icons.broken_image : Icons.image,
+          error ? AppGlyph.brokenCover : AppGlyph.image,
           color: cs.onSurfaceVariant,
           size: 22,
         ),
@@ -810,7 +796,7 @@ class _BookmarkTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
           children: [
-            Icon(Icons.bookmark, size: 16, color: cs.primary),
+            Icon(AppGlyph.chapterMarker, size: 16, color: cs.primary),
             const SizedBox(width: 8),
             // 章节名过长时先截断，页码/时间右对齐、始终完整可见。
             Expanded(
@@ -828,7 +814,7 @@ class _BookmarkTile extends StatelessWidget {
               style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
             ),
             const SizedBox(width: AppSpacing.sm),
-            Icon(Icons.chevron_right, color: cs.onSurfaceVariant),
+            Icon(AppGlyph.more, color: cs.onSurfaceVariant),
           ],
         ),
       ),

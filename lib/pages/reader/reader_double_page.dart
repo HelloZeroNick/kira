@@ -220,13 +220,7 @@ extension _ReaderDoublePage on _ReaderPageState {
       // 最后一话：翻到末尾空白页，由 onPageChanged 触发返回目录。
       return _jumpPageControllerTo(layout.spreadCount);
     }
-    if (_loadingNextChainChapter) {
-      showToast(
-        context,
-        AppLocalizations.of(context)!.readerLoadingNextChapter,
-      );
-      return;
-    }
+    if (_notifyIfLoadingNextChapter()) return;
     final appended = await _appendNextChapterToChain();
     if (!mounted ||
         !appended ||
@@ -253,18 +247,17 @@ extension _ReaderDoublePage on _ReaderPageState {
     final layout = _doublePageLayout();
     final current = _currentSpreadIndex(layout);
     if (current > 0) return _applySpread(current - 1, layout);
-    final prevUuid = _chain.first.prev;
-    final l10n = AppLocalizations.of(context)!;
-    if (prevUuid == null) {
-      showToast(context, l10n.readerNoPreviousChapter);
-      return;
-    }
-    if (_loadingPrevChainChapter) {
-      showToast(context, l10n.readerLoadingPrevChapter);
-      return;
-    }
+    final prevUuid = _prevUuidForPageTurn(_chain.first.prev);
+    if (prevUuid == null) return;
+    final generation = _chainGeneration;
     final prepended = await _prependPrevChapterToChain();
-    if (!mounted || _loading || !_isDoublePageMode || _detail != detail) return;
+    if (!mounted ||
+        generation != _chainGeneration ||
+        _loading ||
+        !_isDoublePageMode ||
+        _detail != detail) {
+      return;
+    }
     if (!prepended) {
       // 拼接失败：降级为整章跳转。
       _goChapter(prevUuid);
@@ -316,11 +309,10 @@ extension _ReaderDoublePage on _ReaderPageState {
             ? const NeverScrollableScrollPhysics()
             : null,
         itemCount: itemCount,
-        onPageChanged: (index) => _onSpreadChanged(
+        onPageChanged: (index) => _onPageViewChanged(
           index,
-          layout: layout,
-          totalSpreads: totalSpreads,
-          hasEndBlank: hasEndBlank,
+          endBlankIndex: hasEndBlank ? totalSpreads : null,
+          spreadLayout: layout,
         ),
         itemBuilder: (_, i) => _buildSpreadItem(
           i,
@@ -331,47 +323,6 @@ extension _ReaderDoublePage on _ReaderPageState {
       ),
     );
     return _wrapPageModeGestures(pageView);
-  }
-
-  void _onSpreadChanged(
-    int index, {
-    required DoublePageLayout layout,
-    required int totalSpreads,
-    required bool hasEndBlank,
-  }) {
-    if (hasEndBlank && index == totalSpreads) {
-      if (!_autoAdvancingChapter) {
-        _autoAdvancingChapter = true;
-        _exitToCatalog();
-      }
-      return;
-    }
-    final pages = layout.pagesInSpread(index);
-    if (pages.isEmpty) return;
-    final anchor = pages.first;
-    final chapterChanged = _syncActiveChapterFromGlobal(anchor.chapterIndex);
-    _setState(() {
-      // 页码沿用「跨页首页」，书签、历史、底部进度条口径保持一致。
-      _currentPage = anchor.imageIndex + 1;
-      _pageImageZoomed = false;
-      if (!_isDraggingSlider) {
-        _showToolbar = false;
-        _systemUi.setToolbarVisible(false);
-      }
-    });
-    _saveReadingHistory();
-    _preloadChainImages(anchor.chapterIndex, anchor.imageIndex, range: 3);
-    final tail = pages.last;
-    if (tail.chapterIndex == _chain.length - 1 &&
-        tail.imageIndex >= _chain.last.contents.length - 2 &&
-        _chain.last.next != null &&
-        !_loadingNextChainChapter) {
-      _appendNextChapterToChain();
-    }
-    if (chapterChanged) {
-      _preloadComments();
-    }
-    _maybePrependPrevForPageMode();
   }
 
   Widget _buildSpreadItem(
@@ -556,7 +507,34 @@ extension _ReaderDoublePage on _ReaderPageState {
           height: slot.height,
           child: image,
         );
-        final blankSlot = SizedBox(width: slotWidth, height: bounds.height);
+        // 兜底比例也像竖页，只有当前图和同章下一图都已确认时才解释留白。
+        final source = _chain[anchor.chapterIndex].contents[anchor.imageIndex];
+        final size = _imageNaturalSizes[source];
+        final beforeWidePage =
+            !isCover &&
+            size != null &&
+            size.width < size.height &&
+            _isWidePage((
+              chapterIndex: anchor.chapterIndex,
+              imageIndex: anchor.imageIndex + 1,
+            ));
+        final blankSlot = SizedBox(
+          width: slotWidth,
+          height: bounds.height,
+          child: beforeWidePage
+              ? IgnorePointer(
+                  child: Center(
+                    child: Text(
+                      AppLocalizations.of(context)!.readerNextPageLandscapeHint,
+                      textAlign: TextAlign.center,
+                      style: AppTypography.meta(
+                        Theme.of(context).textTheme,
+                      )?.copyWith(color: ReaderChrome.onSurfaceSubtle),
+                    ),
+                  ),
+                )
+              : null,
+        );
         return _buildLongPressZoomSurface(
           _buildPageZoomSurface(
             identity: (_chain[anchor.chapterIndex].uuid, anchor.imageIndex),

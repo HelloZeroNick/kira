@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -5,7 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 
 import '../../models/comic.dart';
-import '../../models/copy_account_store.dart';
+import '../../models/copy_account_session.dart';
 import '../../utils/app_dio.dart';
 import '../../utils/app_storage.dart';
 import '../../utils/copy_app_headers.dart';
@@ -99,6 +100,52 @@ class UserApi {
     this.copyAppDioFactory,
   });
 
+  bool _shouldRetryHotRoute(DioException error) {
+    if (CancelToken.isCancel(error) || NetworkError.isRateLimited(error)) {
+      return false;
+    }
+    final status = error.response?.statusCode;
+    if (status == 210 ||
+        (status != null && status >= 400 && status < 500 && status != 408)) {
+      return false;
+    }
+    // 网关可能把 HTTP 5xx 原样放进 code，不能当成账号业务拒绝。
+    final data = error.response?.data;
+    final code = data is Map ? data['code'] : null;
+    return code == null ||
+        code == 200 ||
+        (status != null && status >= 400 && code == status);
+  }
+
+  Future<T> _retryHotRoutes<T extends Object>(String path, {String? form}) =>
+      _t.requestHot<T>(
+        path,
+        method: form == null ? 'GET' : 'POST',
+        form: form,
+        accountRetry: _shouldRetryHotRoute,
+        decode: (response) {
+          // 部分节点将 JSON 标成纯文本，不能把错误页或业务拒绝当作注册成功。
+          final raw = response.data;
+          if (raw is String) response.data = jsonDecode(raw);
+          final data = response.data;
+          final results = data is Map ? data['results'] : null;
+          if (data is Map &&
+              (data['code'] == null || data['code'] == 200) &&
+              results is T) {
+            return results;
+          }
+          NetworkError.throwBadResponse(
+            response: response,
+            message: _describeResponseFailure(
+              'Invalid response',
+              response,
+              data,
+            ),
+            source: 'api',
+          );
+        },
+      );
+
   /// 按 [useProxy] 覆盖 Dio 的传输层。
   ///
   /// `AppDio` 建出来的 Dio 走 `HttpOverrides.global`（见
@@ -132,19 +179,23 @@ class UserApi {
 
   // ── 用户相关 ──
 
-  /// 登录，返回用户信息
-  Future<Map<String, dynamic>> login(String username, String password) async {
+  /// 登录，返回用户信息。热辣线路失败时按节点逐个重试。
+  Future<Map<String, dynamic>> login(String username, String password) {
     final salt = Random().nextInt(9000) + 1000;
     final encoded = base64Encode(utf8.encode('$password-$salt'));
-    final resp = await _t.dio.post(
-      _t.url('/api/v3/login'),
-      data:
-          'username=$username&password=$encoded&salt=$salt&source=Official&version=2.2.0&platform=3',
-      options: Options(
-        contentType: 'application/x-www-form-urlencoded;charset=utf-8',
-      ),
+    return _retryHotRoutes<Map<String, dynamic>>(
+      '/api/v3/login',
+      form: Uri(
+        queryParameters: {
+          'username': username,
+          'password': encoded,
+          'salt': salt.toString(),
+          'source': 'Official',
+          'version': '2.2.0',
+          'platform': '3',
+        },
+      ).query,
     );
-    return resp.data['results'];
   }
 
   static const securityQuestionsCacheKey = 'hot_security_questions_v1';
@@ -165,11 +216,9 @@ class UserApi {
         if (list.isNotEmpty) return list;
       }
     }
-    final resp = await _t.dio.get(
-      _t.url('/api/v3/member/securityquestionall/'),
+    final results = await _retryHotRoutes<List<dynamic>>(
+      '/api/v3/member/securityquestionall/',
     );
-    final data = jsonMap({'value': resp.data}, 'value');
-    final results = jsonList(data, 'results');
     final questions = results
         .map((e) => jsonString(jsonMap({'value': e}, 'value'), 'code'))
         .where((e) => e.isNotEmpty)
@@ -195,10 +244,10 @@ class UserApi {
     required String password,
     required String question,
     required String answer,
-  }) async {
-    final resp = await _t.dio.post(
-      _t.url('/api/v3/register'),
-      data: Uri(
+  }) {
+    return _retryHotRoutes<Map<String, dynamic>>(
+      '/api/v3/register',
+      form: Uri(
         queryParameters: {
           'username': username,
           'password': password,
@@ -213,15 +262,7 @@ class UserApi {
           'answer': answer,
         },
       ).query,
-      options: Options(
-        contentType: 'application/x-www-form-urlencoded;charset=utf-8',
-      ),
     );
-    final raw = resp.data is String && (resp.data as String).isNotEmpty
-        ? jsonDecode(resp.data as String)
-        : resp.data;
-    final data = jsonMap({'value': raw}, 'value');
-    return jsonMap(data, 'results') ?? <String, dynamic>{};
   }
 
   /// 拷贝 App 通道账号密码登录（`POST {copyApiHost}/api/v3/login`）。
@@ -414,18 +455,25 @@ class UserApi {
           enableErrorLog: false,
         );
     try {
-      final response = await dio.get(_t.url('/api/v3/member/info'));
-      final data = response.data;
-      if (response.statusCode == 200 && data is Map && data['code'] == 200) {
-        final results = data['results'];
-        if (results is Map) return Map<String, dynamic>.from(results);
-      }
-      throw DioException(
-        requestOptions: response.requestOptions,
-        response: response,
-        type: DioExceptionType.badResponse,
-        // 带上状态码与上游文案：只写一句固定英文，界面和日志都看不出原因。
-        message: _describeResponseFailure('账号资料请求失败', response, data),
+      return await _t.requestHot<Map<String, dynamic>>(
+        '/api/v3/member/info',
+        client: dio,
+        decode: (response) {
+          final data = response.data;
+          if (response.statusCode == 200 &&
+              data is Map &&
+              data['code'] == 200) {
+            final results = data['results'];
+            if (results is Map) return Map<String, dynamic>.from(results);
+          }
+          throw DioException(
+            requestOptions: response.requestOptions,
+            response: response,
+            type: DioExceptionType.badResponse,
+            // 带上状态码与上游文案：只写一句固定英文，界面和日志都看不出原因。
+            message: _describeResponseFailure('账号资料请求失败', response, data),
+          );
+        },
       );
     } finally {
       dio.close();
@@ -577,12 +625,7 @@ class UserApi {
     return _t.get('/api/v3/member/info');
   }
 
-  Future<void> logout() async {
-    await _t.dio.post(
-      _t.url('/api/v3/logout'),
-      options: Options(contentType: 'application/x-www-form-urlencoded'),
-    );
-  }
+  Future<void> logout() => _t.write('/api/v3/logout');
 
   void clearAuthState() {
     _t.clearCookies();
@@ -653,10 +696,7 @@ class UserApi {
         dio.close();
       }
     } else {
-      await _t.dio.delete(
-        _t.url('/api/v3/member/browse/comics'),
-        options: Options(contentType: 'application/x-www-form-urlencoded'),
-      );
+      await _t.write('/api/v3/member/browse/comics', method: 'DELETE');
     }
   }
 }

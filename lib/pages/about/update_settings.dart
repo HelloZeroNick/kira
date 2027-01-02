@@ -123,10 +123,7 @@ extension _AboutPageUpdateSettings on _AboutPageState {
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   IconButton(
-                    icon: const Icon(
-                      Icons.delete_outline_rounded,
-                      size: AppIconSize.md,
-                    ),
+                    icon: const Icon(AppGlyph.delete, size: AppIconSize.md),
                     tooltip: l10n.deleteButton,
                     color: cs.error,
                     visualDensity: VisualDensity.compact,
@@ -161,7 +158,7 @@ extension _AboutPageUpdateSettings on _AboutPageState {
             ),
           ),
           Icon(
-            Icons.arrow_drop_down_rounded,
+            AppGlyph.arrowDropDown,
             size: AppIconSize.lg,
             color: cs.onSurfaceVariant,
           ),
@@ -187,8 +184,9 @@ extension _AboutPageUpdateSettings on _AboutPageState {
       fg = AppStatusColors.danger(cs);
       border = AppStatusColors.danger(cs);
     } else if (isBeta) {
-      fg = AppStatusColors.onBetaAccent;
-      border = AppStatusColors.betaAccent;
+      final ink = InkTheme.maybeOf(context);
+      fg = ink?.ink ?? AppStatusColors.onBetaAccent;
+      border = ink?.border ?? AppStatusColors.betaAccent;
     } else {
       fg = cs.onSurfaceVariant;
       border = cs.outlineVariant;
@@ -202,8 +200,8 @@ extension _AboutPageUpdateSettings on _AboutPageState {
       backgroundColor: background,
       borderSide: BorderSide(color: border),
       leadingIcon: unsupported
-          ? Icons.error_outline_rounded
-          : (isBeta ? Icons.science_outlined : Icons.flag_outlined),
+          ? AppGlyph.errorOutline
+          : (isBeta ? AppGlyph.scienceOutlined : AppGlyph.flagOutlined),
       items: [
         SelectItem('stable', l10n.aboutStableChannelShort),
         const SelectItem('beta', 'beta'),
@@ -292,7 +290,7 @@ extension _AboutPageUpdateSettings on _AboutPageState {
         SettingAnchor(
           id: 'about.aboutCheckUpdateTitle',
           child: ListTile(
-            leading: const Icon(Icons.system_update_alt),
+            leading: const Icon(AppGlyph.systemUpdateAlt),
             title: Text(l10n.aboutCheckUpdateTitle),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
@@ -302,7 +300,7 @@ extension _AboutPageUpdateSettings on _AboutPageState {
                   child: _buildUpdateChannelSelect(cs, l10n),
                 ),
                 const SizedBox(width: AppSpacing.xs),
-                const Icon(Icons.chevron_right),
+                const Icon(AppGlyph.more),
               ],
             ),
             onTap: () => AppUpdateService.checkAndPrompt(context),
@@ -311,7 +309,7 @@ extension _AboutPageUpdateSettings on _AboutPageState {
         SettingAnchor(
           id: 'about.aboutAutoCheckUpdateTitle',
           child: ListTile(
-            leading: const Icon(Icons.autorenew),
+            leading: const Icon(AppGlyph.refresh),
             title: Text(l10n.aboutAutoCheckUpdateTitle),
             trailing: Semantics(
               label: l10n.aboutAutoCheckUpdateTitle,
@@ -341,7 +339,7 @@ extension _AboutPageUpdateSettings on _AboutPageState {
         SettingAnchor(
           id: 'about.aboutMirrorPrefixTitle',
           child: ListTile(
-            leading: const Icon(Icons.public),
+            leading: const Icon(AppGlyph.region),
             title: Text(l10n.aboutMirrorPrefixTitle),
             trailing: _buildUpdateMirrorDropdown(l10n),
           ),
@@ -350,20 +348,20 @@ extension _AboutPageUpdateSettings on _AboutPageState {
     );
   }
 
-  /// 项目信息卡：免责声明 / 开源许可 / 源代码（鸿蒙版）/ 上游源代码。
+  /// 项目信息卡：免责声明 / 开源许可 / 源代码（鸿蒙版）/ 上游源代码 / 反馈。
   Widget _buildLegalCard(ColorScheme cs, AppLocalizations l10n) {
     return SettingTileGroup(
       children: [
         ListTile(
-          leading: const Icon(Icons.gavel_outlined),
+          leading: const Icon(AppGlyph.gavelOutlined),
           title: Text(l10n.disclaimerTitle),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: const Icon(AppGlyph.more),
           onTap: () => context.pushNamed(AppRoutes.disclaimer),
         ),
         ListTile(
-          leading: const Icon(Icons.copyright_outlined),
+          leading: const Icon(AppGlyph.copyrightOutlined),
           title: Text(l10n.aboutLicenseTitle),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: const Icon(AppGlyph.more),
           onTap: () => context.pushNamed(AppRoutes.license),
         ),
         ListTile(
@@ -371,15 +369,23 @@ extension _AboutPageUpdateSettings on _AboutPageState {
           title: Text(l10n.aboutRepositoryLabel),
           // 副标题点明这是鸿蒙移植仓库，与下面「上游源代码」区分开。
           subtitle: Text(l10n.aboutRepositorySubtitle),
-          trailing: const Icon(Icons.open_in_new),
+          trailing: const Icon(AppGlyph.openInNew),
           onTap: () => _openExternalLink(_AboutPageState._repoUrl),
         ),
         ListTile(
           leading: _repoIcon(cs),
           title: Text(l10n.aboutUpstreamRepositoryLabel),
           subtitle: Text(l10n.aboutUpstreamRepositorySubtitle),
-          trailing: const Icon(Icons.open_in_new),
+          trailing: const Icon(AppGlyph.openInNew),
           onTap: () => _openExternalLink(_AboutPageState._upstreamRepoUrl),
+        ),
+        ListTile(
+          leading: const Icon(AppGlyph.feedbackOutlined),
+          title: Text(l10n.aboutFeedbackLabel),
+          trailing: const Icon(AppGlyph.openInNew),
+          onTap: () => _openExternalLink(
+            'https://github.com/HelloZeroNick/kira/issues/new/choose',
+          ),
         ),
       ],
     );

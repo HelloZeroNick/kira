@@ -56,6 +56,26 @@ class _MangaHorizontalList extends StatelessWidget {
   }
 }
 
+Widget _buildComicCardCover({
+  required String url,
+  required String? heroTagBase,
+  double width = double.infinity,
+}) {
+  final cover = ComicCardSurface(
+    child: CoverBrightnessFilter(
+      child: CoverImage(url: url, width: width, height: double.infinity),
+    ),
+  );
+  if (heroTagBase == null) return cover;
+  return AppHero(
+    tag: ComicHeroTags.cover(heroTagBase),
+    createRectTween: ComicHeroTags.createRectTween,
+    placeholderBuilder: (_, heroSize, _) =>
+        SizedBox(width: heroSize.width, height: heroSize.height),
+    child: cover,
+  );
+}
+
 class _MangaCard extends StatelessWidget {
   final Comic comic;
   final double width;
@@ -84,17 +104,10 @@ class _MangaCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: _hero(
-                ComicHeroTags.cover,
-                ComicCardSurface(
-                  child: CoverBrightnessFilter(
-                    child: CoverImage(
-                      url: comic.cover,
-                      width: width,
-                      height: double.infinity,
-                    ),
-                  ),
-                ),
+              child: _buildComicCardCover(
+                url: comic.cover,
+                heroTagBase: heroTagBase,
+                width: width,
               ),
             ),
             const SizedBox(height: 6),
@@ -102,18 +115,22 @@ class _MangaCard extends StatelessWidget {
               comic.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: tt.bodySmall,
+              style: ComicCardSurface.titleStyleOf(context),
             ),
             const SizedBox(height: 2),
             Row(
               children: [
-                Icon(Icons.local_fire_department, size: 12, color: cs.primary),
+                Icon(AppGlyph.heat, size: 12, color: cs.primary),
                 const SizedBox(width: 2),
-                Text(
-                  ComicCard.formatPopular(comic.popular, l10n),
-                  style: tt.labelSmall?.copyWith(
-                    color: cs.onSurfaceVariant,
-                    fontSize: 12,
+                ComicCardSurface.fitMeta(
+                  context,
+                  Text(
+                    ComicCard.formatPopular(comic.popular, l10n),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.meta(
+                      tt,
+                    )?.copyWith(color: cs.onSurfaceVariant),
                   ),
                 ),
                 if (comic.authors.isNotEmpty) ...[
@@ -123,10 +140,9 @@ class _MangaCard extends StatelessWidget {
                       comic.authors.map((a) => a.name).join(' / '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: tt.labelSmall?.copyWith(
-                        color: cs.onSurfaceVariant,
-                        fontSize: 12,
-                      ),
+                      style: AppTypography.meta(
+                        tt,
+                      )?.copyWith(color: cs.onSurfaceVariant),
                     ),
                   ),
                 ],
@@ -136,25 +152,6 @@ class _MangaCard extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  Widget _hero(String Function(String base) tagOf, Widget child) {
-    final base = heroTagBase;
-    if (base == null) return child;
-    return AppHero(
-      tag: tagOf(base),
-      createRectTween: ComicHeroTags.createRectTween,
-      placeholderBuilder: _buildHeroPlaceholder,
-      child: child,
-    );
-  }
-
-  Widget _buildHeroPlaceholder(
-    BuildContext context,
-    Size heroSize,
-    Widget child,
-  ) {
-    return SizedBox(width: heroSize.width, height: heroSize.height);
   }
 }
 
@@ -193,7 +190,13 @@ class _ImagePlaceholder extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return Container(
       color: cs.surfaceContainerHighest,
-      child: Center(child: Icon(icon, color: cs.onSurfaceVariant, size: 32)),
+      child: Center(
+        child: Icon(
+          icon,
+          color: cs.onSurfaceVariant,
+          size: AppIconSize.placeholder,
+        ),
+      ),
     );
   }
 }
@@ -219,7 +222,7 @@ class ComicCard extends StatelessWidget {
       comic.name,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: tt.bodySmall,
+      style: ComicCardSurface.titleStyleOf(context),
     );
 
     return GestureDetector(
@@ -228,17 +231,9 @@ class ComicCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: _hero(
-              ComicHeroTags.cover,
-              ComicCardSurface(
-                child: CoverBrightnessFilter(
-                  child: CoverImage(
-                    url: comic.cover,
-                    width: double.infinity,
-                    height: double.infinity,
-                  ),
-                ),
-              ),
+            child: _buildComicCardCover(
+              url: comic.cover,
+              heroTagBase: heroTagBase,
             ),
           ),
           const SizedBox(height: 6),
@@ -246,25 +241,29 @@ class ComicCard extends StatelessWidget {
           const SizedBox(height: 2),
           Row(
             children: [
-              Icon(Icons.local_fire_department, size: 12, color: cs.primary),
+              Icon(AppGlyph.heat, size: 12, color: cs.primary),
               const SizedBox(width: 2),
               Flexible(
                 child: Text(
                   formatPopular(comic.popular, l10n),
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: tt.labelSmall?.copyWith(
-                    color: cs.onSurfaceVariant,
-                    fontSize: 12,
-                  ),
+                  style: AppTypography.meta(
+                    tt,
+                  )?.copyWith(color: cs.onSurfaceVariant),
                 ),
               ),
               if (comic.datetimeUpdated != null) ...[
                 const SizedBox(width: AppSpacing.xs),
-                Text(
-                  TimeFormat.relativeOf(comic.datetimeUpdated!, l10n),
-                  style: tt.labelSmall?.copyWith(
-                    color: cs.onSurfaceVariant,
-                    fontSize: 12,
+                ComicCardSurface.fitMeta(
+                  context,
+                  Text(
+                    TimeFormat.relativeOf(comic.datetimeUpdated!, l10n),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.meta(
+                      tt,
+                    )?.copyWith(color: cs.onSurfaceVariant),
                   ),
                 ),
               ],
@@ -273,25 +272,6 @@ class ComicCard extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  Widget _hero(String Function(String base) tagOf, Widget child) {
-    final base = heroTagBase;
-    if (base == null) return child;
-    return AppHero(
-      tag: tagOf(base),
-      createRectTween: ComicHeroTags.createRectTween,
-      placeholderBuilder: _buildHeroPlaceholder,
-      child: child,
-    );
-  }
-
-  Widget _buildHeroPlaceholder(
-    BuildContext context,
-    Size heroSize,
-    Widget child,
-  ) {
-    return SizedBox(width: heroSize.width, height: heroSize.height);
   }
 
   static String formatPopular(int n, AppLocalizations l10n) {

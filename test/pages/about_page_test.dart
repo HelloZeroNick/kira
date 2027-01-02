@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kira/models/user_manager.dart';
 import 'package:kira/pages/about_page.dart';
+import 'package:kira/theme/app_glyph.dart';
 import 'package:kira/theme/app_status_colors.dart';
 import 'package:kira/utils/app_logger.dart';
 import 'package:kira/utils/app_update.dart';
@@ -37,6 +38,55 @@ Map<String, Object> _release({bool beta = false}) => {
       },
   ],
 };
+
+Map<String, Object> _manifestAsset(Map<String, Object> asset, String tag) {
+  final name = asset['name']! as String;
+  final (String platform, String arch) = switch (name) {
+    _ when name.endsWith('.exe') => ('windows', 'x64'),
+    _ when name.endsWith('.apk') => (
+      'android',
+      name.contains('armeabi-v7a')
+          ? 'armeabi-v7a'
+          : name.contains('x86_64')
+          ? 'x86_64'
+          : 'arm64-v8a',
+    ),
+    _ when name.endsWith('.dmg') => ('macos', 'universal'),
+    _ when name.endsWith('.AppImage') => ('linux', 'x64'),
+    _ when name.endsWith('.ipa') => ('ios', 'arm64'),
+    _ => throw ArgumentError('Unknown fixture asset: $name'),
+  };
+  return {
+    'name': name,
+    'platform': platform,
+    'arch': arch,
+    'size': asset['size'] ?? 1024,
+    'download_url':
+        'https://github.com/caolib/kira/releases/download/$tag/$name',
+    'sha256': List.filled(64, 'a').join(),
+  };
+}
+
+/// Stable checks now read `release.json`; adapt legacy API-style fixtures.
+Map<String, Object> _manifestFromRelease(Map<String, Object> release) {
+  final tag = release['tag_name']! as String;
+  final version = tag.replaceFirst(RegExp(r'^v'), '');
+  final assets = (release['assets'] as List<Object?>? ?? const [])
+      .cast<Map<String, Object>>()
+      .where((asset) => !(asset['name']! as String).endsWith('.sha256'))
+      .toList();
+  return {
+    'schema_version': 1,
+    'version': version,
+    'build_number': 2,
+    'tag': tag,
+    'name': release['name'] ?? 'Stable release',
+    'published_at': '2026-12-20T10:00:00+08:00',
+    'release_url': 'https://github.com/caolib/kira/releases/tag/$tag',
+    'release_notes': release['body'] ?? '',
+    'assets': [for (final asset in assets) _manifestAsset(asset, tag)],
+  };
+}
 
 void _setInstalledBuild(String build) {
   PackageInfo.setMockInitialValues(
@@ -78,11 +128,14 @@ void main() {
 
   void respond(int index, {bool beta = false, Map<String, Object>? release}) {
     final (options, handler) = requests[index];
+    final payload = release ?? _release(beta: beta);
     handler.resolve(
       Response<Object?>(
         requestOptions: options,
         statusCode: 200,
-        data: release ?? _release(beta: beta),
+        data: options.uri.path.endsWith('/download/release.json')
+            ? _manifestFromRelease(payload)
+            : payload,
       ),
     );
   }
@@ -138,7 +191,7 @@ void main() {
     });
 
     for (final width in [320.0, 375.0, 800.0, 1200.0]) {
-      testWidgets('官网保持三项快捷入口，源代码在许可下方：$width', (tester) async {
+      testWidgets('官网与频道为快捷入口，反馈在源代码下方：$width', (tester) async {
         await pumpAbout(tester, width: width);
         await tester.pumpAndSettle();
 
@@ -146,10 +199,13 @@ void main() {
           tester
               .widgetList<SettingActionTile>(find.byType(SettingActionTile))
               .map((tile) => tile.label),
-          ['官网', '反馈', '日志'],
+          ['官网', '频道', '日志'],
         );
         expect(find.text('仓库'), findsNothing);
-        expect(find.byIcon(Icons.language), findsOneWidget);
+        expect(
+          find.widgetWithIcon(SettingActionTile, AppGlyph.region),
+          findsOneWidget,
+        );
         final source = find.widgetWithText(ListTile, '源代码（鸿蒙版）');
         await tester.ensureVisible(source);
         await tester.pumpAndSettle();
@@ -168,11 +224,19 @@ void main() {
             tester.getTopLeft(find.widgetWithText(ListTile, '开源许可')).dy,
           ),
         );
-        // 上游源代码排在鸿蒙版源代码之后，两者同属项目信息卡。
+        // 上游源代码与反馈排在鸿蒙版源代码之后，同属项目信息卡。
         final upstream = find.widgetWithText(ListTile, '上游源代码');
         expect(upstream, findsOneWidget);
         expect(
           tester.getTopLeft(upstream).dy,
+          greaterThan(tester.getTopLeft(source).dy),
+        );
+        final feedback = find.widgetWithText(ListTile, '反馈');
+        await tester.ensureVisible(feedback);
+        await tester.pumpAndSettle();
+        expect(feedback, findsOneWidget);
+        expect(
+          tester.getTopLeft(feedback).dy,
           greaterThan(tester.getTopLeft(source).dy),
         );
         expect(tester.takeException(), isNull);
@@ -184,6 +248,7 @@ void main() {
       ('源代码（鸿蒙版）', 'https://github.com/HelloZeroNick/kira'),
       ('上游源代码', 'https://github.com/caolib/kira'),
       ('反馈', 'https://github.com/HelloZeroNick/kira/issues/new/choose'),
+      ('频道', 'https://pd.qq.com/s/63qy59nir2'),
     ]) {
       testWidgets('$label直接通过外部浏览器打开正确地址', (tester) async {
         await pumpAbout(tester, width: 375);
@@ -206,6 +271,43 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('当前版本标题和说明按钮都直接打开说明，已安装的 Beta 空说明不补 CI 提示', (tester) async {
+      const info = AppUpdateInfo(
+        currentVersion: '1.0.0',
+        latestVersion: 'CI',
+        releaseName: 'Beta build',
+        releaseNotes: '',
+        releasePageUrl: 'https://example.com/releases',
+        assets: [],
+        isBetaChannel: true,
+        isCurrentVersion: true,
+      );
+      AppUpdateService.state.value = const AppUpdateState.latest(info);
+      await pumpAbout(tester, width: 375);
+      await tester.pumpAndSettle();
+      expect(find.text('当前版本'), findsOneWidget);
+      expect(find.text('使用镜像'), findsNothing);
+      await tester.tap(find.byTooltip('打开发布页'));
+      await tester.pumpAndSettle();
+      expect(calls.single.arguments, containsPair('url', info.releasePageUrl));
+      expect(find.byType(Dialog), findsNothing);
+
+      final install = InAppInstaller.instance.state;
+      final previous = install.value;
+      addTearDown(() => install.value = previous);
+      install.value = const InstallState.installing('update.apk');
+      await tester.pump();
+      final link = find.widgetWithIcon(IconButton, AppGlyph.openInNew);
+      expect(tester.widget<IconButton>(link).onPressed, isNull);
+      for (final label in [info.latestVersion, '更新说明']) {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        expect(find.widgetWithText(Dialog, '暂无更新说明'), findsOneWidget);
+        await tester.tap(find.byIcon(AppGlyph.close));
+        await tester.pumpAndSettle();
+      }
+    });
 
     for (final channel in ['stable', 'beta']) {
       for (final useMirror in [false, true]) {
@@ -238,7 +340,9 @@ void main() {
               requests.single.$1.uri.path,
               channel == 'beta'
                   ? '/repos/caolib/kira/releases/tags/ios-build'
-                  : '/repos/caolib/kira/releases/latest',
+                  : endsWith(
+                      '/caolib/kira/releases/latest/download/release.json',
+                    ),
             );
             respond(
               0,
@@ -274,11 +378,14 @@ void main() {
 
             expect(calls, hasLength(1));
             expect(calls.single.method, 'launch');
+            final downloadUrl = channel == 'beta'
+                ? 'https://example.com/kira-1.1.0+2-ios-unsigned.ipa'
+                : 'https://github.com/caolib/kira/releases/download/v1.1.0/kira-1.1.0+2-ios-unsigned.ipa';
             expect(
               calls.single.arguments,
               containsPair(
                 'url',
-                '${useMirror ? 'https://mirror.example.com/' : ''}https://example.com/kira-1.1.0+2-ios-unsigned.ipa',
+                '${useMirror ? 'https://mirror.example.com/' : ''}$downloadUrl',
               ),
             );
             expect(calls.single.arguments, containsPair('useSafariVC', false));
@@ -484,6 +591,47 @@ void main() {
     expect(requests, hasLength(2));
   });
 
+  for (final (channel, notes, expected) in [
+    ('stable', '修复下载', '修复下载'),
+    ('stable', '', '暂无更新说明'),
+    ('beta', '', 'CI 自动构建版本，不保证稳定性。'),
+  ]) {
+    testWidgets('可用更新标题只折叠安装包，说明按钮单独展示 $channel：$expected', (tester) async {
+      final beta = channel == 'beta';
+      await UserManager().setUpdateChannel(channel);
+      await pumpAbout(tester, width: 375);
+      await tester.tap(find.text('检查更新'));
+      await waitForRequest(tester, 0);
+      respond(
+        0,
+        release: {
+          ..._release(beta: beta),
+          'body': notes,
+        },
+      );
+      await tester.pumpAndSettle();
+
+      final title = find.text(beta ? 'CI' : '1.1.0');
+      final download = find.text('手动下载').hitTestable();
+      expect(find.text('当前版本'), findsNothing);
+      expect(download, findsOneWidget);
+      await tester.tap(title);
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsNothing);
+      expect(download, findsNothing);
+      expect(find.text('使用镜像').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('更新说明'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(Dialog, expected), findsOneWidget);
+      await tester.tap(find.byIcon(AppGlyph.close));
+      await tester.pumpAndSettle();
+      expect(download, findsNothing);
+      await tester.tap(title);
+      await tester.pumpAndSettle();
+      expect(download, findsOneWidget);
+    });
+  }
+
   testWidgets('Beta cancel disables and persists startup checks', (
     tester,
   ) async {
@@ -531,7 +679,13 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('检查更新'), findsOneWidget);
           expect(find.text('自动检查更新'), findsOneWidget);
-          expect(find.byType(SelectTile<UpdateCheckFrequency>), findsOneWidget);
+          expect(
+            find.widgetWithIcon(
+              SelectTile<UpdateCheckFrequency>,
+              AppGlyph.expand,
+            ),
+            findsOneWidget,
+          );
           expect(find.byTooltip('设置镜像源'), findsOneWidget);
           expect(
             tester
@@ -557,6 +711,7 @@ void main() {
             AssetPlatform.ios,
           );
           expect(find.text('kira-1.1.0+2-ios.ipa'), findsOneWidget);
+          expect(find.byIcon(AppGlyph.phone), findsOneWidget);
           expect(find.textContaining('.apk'), findsNothing);
           expect(find.textContaining('.exe'), findsNothing);
           expect(find.text('更新'), findsNothing);
@@ -576,7 +731,10 @@ void main() {
         await pumpAbout(tester, width: 375);
         await tester.tap(find.text('检查更新'));
         await waitForRequest(tester, 0);
-        expect(requests.single.$1.uri.path, endsWith('/releases/latest'));
+        expect(
+          requests.single.$1.uri.path,
+          endsWith('/releases/latest/download/release.json'),
+        );
         await tester.tap(find.text('稳定版'));
         await tester.pump(const Duration(milliseconds: 300));
         await tester.tap(find.text('beta'));
@@ -600,7 +758,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(AppUpdateService.state.value.info!.isBetaChannel, isTrue);
         expect(find.text('ios-build'), findsOneWidget);
-        expect(find.byIcon(Icons.error_outline_rounded), findsNothing);
+        expect(
+          find.widgetWithIcon(SelectTile<String>, AppGlyph.errorOutline),
+          findsNothing,
+        );
         expect(find.text('更新'), findsNothing);
         if (oldRequestFails) {
           final (options, handler) = requests.first;
@@ -623,7 +784,10 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         await tester.tap(find.text('稳定版'));
         await waitForRequest(tester, 2);
-        expect(requests.last.$1.uri.path, endsWith('/releases/latest'));
+        expect(
+          requests.last.$1.uri.path,
+          endsWith('/releases/latest/download/release.json'),
+        );
         respond(2);
         await tester.pumpAndSettle();
         expect(AppUpdateService.state.value.info!.isBetaChannel, isFalse);
@@ -716,7 +880,10 @@ void main() {
     expect(AppUpdateService.state.value.status, AppUpdateStatus.idle);
     await tester.tap(find.text('检查更新'));
     await waitForRequest(tester, 0);
-    expect(requests.single.$1.path, endsWith('/releases/latest'));
+    expect(
+      requests.single.$1.path,
+      endsWith('/releases/latest/download/release.json'),
+    );
     respond(0);
     await tester.pumpAndSettle();
 
@@ -768,7 +935,10 @@ void main() {
       await pumpAbout(tester);
       await tester.tap(find.text('检查更新'));
       await waitForRequest(tester, 0);
-      expect(requests.single.$1.path, endsWith('/releases/latest'));
+      expect(
+        requests.single.$1.path,
+        endsWith('/releases/latest/download/release.json'),
+      );
 
       await tester.tap(find.text('稳定版'));
       await tester.pump(const Duration(milliseconds: 300));
@@ -803,7 +973,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(AppUpdateService.state.value.info!.isBetaChannel, isTrue);
       // 不支持的设备上,Beta 徽标换成警告图标(与红色提示一致)。
-      expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
+      expect(
+        find.widgetWithIcon(SelectTile<String>, AppGlyph.errorOutline),
+        findsOneWidget,
+      );
 
       // The stale stable-channel response completes late; it must not
       // replace the fresh beta result — success or failure alike.

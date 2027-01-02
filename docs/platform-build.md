@@ -42,9 +42,11 @@ Do not add media/video dependencies for Windows debugging: the player stack is g
 
 After `flutter clean`, `flutter run -d <android>` fails with `package identifier or launch activity not found`. **Run `flutter build apk --debug` once first**, then `flutter run` works again.
 
-Why: the launcher entry lives in `<activity-alias>` (`LauncherDefault` / `LauncherAlt1`, required by the switchable-logo feature) and `MainActivity` itself carries no LAUNCHER intent-filter. When a built APK exists Flutter reads it via `aapt dump badging`, which resolves aliases correctly; with no APK it falls back to parsing the source manifest, and `flutter_tools/lib/src/android/application_package.dart` only iterates `<activity>` — it does not recognise `<activity-alias>`.
+Why: the launcher entry lives in `<activity-alias>` (`LauncherDefault` / `LauncherAlt1` / `LauncherInk`, required by the switchable-logo feature) and `MainActivity` itself carries no LAUNCHER intent-filter. When a built APK exists Flutter reads it via `aapt dump badging`, which resolves aliases correctly; with no APK it falls back to parsing the source manifest, and `flutter_tools/lib/src/android/application_package.dart` only iterates `<activity>` — it does not recognise `<activity-alias>`.
 
 Do **not** "fix" this by giving `MainActivity` a LAUNCHER intent-filter: that adds a second launcher icon and breaks logo switching. Disabling `MainActivity` is also wrong — an alias whose `targetActivity` is disabled stops working.
+
+`MainActivity.setAppIcon` 只切换桌面入口，不主动结束进程。Android 12+ 用 `MainActivity.syncSplashTheme` 设置下次系统启动屏，不能在 `activity-alias` 上单独指定主题。旧 Android、iOS 和 Windows 在偏好加载后用 `lib/main.dart` 的 `StartupLogo` 显示当前图标，不为此延时；iOS 的系统 LaunchScreen 仍为静态背景。Windows 只更新运行中的窗口图标，不改写安装包和快捷方式。验收时分别检查三款图标的冷启动、深浅色与漫绘切回默认后的恢复。
 
 ## iOS
 
@@ -70,7 +72,7 @@ Do **not** "fix" this by giving `MainActivity` a LAUNCHER intent-filter: that ad
 
 ### 功能与验收边界
 
-- iOS 两类下载固定使用私有目录，仅保证前台下载与持久队列重启续传；容器路径移动的离线读取策略见 [存储指南](persistence-and-cache.md)。系统挂起、强杀期间不保证下载或定时备份运行；回前台重新触发备份调度检查。
+- iOS 两类下载固定使用私有目录，仅保证前台下载与持久队列重启续传；容器路径变化后，漫画通过 `lib/utils/downloaded_file_path.dart` 的 `DownloadedFilePath.resolve` 在当前下载目录内重定位，小说按当前根目录和相对路径读取。系统挂起、强杀期间不保证下载或定时备份运行；回前台重新触发备份调度检查。
 - 阅读器保留触摸翻页、常亮与安全区，不展示 Android 音量拦截或 Monet 设置。WebP 保存先转 PNG，普通图片保存系统照片库而非命名相册；iPad 分享传有效 popover 锚点。
 - 注册 `kira` URL scheme，使用 Flutter/GoRouter 默认深链处理。HTTPS 落地页是否直接拉起应用还取决于网站；未配置 AASA/Associated Domains，不承诺 Universal Links。
 - EPUB 系统打开需分别验收冷启动和后台唤醒：Android 文件管理器传入带读取授权的 `application/epub+zip` 文档，iOS「文件」传入 EPUB URL。另用测试文件检查链接授权跨冷启动，以及仅在勾选后删除原件；平台插件模拟测试不替代该验收。

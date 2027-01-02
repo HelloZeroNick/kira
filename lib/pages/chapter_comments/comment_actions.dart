@@ -6,80 +6,15 @@ extension _ChapterCommentActions on _ChapterCommentsSheetState {
     ChapterCommentDisplayEntry entry,
   ) async {
     final l10n = AppLocalizations.of(context)!;
-    final comments = [...entry.comments]
-      ..sort((a, b) {
-        final ta = _ChapterCommentsSheetState._parseCommentTime(a.createAt);
-        final tb = _ChapterCommentsSheetState._parseCommentTime(b.createAt);
-        if (ta == null && tb == null) return 0;
-        if (ta == null) return 1; // 无法解析的排到最后
-        if (tb == null) return -1;
-        return tb.compareTo(ta); // 从新到旧
-      });
-
     await showAppSheet<void>(
       context,
       title: l10n.chapterCommentsComment,
-      child: Builder(
-        builder: (sheetContext) {
-          final cs = Theme.of(sheetContext).colorScheme;
-          final tt = Theme.of(sheetContext).textTheme;
-          final earliest = comments.isEmpty
-              ? null
-              : TimeFormat.relativeOf(comments.last.createAt, l10n);
-          final latest = comments.isEmpty
-              ? null
-              : TimeFormat.relativeOf(comments.first.createAt, l10n);
-          return ConstrainedBox(
-            constraints: BoxConstraints(
-              minHeight: MediaQuery.sizeOf(sheetContext).height / 3 - 40,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (earliest != null && latest != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                    child: Text(
-                      '$earliest ~ $latest',
-                      textAlign: TextAlign.center,
-                      style: _buildCommentTimeStyle(tt, cs),
-                    ),
-                  ),
-                Flexible(
-                  child: ListView(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    shrinkWrap: true,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            return Wrap(
-                              spacing:
-                                  _ChapterCommentsSheetState._commentRowSpacing,
-                              runSpacing:
-                                  _ChapterCommentsSheetState._commentRowSpacing,
-                              children: [
-                                for (final c in comments)
-                                  _buildMergedUserCard(
-                                    context,
-                                    c,
-                                    l10n,
-                                    constraints.maxWidth,
-                                  ),
-                              ],
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
+      child: buildMergedCommentMembers(
+        entry.comments,
+        l10n: l10n,
+        timeOf: (comment) => comment.createAt,
+        timeStyle: buildCommentTimeStyle,
+        buildCard: _buildMergedUserCard,
       ),
     );
   }
@@ -93,14 +28,7 @@ extension _ChapterCommentActions on _ChapterCommentsSheetState {
   ) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final name = comment.userName.trim();
-    final displayName = name.isEmpty ? l10n.commentSettingsAnonymousUser : name;
-    final userStyle = _buildCommentUserStyle(
-      tt,
-      cs,
-      compact: true,
-    )?.copyWith(color: cs.onSurface);
-    final timeStyle = _buildCommentTimeStyle(
+    final timeStyle = buildCommentTimeStyle(
       tt,
       cs,
     )?.copyWith(color: cs.onSurfaceVariant);
@@ -125,8 +53,8 @@ extension _ChapterCommentActions on _ChapterCommentsSheetState {
         child: IntrinsicWidth(
           child: Container(
             padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
-            decoration: _buildCommentCardDecoration(
-              cs,
+            decoration: commentCardDecoration(
+              context,
               highlightAsHot: false,
               withShadow: false,
               backgroundColor: _commentCardInsetColor(cs),
@@ -138,24 +66,12 @@ extension _ChapterCommentActions on _ChapterCommentsSheetState {
                   _CommentAvatar(imageUrl: comment.userAvatar, size: 20),
                   const SizedBox(width: avatarGap),
                 ],
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: userStyle,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      TimeFormat.relativeOf(comment.createAt, l10n),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: timeStyle,
-                    ),
-                  ],
+                buildMergedMemberLabel(
+                  context,
+                  l10n,
+                  userName: comment.userName,
+                  createAt: comment.createAt,
+                  timeStyle: timeStyle,
                 ),
               ],
             ),
@@ -202,7 +118,7 @@ extension _ChapterCommentActions on _ChapterCommentsSheetState {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.copy_outlined, size: 18),
+              const Icon(AppGlyph.copyText, size: 18),
               const SizedBox(width: AppSpacing.sm),
               Text(l10n.copyButton),
             ],
@@ -214,7 +130,7 @@ extension _ChapterCommentActions on _ChapterCommentsSheetState {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.add_comment_outlined, size: 18),
+              Icon(AppGlyph.addCommentOutlined, size: 18),
               SizedBox(width: AppSpacing.sm),
               Text('+1'),
             ],
@@ -227,7 +143,7 @@ extension _ChapterCommentActions on _ChapterCommentsSheetState {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.block_outlined, size: 18),
+                const Icon(AppGlyph.blockOutlined, size: 18),
                 const SizedBox(width: AppSpacing.sm),
                 Text(l10n.chapterCommentsBlockUser),
               ],
@@ -251,69 +167,16 @@ extension _ChapterCommentActions on _ChapterCommentsSheetState {
   Future<void> _blockCommentUser(ChapterComment comment) async {
     final l10n = AppLocalizations.of(context)!;
     final name = comment.userName.trim();
-    if (_user.commentBlockNoRemind) {
-      await _user.blockCommentUser(comment.userId, name);
-      if (!mounted) return;
-      _setState(_rebuildGroupedEntries);
-      showToast(context, l10n.chapterCommentsUserBlocked);
-      return;
+    if (!_user.commentBlockNoRemind) {
+      final choice = await showCommentBlockDialog(
+        context,
+        content: name.isEmpty
+            ? l10n.chapterCommentsBlockUnnamedConfirm
+            : l10n.chapterCommentsBlockNamedConfirm(name),
+      );
+      if (choice == null || !mounted) return;
+      if (choice.noRemind) await _user.setCommentBlockNoRemind(true);
     }
-
-    var noRemind = false;
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: Text(l10n.chapterCommentsBlockUser),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                name.isEmpty
-                    ? l10n.chapterCommentsBlockUnnamedConfirm
-                    : l10n.chapterCommentsBlockNamedConfirm(name),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              GestureDetector(
-                onTap: () => setLocal(() => noRemind = !noRemind),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: Checkbox(
-                        value: noRemind,
-                        onChanged: (v) => setLocal(() => noRemind = v ?? false),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      l10n.chapterCommentsNoRemindAgain,
-                      style: Theme.of(ctx).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(l10n.cancelButton),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(l10n.chapterCommentsBlock),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (confirm != true || !mounted) return;
-    if (noRemind) await _user.setCommentBlockNoRemind(true);
     await _user.blockCommentUser(comment.userId, name);
     if (!mounted) return;
     _setState(_rebuildGroupedEntries);
@@ -322,24 +185,8 @@ extension _ChapterCommentActions on _ChapterCommentsSheetState {
 
   Future<void> _plusOneComment(String content) async {
     final l10n = AppLocalizations.of(context)!;
-    if (!_user.isLoggedIn) {
-      showToast(
-        context,
-        l10n.chapterCommentsLoginRequiredToPost,
-        isError: true,
-      );
-      return;
-    }
-
-    final length = CommentText.lengthOf(content);
-    if (length < CommentText.minLength || length > CommentText.maxLength) {
-      showToast(
-        context,
-        l10n.chapterCommentsPlusOneLengthInvalid,
-        isError: true,
-      );
-      return;
-    }
+    if (!checkCommentLogin(context, l10n, _user.isLoggedIn)) return;
+    if (!checkPlusOneLength(context, l10n, content)) return;
 
     try {
       await _api.manga.postChapterComment(widget.chapterUuid, content);

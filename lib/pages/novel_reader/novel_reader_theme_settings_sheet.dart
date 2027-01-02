@@ -126,6 +126,7 @@ class _NovelThemeSettingsSheetState extends State<_NovelThemeSettingsSheet> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
+            style: InkTheme.maybeOf(context)?.dangerButtonStyle,
             child: Text(l10n.deleteButton),
           ),
         ],
@@ -146,7 +147,7 @@ class _NovelThemeSettingsSheetState extends State<_NovelThemeSettingsSheet> {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final tt = theme.textTheme;
-    final cs = theme.colorScheme;
+    final ink = InkTheme.maybeOf(context);
     final palette = NovelReaderPalette.resolve(
       _settings,
       _dark ? Brightness.dark : Brightness.light,
@@ -168,11 +169,12 @@ class _NovelThemeSettingsSheetState extends State<_NovelThemeSettingsSheet> {
             ) <
             4.5;
     final baseStyle = novelContentTextStyle(
-      (tt.bodyLarge ?? const TextStyle()).copyWith(
-        color: palette.foreground,
-        fontSize: _settings.fontSize,
-        height: _settings.lineHeight,
-      ),
+      (InkTheme.originalOf(context).textTheme.bodyLarge ?? const TextStyle())
+          .copyWith(
+            color: palette.foreground,
+            fontSize: _settings.fontSize,
+            height: _settings.lineHeight,
+          ),
       widget.fontFamily,
     );
     return Padding(
@@ -190,17 +192,17 @@ class _NovelThemeSettingsSheetState extends State<_NovelThemeSettingsSheet> {
                 key: const ValueKey('novel-theme-settings-back'),
                 tooltip: l10n.novelReaderBack,
                 onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.arrow_back),
+                icon: const Icon(AppGlyph.back),
               ),
             ),
             const SizedBox(height: AppSpacing.md),
             Container(
               key: const ValueKey('novel-settings-preview'),
               padding: const EdgeInsets.all(AppSpacing.lg),
-              decoration: BoxDecoration(
-                color: palette.background,
-                borderRadius: AppRadius.lgR,
-                border: Border.all(color: cs.outlineVariant),
+              decoration: _sampleDecoration(
+                context,
+                palette.background,
+                AppRadius.lgR,
               ),
               constraints: BoxConstraints(
                 maxHeight: MediaQuery.sizeOf(context).height * 0.4,
@@ -232,7 +234,7 @@ class _NovelThemeSettingsSheetState extends State<_NovelThemeSettingsSheet> {
                         children: [
                           SegmentedButton<bool>(
                             key: const ValueKey('novel-theme-edit-mode'),
-                            showSelectedIcon: false,
+                            showSelectedIcon: ink != null,
                             segments: [
                               ButtonSegment(
                                 value: false,
@@ -393,7 +395,7 @@ class _NovelThemeSettingsSheetState extends State<_NovelThemeSettingsSheet> {
                                 child: Text(
                                   l10n.novelReaderDialogueLowContrast,
                                   style: tt.bodySmall?.copyWith(
-                                    color: AppStatusColors.warning(cs),
+                                    color: AppStatusColors.warningOf(context),
                                   ),
                                 ),
                               ),
@@ -405,7 +407,7 @@ class _NovelThemeSettingsSheetState extends State<_NovelThemeSettingsSheet> {
                     ReaderSettingsFold(
                       key: const ValueKey('novel-custom-theme-settings'),
                       title: l10n.novelReaderThemeCustom,
-                      icon: Icons.tune_outlined,
+                      icon: AppGlyph.settings,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -416,7 +418,7 @@ class _NovelThemeSettingsSheetState extends State<_NovelThemeSettingsSheet> {
                               ActionChip(
                                 key: const ValueKey('novel-theme-add'),
                                 avatar: const Icon(
-                                  Icons.add,
+                                  AppGlyph.add,
                                   size: AppIconSize.sm,
                                 ),
                                 label: Text(l10n.novelReaderThemeAdd),
@@ -481,23 +483,14 @@ class _NovelThemeSettingsSheetState extends State<_NovelThemeSettingsSheet> {
   }) => Padding(
     key: key,
     padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Flexible(
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: SelectTile<T>(
-              value: value,
-              items: items,
-              onChanged: onChanged,
-            ),
-          ),
-        ),
-      ],
+    child: _NovelSelectRow(
+      label: label,
+      select: SelectTile<T>(
+        value: value,
+        items: items,
+        menuMaxCharacters: InkTheme.maybeOf(context) == null ? null : 8,
+        onChanged: onChanged,
+      ),
     ),
   );
 
@@ -507,39 +500,25 @@ class _NovelThemeSettingsSheetState extends State<_NovelThemeSettingsSheet> {
     required String value,
     required bool dark,
     required ValueChanged<String> onChanged,
-  }) => Builder(
-    builder: (context) {
-      final tt = Theme.of(context).textTheme;
-      return Padding(
-        key: key,
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-        child: Row(
-          children: [
-            Expanded(child: Text(label, style: tt.bodyMedium)),
-            const SizedBox(width: AppSpacing.sm),
-            Flexible(
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: SelectTile<String>(
-                  // 绑定被删的自定义主题时回退到该模式的默认内置主题，
-                  // 与渲染层 themeIdFor 的兜底一致，避免「显示白底、
-                  // 实际夜间」的错位。
-                  value: _settings.hasTheme(value)
-                      ? value
-                      : (dark
-                            ? NovelReaderSettings.defaultDarkThemeId
-                            : NovelReaderSettings.defaultLightThemeId),
-                  items: [
-                    for (final id in _allThemes) SelectItem(id, _themeName(id)),
-                  ],
-                  onChanged: onChanged,
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    },
+  }) => Padding(
+    key: key,
+    padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+    child: _NovelSelectRow(
+      label: label,
+      select: SelectTile<String>(
+        menuMaxCharacters: InkTheme.maybeOf(context) == null ? null : 12,
+        // 绑定被删的自定义主题时回退到该模式的默认内置主题，
+        // 与渲染层 themeIdFor 的兜底一致，避免「显示白底、
+        // 实际夜间」的错位。
+        value: _settings.hasTheme(value)
+            ? value
+            : (dark
+                  ? NovelReaderSettings.defaultDarkThemeId
+                  : NovelReaderSettings.defaultLightThemeId),
+        items: [for (final id in _allThemes) SelectItem(id, _themeName(id))],
+        onChanged: onChanged,
+      ),
+    ),
   );
 
   Widget _customThemeTile(NovelReaderCustomTheme theme) {
@@ -558,10 +537,10 @@ class _NovelThemeSettingsSheetState extends State<_NovelThemeSettingsSheet> {
           Container(
             width: 32,
             height: 32,
-            decoration: BoxDecoration(
-              color: Color(theme.backgroundColor),
-              borderRadius: AppRadius.smR,
-              border: Border.all(color: cs.outlineVariant),
+            decoration: _sampleDecoration(
+              context,
+              Color(theme.backgroundColor),
+              AppRadius.smR,
             ),
             alignment: Alignment.center,
             child: Text(
@@ -587,13 +566,14 @@ class _NovelThemeSettingsSheetState extends State<_NovelThemeSettingsSheet> {
             key: ValueKey('novel-custom-theme-edit-${theme.id}'),
             tooltip: l10n.novelReaderThemeEdit,
             onPressed: () => _editCustomTheme(theme),
-            icon: const Icon(Icons.edit_outlined),
+            icon: const Icon(AppGlyph.editOutlined),
           ),
           IconButton(
             key: ValueKey('novel-custom-theme-delete-${theme.id}'),
             tooltip: l10n.deleteButton,
+            color: InkTheme.maybeOf(context)?.danger,
             onPressed: () => _removeCustomTheme(theme),
-            icon: const Icon(Icons.delete_outline),
+            icon: const Icon(AppGlyph.delete),
           ),
         ],
       ),

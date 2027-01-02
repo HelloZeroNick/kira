@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/api_client.dart';
-import '../api/api_transport.dart';
+import '../api/network_defaults.dart';
 import '../api/user/user_api.dart';
 import '../utils/app_logger.dart';
 import '../utils/app_storage.dart';
@@ -20,12 +20,14 @@ import 'network_proxy_types.dart';
 import 'network_settings.dart';
 import 'novel_reader_status_settings.dart';
 import 'reader_settings.dart';
+import 'saved_credential.dart';
 import 'secure_credential_store.dart';
 import 'theme_settings.dart';
 import 'update_check_frequency.dart';
 
 export 'network_proxy_types.dart';
 export 'network_settings.dart' show NetworkSelectionMode;
+export 'saved_credential.dart' show SavedCredential;
 export 'theme_settings.dart' show BottomNavLabelMode;
 export 'update_check_frequency.dart';
 
@@ -111,6 +113,14 @@ class UserManager extends ChangeNotifier {
   static const _keySavedCredentials = 'saved_credentials';
   static const _keyDesktopFontFamily = 'desktop_font_family';
   static const _keyBookshelfOrdering = 'bookshelf_ordering';
+  static const _keyBookshelfManualRefresh = 'bookshelf_manual_refresh';
+  static const _keyBookshelfRefreshPages = 'bookshelf_refresh_pages';
+  static const _keyBookshelfCacheTtlMinutes = 'bookshelf_cache_ttl_minutes';
+  static const minBookshelfRefreshPages = 1;
+  static const maxBookshelfRefreshPages = 3;
+  static const defaultBookshelfRefreshPages = 1;
+  static const minBookshelfCacheTtlMinutes = 15;
+  static const defaultBookshelfCacheTtlMinutes = 30;
   static const _keyAutoCheckUpdate = 'auto_check_update'; // Legacy bool.
   static const _keyUpdateCheckFrequency = 'auto_check_update_frequency';
   static const _keyUpdateLastSuccessPrefix = 'auto_check_update_last_success_';
@@ -127,6 +137,7 @@ class UserManager extends ChangeNotifier {
   static const _keyDiscoverSource = 'discover_source';
   static const _keySearchTabIndex = 'search_tab_index';
   static const _keyCopyApiHost = 'copy_api_host';
+  static const _copyApiHostsCacheKey = 'copy_api_hosts';
   static const _keyCopyLoginHost = 'copy_login_host';
   static const _keyCustomCopyLoginHosts = 'copy_login_custom_hosts';
   static const _keyHotWebHost = 'hot_web_host';
@@ -156,6 +167,9 @@ class UserManager extends ChangeNotifier {
   String _copyAccountLabel = '';
   String _desktopFontFamily = '';
   String _bookshelfOrdering = ApiOrdering.datetimeUpdated;
+  bool _bookshelfManualRefresh = false;
+  int _bookshelfRefreshPages = defaultBookshelfRefreshPages;
+  int _bookshelfCacheTtlMinutes = defaultBookshelfCacheTtlMinutes;
   UpdateCheckFrequency _updateCheckFrequency = UpdateCheckFrequency.startup;
   final Map<String, int> _updateLastSuccess = {};
   String? _skippedUpdateVersion;
@@ -179,6 +193,7 @@ class UserManager extends ChangeNotifier {
   /// 搜索页当前标签：0 = 搜索，1 = 发现。与 [lastNavKey] 同理，冷启动恢复。
   int _searchTabIndex = 0;
   String _copyApiHost = defaultCopyApiHost;
+  List<String> _copyApiHostChoices = const [];
   String _copyLoginHost = defaultCopyLoginHost;
 
   /// 用户自定义的拷贝网页域名（内置 [copyLoginHostOptions] 之外）。
@@ -234,6 +249,43 @@ class UserManager extends ChangeNotifier {
   AppThemeVariantOption get themeVariantOption => theme.themeVariantOption;
 
   String get bookshelfOrdering => _bookshelfOrdering;
+  bool get bookshelfManualRefresh => _bookshelfManualRefresh;
+  int get bookshelfRefreshPages => _bookshelfRefreshPages;
+  int get bookshelfCacheTtlMinutes => _bookshelfCacheTtlMinutes;
+  Duration get bookshelfCacheTtl =>
+      Duration(minutes: _bookshelfCacheTtlMinutes);
+
+  // 书架刷新设置留在类体（而非扩展），测试假体可以覆写读写。
+  Future<void> setBookshelfManualRefresh(bool enabled) async {
+    if (_bookshelfManualRefresh == enabled) return;
+    _bookshelfManualRefresh = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyBookshelfManualRefresh, enabled);
+    _notifyListeners();
+  }
+
+  Future<void> setBookshelfRefreshPages(int pages) async {
+    final value = pages.clamp(
+      minBookshelfRefreshPages,
+      maxBookshelfRefreshPages,
+    );
+    if (_bookshelfRefreshPages == value) return;
+    _bookshelfRefreshPages = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_keyBookshelfRefreshPages, value);
+    _notifyListeners();
+  }
+
+  Future<void> setBookshelfCacheTtlMinutes(int minutes) async {
+    final value = minutes < minBookshelfCacheTtlMinutes
+        ? minBookshelfCacheTtlMinutes
+        : minutes;
+    if (_bookshelfCacheTtlMinutes == value) return;
+    _bookshelfCacheTtlMinutes = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_keyBookshelfCacheTtlMinutes, value);
+    _notifyListeners();
+  }
 
   /// 共有的阅读器设置由 [reader] 保存。
   int get readerMode => reader.mode;
@@ -284,7 +336,6 @@ class UserManager extends ChangeNotifier {
   bool get useUpdateMirror => _useUpdateMirror;
   bool get disclaimerAccepted => _disclaimerAccepted;
   String get loginSource => _loginSource;
-  int get apiRoute => network.apiRoute;
   NetworkSelectionMode get networkSelectionMode => network.selectionMode;
   String? get fixedNodeHost => network.fixedNodeHost;
   NetworkProxyMode get networkProxyMode => network.proxyMode;
@@ -305,6 +356,7 @@ class UserManager extends ChangeNotifier {
   /// 搜索页上次停留的标签（0 = 搜索，1 = 发现）。
   int get searchTabIndex => _searchTabIndex;
   String get copyApiHost => _copyApiHost;
+  List<String> get copyApiHostChoices => _copyApiHostChoices;
   String get copyLoginHost => _copyLoginHost;
   List<String> get customCopyLoginHosts =>
       List.unmodifiable(_customCopyLoginHosts);
@@ -416,13 +468,15 @@ class UserManager extends ChangeNotifier {
   }
 
   static String normalizeCopyApiHost(String? value) =>
-      _normalizeHost(value, defaultCopyApiHost);
+      tryNormalizeCopyApiHost(value) ?? defaultCopyApiHost;
 
   /// 登录域名不做合法性校验（填什么由用户自己负责），仅去两端空白；
   /// 空值回落内置默认。
   static String normalizeCopyLoginHost(String? value) {
     final trimmed = value?.trim() ?? '';
-    return trimmed.isEmpty ? defaultCopyLoginHost : trimmed;
+    return trimmed.isEmpty || deprecatedCopyLoginHosts.contains(trimmed)
+        ? defaultCopyLoginHost
+        : trimmed;
   }
 
   /// 热辣网页域名不做合法性校验，仅去两端空白；空值回落内置默认。
@@ -431,17 +485,21 @@ class UserManager extends ChangeNotifier {
     return trimmed.isEmpty ? defaultHotWebHost : trimmed;
   }
 
-  static String _normalizeHost(String? value, String fallback) {
+  /// 解析远程候选时跳过无效项，避免把默认地址当作接口返回值。
+  static String? tryNormalizeCopyApiHost(String? value) {
     final trimmed = value?.trim() ?? '';
-    if (trimmed.isEmpty) return fallback;
+    if (trimmed.isEmpty || trimmed.contains(RegExp(r'\s'))) return null;
 
     final rawUri = trimmed.contains('://') ? trimmed : 'https://$trimmed';
     final uri = Uri.tryParse(rawUri);
-    if (uri == null || uri.host.isEmpty) return fallback;
+    if (uri == null ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        (uri.scheme != 'http' && uri.scheme != 'https')) {
+      return null;
+    }
 
     final host = uri.host.trim().toLowerCase();
-    if (host.isEmpty || host.contains(' ')) return fallback;
-
     final authorityHost = host.contains(':') && !host.startsWith('[')
         ? '[$host]'
         : host;
@@ -495,14 +553,14 @@ class UserManager extends ChangeNotifier {
   /// Releases one suppression level, forwarding a COPY change that was
   /// swallowed while a transaction held the flag. Nested transactions release
   /// their own level; only the outermost one can actually notify.
-  void _endCopyAccountSuppression() {
+  void _endCopyAccountSuppression({bool notifyPending = true}) {
     if (_suppressCopyAccountNotification > 0) {
       _suppressCopyAccountNotification--;
     }
     if (_suppressCopyAccountNotification > 0) return;
     final pending = _copyNotificationSuppressed;
     _copyNotificationSuppressed = false;
-    if (pending) notifyListeners();
+    if (pending && notifyPending) notifyListeners();
   }
 
   /// Publishes a committed transaction while suppression is active. The state

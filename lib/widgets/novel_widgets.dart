@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../models/novel.dart';
 import '../models/novel_reading_progress.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_icon_sizes.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../theme/ink_theme.dart';
 import '../utils/cover_brightness_filter.dart';
 import '../utils/time_format.dart';
 import 'app_hero.dart';
@@ -16,6 +18,7 @@ import 'comic_card_surface.dart';
 import 'cover_image.dart';
 import 'cover_placeholder.dart';
 import 'cover_selection_badge.dart';
+import 'ink_illustration.dart';
 import 'novel_hero_tags.dart';
 
 /// The same cover treatment as manga cards, without rewriting CDN URLs.
@@ -61,9 +64,9 @@ class NovelCover extends StatelessWidget {
             );
     }
     final cover = CoverBrightnessFilter(child: image);
-    return withSurface
-        ? ComicCardSurface(child: cover)
-        : ClipRRect(borderRadius: AppRadius.smR, child: cover);
+    if (withSurface) return ComicCardSurface(child: cover);
+    if (InkTheme.maybeOf(context) != null) return ClipRect(child: cover);
+    return ClipRRect(borderRadius: AppRadius.smR, child: cover);
   }
 }
 
@@ -88,6 +91,7 @@ class NovelBookCard extends StatelessWidget {
     this.selected,
     this.footerText,
     this.footerLabel,
+    this.compactMeta = false,
     this.reserveSubtitleLine = false,
     this.reserveFooterLine = false,
   });
@@ -102,6 +106,9 @@ class NovelBookCard extends StatelessWidget {
   final bool? selected;
   final String? footerText;
   final String? footerLabel;
+
+  /// 在线书架与漫画卡片一致：缩小书名下间距，时间紧跟卷名或作者。
+  final bool compactMeta;
 
   /// Align optional metadata across a grid without adding placeholder labels.
   final bool reserveSubtitleLine;
@@ -129,7 +136,7 @@ class NovelBookCard extends StatelessWidget {
     final metaStyle = AppTypography.meta(
       theme.textTheme,
     )?.copyWith(color: theme.colorScheme.onSurfaceVariant);
-    final titleStyle = theme.textTheme.bodySmall;
+    final titleStyle = ComicCardSurface.titleStyleOf(context);
     final alignLines = reserveSubtitleLine || reserveFooterLine;
     final metaStrut = alignLines && metaStyle != null
         ? StrutStyle.fromTextStyle(metaStyle, forceStrutHeight: true)
@@ -173,12 +180,13 @@ class NovelBookCard extends StatelessWidget {
             style: titleStyle,
             strutStyle: titleStrut,
           ),
-          const SizedBox(height: AppSpacing.xs),
+          SizedBox(height: compactMeta ? 2 : AppSpacing.xs),
           if (meta.isNotEmpty || book.datetimeUpdated.isNotEmpty)
             Row(
               children: [
                 if (meta.isNotEmpty)
-                  Expanded(
+                  Flexible(
+                    fit: compactMeta ? FlexFit.loose : FlexFit.tight,
                     child: Text(
                       meta,
                       maxLines: 1,
@@ -190,12 +198,15 @@ class NovelBookCard extends StatelessWidget {
                 if (meta.isNotEmpty && book.datetimeUpdated.isNotEmpty)
                   const SizedBox(width: AppSpacing.xs),
                 if (book.datetimeUpdated.isNotEmpty)
-                  Text(
-                    TimeFormat.relativeOf(book.datetimeUpdated, l10n),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: metaStyle,
-                    strutStyle: metaStrut,
+                  ComicCardSurface.fitMeta(
+                    context,
+                    Text(
+                      TimeFormat.relativeOf(book.datetimeUpdated, l10n),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: metaStyle,
+                      strutStyle: metaStrut,
+                    ),
                   ),
               ],
             )
@@ -249,73 +260,73 @@ class NovelProgressCard extends StatelessWidget {
       progress.volumeName,
       progress.chapterName,
     ].where((part) => part.isNotEmpty).join(' · ');
-    return ComicCardSurface(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: 66,
-              height: 90,
-              child: NovelCover(url: progress.cover),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+    final content = Padding(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 66,
+            height: 90,
+            child: NovelCover(url: progress.cover),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  progress.name.isEmpty ? progress.pathWord : progress.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall,
+                ),
+                if (location.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.xs),
                   Text(
-                    progress.name.isEmpty ? progress.pathWord : progress.name,
+                    location,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall,
-                  ),
-                  if (location.isNotEmpty) ...[
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      location,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.meta(
-                        theme.textTheme,
-                      )?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                    ),
-                  ],
-                  const SizedBox(height: AppSpacing.sm),
-                  Wrap(
-                    spacing: AppSpacing.sm,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      FilledButton.tonalIcon(
-                        onPressed: onRead,
-                        icon: const Icon(
-                          Icons.menu_book_rounded,
-                          size: AppIconSize.md,
-                        ),
-                        label: Text(l10n.novelContinueReading),
-                      ),
-                      if (onDetails != null)
-                        IconButton(
-                          tooltip: l10n.novelBookDetails,
-                          onPressed: onDetails,
-                          icon: const Icon(Icons.info_outline),
-                        ),
-                      if (onRemove != null)
-                        IconButton(
-                          tooltip: l10n.novelRemoveHistory,
-                          onPressed: onRemove,
-                          icon: const Icon(Icons.delete_outline),
-                        ),
-                    ],
+                    style: AppTypography.meta(
+                      theme.textTheme,
+                    )?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                   ),
                 ],
-              ),
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    FilledButton.tonalIcon(
+                      onPressed: onRead,
+                      icon: const Icon(AppGlyph.comic, size: AppIconSize.md),
+                      label: Text(l10n.novelContinueReading),
+                    ),
+                    if (onDetails != null)
+                      IconButton(
+                        tooltip: l10n.novelBookDetails,
+                        onPressed: onDetails,
+                        icon: const Icon(AppGlyph.about),
+                      ),
+                    if (onRemove != null)
+                      IconButton(
+                        tooltip: l10n.novelRemoveHistory,
+                        color: InkTheme.maybeOf(context)?.danger,
+                        onPressed: onRemove,
+                        icon: const Icon(AppGlyph.delete),
+                      ),
+                  ],
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
+    // 墨线框只加在封面上，避免续读卡内外重复投影。
+    return InkTheme.maybeOf(context) == null
+        ? ComicCardSurface(child: content)
+        : content;
   }
 }
 
@@ -323,42 +334,74 @@ class NovelEmptyView extends StatelessWidget {
   const NovelEmptyView({
     super.key,
     required this.message,
-    this.icon = Icons.menu_book_outlined,
+    this.icon,
     this.action,
   });
 
   final String message;
-  final IconData icon;
+  final IconData? icon;
   final Widget? action;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final ink = InkTheme.maybeOf(context) != null;
+    final symbol = Icon(
+      icon ?? AppGlyph.novel,
+      size: AppIconSize.empty,
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (ink) _IllustratedEmptyIcon(icon: symbol) else symbol,
+        const SizedBox(height: AppSpacing.lg),
+        Text(
+          message,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyLarge?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        if (action != null) ...[const SizedBox(height: AppSpacing.lg), action!],
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.xxl),
       child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: AppIconSize.empty,
-              color: theme.colorScheme.onSurfaceVariant,
+        child: ink && action != null
+            ? SingleChildScrollView(primary: false, child: content)
+            : content,
+      ),
+    );
+  }
+}
+
+/// 保留状态图标和原高度，右侧空白不足时让手绘先消失。
+class _IllustratedEmptyIcon extends StatelessWidget {
+  const _IllustratedEmptyIcon({required this.icon});
+
+  final Icon icon;
+
+  @override
+  Widget build(BuildContext context) {
+    const width = 56.0;
+    const space = width + AppSpacing.sm;
+    final route = ModalRoute.settingsOf(context)?.name ?? 'novel';
+    return SizedBox(
+      width: AppIconSize.empty + space * 2,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          icon,
+          Positioned(
+            left: space + AppIconSize.empty + AppSpacing.sm,
+            right: 0,
+            child: InkIllustration(
+              slot: '$route.empty.${icon.icon?.codePoint}',
             ),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            if (action != null) ...[
-              const SizedBox(height: AppSpacing.lg),
-              action!,
-            ],
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

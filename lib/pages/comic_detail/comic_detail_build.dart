@@ -3,81 +3,110 @@ part of '../comic_detail_page.dart';
 extension _ComicDetailUiBuilders on _ComicDetailPageState {
   Future<void> _refresh() async {
     _exitSelectionMode();
-    _chapterPageCache.clear();
-    await _loadLocalHistory();
-    await _loadComic();
+    // 只作废在途请求，其他页仍可复用。
+    ++_chapterRequest;
+    ++_nextBrowseRequest;
+    _loadingChapters = _keepShowingCachedChapters = false;
+    await _loadComic(forceRefresh: true);
   }
 
-  Widget _buildGroupSegments(Comic comic) {
-    return SegmentedButton<String>(
-      showSelectedIcon: false,
-      segments: comic.groups!.entries
-          .map(
-            (e) => ButtonSegment(
-              value: e.key,
-              label: Text(
-                '${e.value.name}(${e.value.count})',
-                style: const TextStyle(fontSize: 13),
-              ),
-            ),
-          )
-          .toList(),
-      selected: {_selectedGroup},
-      onSelectionChanged: (v) async {
-        final group = v.first;
-        _setState(() => _selectedGroup = group);
-        await _loadLocalHistory(group: group);
-        await _loadChapterPageForHistory(group: group);
+  ComicGroupSelector _buildGroupSegments(Comic comic) {
+    return ComicGroupSelector(
+      key: PageStorageKey('comic-groups-${widget.pathWord}'),
+      labels: {
+        for (final e in comic.groups!.entries)
+          e.key:
+              '${e.value.name}(${_repo.chapters(e.key).knownTotal ?? e.value.count})',
       },
-      style: const ButtonStyle(
-        visualDensity: VisualDensity.compact,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      selected: _selectedGroup,
+      onSelected: (group) {
+        if (group == _selectedGroup && _chapterError == null) return;
+        if (_loadingChapters && group == _chapterListGroup) {
+          // 用户主动点回已加载的组：取消在途切换并恢复刚才的分页。
+          _setState(() {
+            _chapterRequest++;
+            _selectedGroup = group;
+            _loadingChapters = _keepShowingCachedChapters = false;
+          });
+          return;
+        }
+        unawaited(_loadChapterPage(group: group));
+      },
+    );
+  }
+
+  Widget _buildChapterListActions() => Padding(
+    padding: const EdgeInsets.only(left: AppSpacing.sm),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 160),
+          child: _refreshingComic
+              ? const Padding(
+                  key: ValueKey('comic_detail_refreshing'),
+                  padding: EdgeInsets.only(right: AppSpacing.sm),
+                  child: SizedBox.square(
+                    dimension: 38,
+                    child: AppLoadingIndicator(),
+                  ),
+                )
+              : const SizedBox.shrink(
+                  key: ValueKey('comic_detail_not_refreshing'),
+                ),
+        ),
+        Tooltip(
+          message: AppLocalizations.of(context)!.timelineTitle,
+          child: FilledButton.tonal(
+            onPressed: _loadingChapters || !_hasCurrentChapterList
+                ? null
+                : _showChapterTimeline,
+            style: chapterListActionStyle(context),
+            child: const Icon(AppGlyph.calendar, size: AppIconSize.lg),
+          ),
+        ),
+        _buildSortButton(),
+        buildComicAutoLocateButton(
+          _readerSettings,
+          onPressed: _savingAutoLocate ? null : _toggleAutoLocate,
+        ),
+      ],
+    ),
+  );
+
+  Future<void> _showChapterTimeline() {
+    final comic = _comic!;
+    // 仅采用详情明确给出且不冲突的 ID，是否在本页最后更新日由时间线核对。
+    final latestIds = {
+      comic.lastChapterId?.trim() ?? '',
+      jsonString(comic.lastChapter, 'uuid').trim(),
+      jsonString(comic.lastChapter, 'id').trim(),
+    }..remove('');
+    return showUpdateTimelineSheet(
+      context,
+      timeline: UpdateTimeline.chapters(
+        _chapters,
+        latestChapterId: latestIds.length == 1 ? latestIds.single : null,
+        isFinished: const {
+          '已完结',
+          '已完結',
+          '完结',
+          '完結',
+        }.contains(jsonString(comic.status, 'display').trim()),
       ),
     );
   }
 
-  Widget _buildChapterListActions(ColorScheme cs) => Padding(
-    padding: const EdgeInsets.only(left: AppSpacing.sm),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [_buildSortButton(cs), _buildAutoLocateButton(cs)],
-    ),
-  );
-
-  Widget _buildAutoLocateButton(ColorScheme cs) => ListenableBuilder(
-    listenable: _readerSettings,
-    builder: (context, _) {
-      final l10n = AppLocalizations.of(context)!;
-      final enabled = _readerSettings.autoLocateLastReadChapter;
-      return Tooltip(
-        message: enabled
-            ? l10n.comicDetailDisableAutoLocate
-            : l10n.comicDetailEnableAutoLocate,
-        child: Semantics(
-          toggled: enabled,
-          child: FilledButton.tonal(
-            onPressed: _savingAutoLocate ? null : _toggleAutoLocate,
-            style: chapterListActionStyle(cs, active: enabled),
-            child: Icon(
-              enabled ? Icons.my_location : Icons.location_searching,
-              size: AppIconSize.lg,
-            ),
-          ),
-        ),
-      );
-    },
-  );
-
-  Widget _buildSortButton(ColorScheme cs) {
+  Widget _buildSortButton() {
     return FilledButton.tonal(
       onPressed: () => _setState(() => _reversed = !_reversed),
-      style: chapterListActionStyle(cs),
+      style: chapterListActionStyle(context),
       child: Tooltip(
         message: _reversed
             ? AppLocalizations.of(context)!.sortReverse
             : AppLocalizations.of(context)!.sortNormal,
         child: Icon(
-          _reversed ? Icons.arrow_downward : Icons.arrow_upward,
+          _reversed ? AppGlyph.descending : AppGlyph.ascending,
           size: 20,
         ),
       ),
@@ -232,9 +261,7 @@ extension _ComicDetailUiBuilders on _ComicDetailPageState {
                 ? _toggleDownloadSelectionMode
                 : null,
             icon: Icon(
-              _selectionMode
-                  ? Icons.close
-                  : Icons.download_for_offline_outlined,
+              _selectionMode ? AppGlyph.close : AppGlyph.download,
               size: 18,
             ),
             label: Text(
@@ -251,7 +278,7 @@ extension _ComicDetailUiBuilders on _ComicDetailPageState {
             onPressed: comic.uuid == null || comic.uuid!.isEmpty
                 ? null
                 : _showComicComments,
-            icon: const Icon(Icons.forum_outlined, size: 18),
+            icon: const Icon(AppGlyph.comments, size: 18),
             label: Text(AppLocalizations.of(context)!.chapterCommentsComment),
             style: buttonStyle,
           ),
@@ -268,7 +295,7 @@ extension _ComicDetailUiBuilders on _ComicDetailPageState {
                 : _toggleCollect,
             // 用爱心区分「收藏」（服务端）与右上角的「书签」（本地）。
             icon: Icon(
-              _isCollected ? Icons.favorite : Icons.favorite_border,
+              _isCollected ? AppGlyph.heartFilled : AppGlyph.heart,
               size: 18,
             ),
             label: Text(
@@ -285,11 +312,11 @@ extension _ComicDetailUiBuilders on _ComicDetailPageState {
 
   /// 横屏（宽 > 高且 ≥640）时左右分栏：左侧漫画信息 + 操作按钮，右侧章节列表，
   /// 避免顶部按钮和内容在宽屏下被整行拉满；竖屏维持原单列滚动布局。
-  Widget _buildBody(ColorScheme cs, TextTheme tt) {
+  Widget _buildBody(ColorScheme cs) {
     final comic = _comic!;
     final size = MediaQuery.sizeOf(context);
     final isWide = comicDetailUsesTwoPane(size);
-    final comicInfo = _buildComicInfo(cs, tt, comic);
+    final comicInfo = _buildComicInfo(cs, comic);
     final chapterControls = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,

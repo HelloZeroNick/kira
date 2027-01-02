@@ -108,7 +108,7 @@ void main() {
 
   test('exports only portable app settings by default', () async {
     final prefs = await SharedPreferences.getInstance();
-    await SecureCredentialStore().writeToken('token-1');
+    await SecureCredentialStore().writeToken('10018');
     await SecureCredentialStore().writePassword('password-1');
     await prefs.setString('zhipu_api_key', 'api-key-1');
     await prefs.setBool('auto_login', true);
@@ -178,6 +178,36 @@ void main() {
       expect(prefs.containsKey('comment_auto_load_all'), isFalse);
     },
   );
+
+  test('节点偏好可跨旧备份恢复，跳过线路编号和运行缓存', () async {
+    final user = UserManager();
+    await user.init();
+    final prefs = await SharedPreferences.getInstance();
+    await user.setFixedNodeHost('mapi.hotmangasd.com');
+    await user.setNetworkSelectionMode(NetworkSelectionMode.fixedNode);
+    await prefs.setInt('api_route', 1);
+    await prefs.setString('cache_hot_api_last_host', '"mapi.hotmangasg.com"');
+    final service = createService();
+    final legacy = decodeBackup(await service.exportPlainText());
+    final entries = preferencesOf(legacy);
+    expect(entries.containsKey('api_route'), isFalse);
+    expect(entries.containsKey('cache_hot_api_last_host'), isFalse);
+    expect(entries['network_selection_mode'], {'type': 'int', 'value': 1});
+    expect(entries['network_fixed_node_host'], {
+      'type': 'string',
+      'value': 'mapi.hotmangasd.com',
+    });
+    entries['api_route'] = {'type': 'int', 'value': 0};
+    legacy['preferences'] = entries;
+    await prefs.remove('api_route');
+    await user.setNetworkSelectionMode(NetworkSelectionMode.automatic);
+    await user.setFixedNodeHost(null);
+    await service.importPlainText(jsonEncode(legacy));
+    await user.init(persistMigrations: false);
+    expect(user.networkSelectionMode, NetworkSelectionMode.fixedNode);
+    expect(user.fixedNodeHost, 'mapi.hotmangasd.com');
+    expect(prefs.containsKey('api_route'), isFalse);
+  });
 
   test('reader overlay colors round-trip as integer preferences', () async {
     final prefs = await SharedPreferences.getInstance();
@@ -260,13 +290,13 @@ void main() {
 
   test('exports sensitive settings only when requested', () async {
     final prefs = await SharedPreferences.getInstance();
-    await SecureCredentialStore().writeToken('token-1');
+    await SecureCredentialStore().writeToken('10018');
     await SecureCredentialStore().writePassword('password-1');
     await prefs.setString('zhipu_api_key', 'api-key-1');
     await prefs.setString(
       'ai_providers',
       jsonEncode([
-        {'id': 'openai', 'name': 'OpenAI', 'apiKey': 'provider-api-key'},
+        {'id': 'openai', 'name': 'OpenAI', 'apiKey': '10158'},
       ]),
     );
     await prefs.setBool('auto_login', true);
@@ -280,7 +310,7 @@ void main() {
 
     expect(decoded['categories'], containsAll(['account', 'aiConnection']));
     expect(summary.sensitivePreferenceCount, 5);
-    expect(preferences['user_token']?['value'], 'token-1');
+    expect(preferences['user_token']?['value'], '10018');
     expect(preferences['saved_password']?['value'], 'password-1');
     expect(preferences['zhipu_api_key']?['value'], 'api-key-1');
     expect(preferences.containsKey('ai_providers'), isTrue);
@@ -358,7 +388,7 @@ void main() {
 
   test('import overrides user settings and keeps cache untouched', () async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('user_token', 'old-token');
+    await prefs.setString('user_token', '10000');
     await prefs.setBool('auto_login', false);
     await prefs.setString('cache_home', '{"stale":true}');
     await prefs.setString(
@@ -372,7 +402,7 @@ void main() {
       'version': 1,
       'exported_at': '2026-05-06T10:00:00.000Z',
       'preferences': {
-        'user_token': {'type': 'string', 'value': 'new-token'},
+        'user_token': {'type': 'string', 'value': '67890'},
         'auto_login': {'type': 'bool', 'value': true},
         'image_viewer_auto_rotate_landscape': {'type': 'bool', 'value': true},
         'image_viewer_landscape_rotation': {'type': 'int', 'value': -1},
@@ -399,7 +429,7 @@ void main() {
     final record = await ReadingHistory.get('comic-b');
 
     expect(summary.preferenceCount, 5);
-    expect(await SecureCredentialStore().readToken(), 'new-token');
+    expect(await SecureCredentialStore().readToken(), '67890');
     expect(prefs.containsKey('user_token'), isFalse);
     expect(prefs.getBool('auto_login'), isTrue);
     expect(prefs.getBool('image_viewer_auto_rotate_landscape'), isTrue);
@@ -417,7 +447,7 @@ void main() {
     'clearAllPreferences removes settings, reading history, and cache',
     () async {
       final prefs = await SharedPreferences.getInstance();
-      await SecureCredentialStore().writeToken('token-1');
+      await SecureCredentialStore().writeToken('10018');
       await prefs.setString('cache_home', '{"stale":false}');
       await ReadingHistory.save(
         pathWord: 'comic-c',

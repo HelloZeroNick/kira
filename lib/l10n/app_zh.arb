@@ -56,6 +56,7 @@
   "confirmButton": "确认",
   "cancelButton": "取消",
   "deleteButton": "删除",
+  "loadingInProgress": "加载中",
   "loadingFailed": "加载失败",
   "retryButton": "重试",
   "startupFailedTitle": "启动失败",
@@ -175,6 +176,21 @@
   "hasUpdate": "有更新",
   "updateBadge": "更新",
   "unread": "未读",
+  "filterLabel": "筛选",
+  "bookshelfRefreshSettings": "刷新设置",
+  "manualRefreshOnly": "仅手动刷新",
+  "refreshPages": "刷新页数",
+  "cacheTtl": "缓存有效期",
+  "minutesUnit": "分钟",
+  "hoursUnit": "小时",
+  "pageCountLabel": "{count} 页",
+  "@pageCountLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "refreshedAt": "刷新于 {time}",
   "@refreshedAt": {
     "placeholders": {
@@ -293,7 +309,19 @@
   },
   "deleteToastPrefix": "已删除 ",
   "deleteToastSuffixComic": " 部本地漫画",
+  "localDeleteResult": "已删除 {removed} 部，{remaining} 部未删除",
+  "@localDeleteResult": {
+    "placeholders": {
+      "removed": {"type": "int"},
+      "remaining": {"type": "int"}
+    }
+  },
   "chapterUnit": "章",
+  "profilePreferencesGroup": "偏好设置",
+  "profileReadingDataGroup": "阅读与数据",
+  "profileMessagesAboutGroup": "消息与关于",
+  "generalHabitsGroup": "使用习惯",
+  "generalToolsGroup": "工具",
   "generalTitle": "通用",
   "remoteNoticeTitle": "通知",
   "remoteNoticeDesc": "开启后启动时自动检查通知，6小时内不重复检查；进入通知中心始终获取最新通知",
@@ -368,8 +396,14 @@
   },
   "tokenUnavailableToast": "暂无可复制的令牌",
   "tokenCopiedToast": "令牌已复制",
+  "appearanceFontMotionGroup": "字体与动效",
+  "appearanceNavigationGroup": "导航栏",
+  "appearanceIconDisplayGroup": "图标与显示",
   "appearanceTitle": "外观",
-  "appearanceLogoChanged": "桌面图标已更换，可能需要重启应用后生效",
+  "appearanceLogoChanged": "图标已更换，桌面可能稍后刷新",
+  "appearanceLogoFailed": "无法更换图标：{reason}",
+  "@appearanceLogoFailed": {"placeholders": {"reason": {"type": "String"}}},
+  "appearanceLogoSaveFailed": "无法更换图标：写入本地设置失败",
   "appearanceColorPickerHeading": "点击色盘选择一个自定义主题色",
   "appearanceColorPickerSubheading": "拖动取色点，实时预览主题色",
   "appearanceThemeColorUpdated": "主题配色已更新为 {color}",
@@ -391,6 +425,12 @@
   "appearanceFloatingNavTitle": "悬浮导航栏",
   "appearanceAppIcon": "应用图标",
   "appearanceRefreshRateTitle": "屏幕刷新率",
+  "appearanceInterfaceStyle": "界面风格",
+  "appearanceInterfaceStyleDefault": "默认",
+  "appearanceInterfaceStyleInk": "漫绘",
+  "appearanceInterfaceStyleSaveFailed": "无法保存界面风格：写入本地设置失败",
+  "appearanceInterfaceStyleSaveFailedDetail": "无法保存界面风格：{reason}",
+  "@appearanceInterfaceStyleSaveFailedDetail": {"placeholders": {"reason": {"type": "String"}}},
   "appearanceThemeMode": "主题模式",
   "appearanceSystemMode": "系统",
   "appearanceLightMode": "浅色",
@@ -537,17 +577,9 @@
   },
   "networkTitle": "网络",
   "networkSelectionMode": "选择模式",
-  "networkAutoTestEnabled": "定时测速并切换线路",
+  "networkAutoTestEnabled": "定时测速",
   "networkAutoTestInterval": "测速间隔",
-  "networkModeRoute": "线路",
-  "networkRouteLabel": "线路 {index}",
-  "@networkRouteLabel": {
-    "placeholders": {
-      "index": {
-        "type": "int"
-      }
-    }
-  },
+  "networkModeAutomatic": "自动选择",
   "networkTestingNodes": "正在检测各节点…",
   "networkSpeedTestFailedDetail": "测速失败：{detail}",
   "@networkSpeedTestFailedDetail": {
@@ -557,7 +589,7 @@
       }
     }
   },
-  "networkHighLatencyHint": "当前线路延迟较高",
+  "networkHighLatencyHint": "当前节点延迟较高",
   "networkRateLimitMessage": "请求过于频繁，已被限速，请稍后再试",
   "networkRequestFailedCode": "请求失败（code: {code}）",
   "@networkRequestFailedCode": {
@@ -567,9 +599,9 @@
       }
     }
   },
-  "networkCopyLoginHost": "拷贝网页",
-  "networkCopyApiHost": "拷贝节点",
-  "networkHotWebHost": "热辣网页",
+  "networkCopyLoginHost": "拷贝链接",
+  "networkCopyApiHost": "拷贝 API 链接",
+  "networkHotWebHost": "热辣链接",
   "networkSystemProxyNotDetected": "系统代理：未检测到",
   "networkManualProxyNotConfigured": "手动代理：未配置",
   "networkOtherRouteGroup": "其他",
@@ -605,24 +637,6 @@
     }
   },
   "networkFill": "填充",
-  "networkAverageTesting": "平均：检测中",
-  "networkAverageTimeout": "平均：超时",
-  "networkAverageLatency": "平均：{milliseconds} ms",
-  "@networkAverageLatency": {
-    "placeholders": {
-      "milliseconds": {
-        "type": "int"
-      }
-    }
-  },
-  "networkNodeLabel": "节点 {index}",
-  "@networkNodeLabel": {
-    "placeholders": {
-      "index": {
-        "type": "int"
-      }
-    }
-  },
   "networkTesting": "检测中",
   "networkTimeout": "超时",
   "networkNoSystemProxyDetected": "未检测到系统代理",
@@ -647,6 +661,7 @@
       }
     }
   },
+  "networkCopyFillIncomplete": "远程配置不完整，缺失或无效的字段已保留原值",
   "networkAutoFillFailed": "自动填充失败：{error}",
   "@networkAutoFillFailed": {
     "placeholders": {
@@ -665,7 +680,7 @@
     }
   },
   "networkStatusGood": "网络通畅",
-  "networkStatusGoodHint": "当前最佳延迟 {ms} ms，状态良好",
+  "networkStatusGoodHint": "当前节点延迟 {ms} ms，状态良好",
   "@networkStatusGoodHint": {
     "placeholders": {
       "ms": {
@@ -688,9 +703,9 @@
   "networkStatusUnknown": "尚未检测",
   "networkStatusUnknownHint": "点击下方按钮测速，了解各节点延迟",
   "networkTestLatencyShort": "测速",
-  "networkModeFixedNodeShort": "节点",
+  "networkModeFixedNodeShort": "优先固定",
   "networkCurrentInUse": "使用中",
-  "networkNodesSectionTitle": "线路与节点",
+  "networkNodesSectionTitle": "节点选择",
   "aiConfigTitle": "AI配置",
   "aiConfigNewChat": "新对话",
   "aiConfigProvidersTitle": "AI 供应商",
@@ -1035,6 +1050,7 @@
   "aboutUpstreamRepositorySubtitle": "github.com/caolib/kira",
   "aboutOpenLinkFailed": "无法打开链接，请稍后重试",
   "aboutFeedbackLabel": "反馈",
+  "aboutQqChannelLabel": "频道",
   "aboutCheckUpdateTitle": "检查更新",
   "aboutAutoCheckUpdateTitle": "自动检查更新",
   "updateCheckNever": "从不检查",
@@ -1472,6 +1488,7 @@
   "readerInstantPageTurn": "无动画翻页",
   "readerDoublePage": "双页模式",
   "readerDoublePageCoverAlone": "首页单独显示",
+  "readerNextPageLandscapeHint": "下一页是横图",
   "readerLongPressZoom": "长按缩放",
   "readerLongPressZoomDesc": "长按图片放大，按住移动可查看细节，松手恢复",
   "readerLongPressZoomPanSensitivity": "拖动灵敏度",
@@ -1779,6 +1796,38 @@
       }
     }
   },
+  "comicDetailEmptyChapters": "暂无章节",
+  "timelineTitle": "更新时间线",
+  "timelineChapterRange": "{first} – {last}，共 {count} 话",
+  "@timelineChapterRange": {"placeholders": {"first": {"type": "String"}, "last": {"type": "String"}, "count": {"type": "int"}}},
+  "timelineDateRange": "{start} – {end}，历经 {days} 天",
+  "@timelineDateRange": {"placeholders": {"start": {"type": "String"}, "end": {"type": "String"}, "days": {"type": "int"}}},
+  "timelineUnnamed": "未命名章节",
+  "timelineChapters": "{count} 话",
+  "@timelineChapters": {"placeholders": {"count": {"type": "int"}}},
+  "timelineSinceLatest": "已 {days} 天未更新",
+  "@timelineSinceLatest": {"placeholders": {"days": {"type": "int"}}},
+  "timelineInterval": "间隔 {days} 天",
+  "@timelineInterval": {"placeholders": {"days": {"type": "int"}}},
+  "timelineUnavailable": "日期暂不可用",
+  "timelineNoDates": "当前来源未提供可用日期",
+  "timelineUnknown": "日期未知",
+  "timelinePageAverage": "平均",
+  "timelineFinishedAt": "已完结于 {date}",
+  "@timelineFinishedAt": {"placeholders": {"date": {"type": "String"}}},
+  "timelineDaysPerChapter": "{days} 天/话",
+  "@timelineDaysPerChapter": {"placeholders": {"days": {"type": "String"}}},
+  "timelineIntervalAxis": "更新间隔（天）",
+  "timelineMinPages": "每话最少页数",
+  "timelineMinPagesHint": "仅影响所有漫画的柱状图。设为 1 不过滤。",
+  "timelineNotEnoughDays": "符合条件的更新日不足两天",
+  "timelineUntilNow": "至今",
+  "timelineExpected": "预计下次更新 {date}（还有 {days} 天）",
+  "@timelineExpected": {"placeholders": {"date": {"type": "String"}, "days": {"type": "int"}}},
+  "timelineExpectedToday": "预计今天更新（{date}）",
+  "@timelineExpectedToday": {"placeholders": {"date": {"type": "String"}}},
+  "timelineOverdue": "原预计 {date} 更新，已过 {days} 天",
+  "@timelineOverdue": {"placeholders": {"date": {"type": "String"}, "days": {"type": "int"}}},
   "comicDetailCommentsUnavailable": "当前漫画暂时无法查看评论",
   "comicDetailAuthorUnavailable": "当前作者暂时无法查看作品",
   "comicDetailThemeUnavailable": "当前主题暂时无法查看作品",
@@ -1844,7 +1893,10 @@
   "downloadSaveLocationReset": "恢复默认目录",
   "downloadSaveLocationChanged": "保存目录已更新",
   "downloadMigrateConfirmTitle": "迁移已有下载？",
-  "downloadMigrateConfirmContent": "将把已下载的 {count} 部漫画移动到新目录，迁移期间请勿退出应用。",
+  "downloadTargetNotEmpty": "目标目录不为空，请选择空目录。已有文件不会被覆盖。",
+  "downloadRootOverlap": "新旧下载目录不能互相包含，请选择其他目录",
+  "downloadDirectoryWriteFailed": "保存目录设置失败，原下载文件已保留",
+  "downloadMigrateConfirmContent": "将把 {count} 部漫画迁移到空目录。请预留一份副本所需的空间，迁移期间请勿退出应用。",
   "@downloadMigrateConfirmContent": {
     "placeholders": {
       "count": {
@@ -1939,6 +1991,22 @@
     }
   },
   "downloadQueueDeleteSelectedConfirm": "所选下载任务及已保存的相关文件都会被删除。",
+  "downloadDeleteFailed": "删除失败，请检查文件权限后重试",
+  "downloadQueueTaskChanged": "任务已完成或已变更，已跳过",
+  "downloadQueueDeleteResult": "已删除 {removed} 个下载任务，{failed} 个未删除：{reason}",
+  "@downloadQueueDeleteResult": {
+    "placeholders": {
+      "removed": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
   "downloadQueueSelect": "多选",
   "downloadQueueSelectAll": "全选",
   "downloadQueueDeselectAll": "取消全选",
@@ -2456,6 +2524,7 @@
   },
   "backupAutoSyncWindowCustom": "自定义（分钟）",
   "backupAutoSyncWindowInvalid": "请输入 1 到 10080 之间的整数",
+  "backupAutoSyncInProgress": "正在自动同步…",
   "backupAutoSyncRestored": "已自动同步 {time} 的配置",
   "@backupAutoSyncRestored": {
     "placeholders": {
@@ -2713,6 +2782,20 @@
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "novelDeletedVolumesResult": "已删除 {removed} 卷，{failed} 卷失败：{reason}",
+  "@novelDeletedVolumesResult": {
+    "placeholders": {
+      "removed": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      },
+      "reason": {
+        "type": "String"
       }
     }
   },

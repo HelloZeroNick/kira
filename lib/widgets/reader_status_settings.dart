@@ -1,12 +1,18 @@
+import 'dart:async';
+
 import 'package:flex_color_picker/flex_color_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/reader_settings.dart';
 import '../models/reader_status_prefs.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_icon_sizes.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
+import '../theme/ink_theme.dart';
+import '../utils/app_logger.dart';
+import '../utils/toast.dart';
 import 'collapsible_content.dart';
 import 'collapsible_switch_tile.dart';
 import 'settings_section.dart';
@@ -45,18 +51,33 @@ class _ReaderStatusSettingsSectionState
     widget.onChanged();
   }
 
-  /// 当前状态显示段位顺序（由持久化配置决定）。
-  List<String> get _segments => _reader.statusOverlayOrder;
+  // 仅在拖动列表里预览待保存的顺序，连续拖动时以最新预览为准。
+  List<String>? _pendingOrder;
+  List<String> get _segments => _pendingOrder ?? _reader.statusOverlayOrder;
 
-  /// 拖动调整状态显示段位的显示顺序。
-  void _onSegmentReorder(int oldIndex, int newIndex) {
-    setState(() {
-      final order = [..._reader.statusOverlayOrder];
-      final item = order.removeAt(oldIndex);
-      order.insert(newIndex, item);
-      _reader.setStatusOverlayOrder(order);
-    });
-    widget.onChanged();
+  Future<void> _onSegmentReorder(int oldIndex, int newIndex) async {
+    if (oldIndex == newIndex) return;
+    final order = [..._segments];
+    order.insert(newIndex, order.removeAt(oldIndex));
+    setState(() => _pendingOrder = order);
+    try {
+      await _reader.setStatusOverlayOrder(order);
+    } catch (error, stack) {
+      unawaited(
+        AppLogger.instance.recordWarning(
+          error,
+          stackTrace: stack,
+          source: 'reader.status.order',
+        ),
+      );
+      if (mounted) showToast(context, error.toString(), isError: true);
+      return;
+    } finally {
+      if (mounted && identical(_pendingOrder, order)) {
+        setState(() => _pendingOrder = null);
+      }
+    }
+    if (mounted) widget.onChanged();
   }
 
   Widget _buildSegmentRow(AppLocalizations l10n, String id, int index) {
@@ -103,7 +124,7 @@ class _ReaderStatusSettingsSectionState
           index: index,
           child: const SizedBox.square(
             dimension: 48,
-            child: Icon(Icons.drag_handle, size: AppIconSize.md),
+            child: Icon(AppGlyph.dragHandle, size: AppIconSize.md),
           ),
         ),
         Expanded(
@@ -165,12 +186,12 @@ class _ReaderStatusSettingsSectionState
       l10n.readerStatusOverlayBottomLeft,
     ];
     const positionIcons = [
-      Icons.north_west,
-      Icons.north,
-      Icons.north_east,
-      Icons.south_east,
-      Icons.south,
-      Icons.south_west,
+      AppGlyph.arrowUpLeft,
+      AppGlyph.arrowUp,
+      AppGlyph.arrowUpRight,
+      AppGlyph.arrowDownRight,
+      AppGlyph.arrowDown,
+      AppGlyph.arrowDownLeft,
     ];
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.sm),
@@ -290,6 +311,7 @@ class _ReaderStatusSettingsSectionState
   }) {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
+    final ink = InkTheme.maybeOf(context);
     return Row(
       children: [
         Expanded(child: Text(label)),
@@ -318,8 +340,11 @@ class _ReaderStatusSettingsSectionState
                       colors: [Colors.grey, Colors.white70],
                     )
                   : null,
-              borderRadius: AppRadius.smR,
-              border: Border.all(color: theme.colorScheme.outlineVariant),
+              borderRadius: ink == null ? AppRadius.smR : BorderRadius.zero,
+              border: Border.all(
+                color: ink?.border ?? theme.colorScheme.outlineVariant,
+                width: ink == null ? 1 : 1.5,
+              ),
             ),
           ),
         ),
@@ -349,6 +374,10 @@ class _ReaderStatusSettingsSectionState
             },
             enableShadesSelection: false,
             showColorCode: true,
+            selectedColorIcon: AppGlyph.check,
+            copyPasteBehavior: const ColorPickerCopyPasteBehavior(
+              copyIcon: AppGlyph.copyText,
+            ),
             colorCodeHasColor: true,
             wheelDiameter: 220,
             wheelWidth: AppSpacing.xl,

@@ -3,14 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../api/api_client.dart';
-import '../api/api_transport.dart' show routes;
 import '../l10n/app_localizations.dart';
+import '../models/copy_login_channel.dart';
 import '../models/user_manager.dart';
-import '../pages/login_page.dart' show CopyLoginChannel;
+import '../theme/app_glyph.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_shadows.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_status_colors.dart';
+import '../theme/ink_theme.dart';
 
 /// 一批登录节点的探测函数：返回 {host: 延迟毫秒}，超时为 null。
 /// 探测遵循应用代理设置（见 NetworkApi.testHostsConnectivity）。
@@ -22,19 +23,16 @@ typedef LoginHostProbe =
 
 /// 登录页顶部的登录节点状态卡。
 ///
-/// 只显示当前所选登录通道实际会打的那个节点：热辣来源显示下一次请求将
-/// 使用的线路节点（与实际登录请求同一选择逻辑，见
-/// ApiTransport.previewNextHost）；拷贝来源按登录通道区分——网页通道打的是
-/// `copyLoginHost`（官网），接口通道打的是 `copyApiHost`（COPY API 节点），
+/// 热辣来源跟随实际请求首选节点，切换后仅显示对应域名的测速结果。
+/// 拷贝来源按登录通道区分——网页通道打的是
+/// `copyLoginHost`（含网页接口），仅 App 接口走 `copyApiHost`（COPY API 节点），
 /// 两者是不同域名，探测与展示都必须跟着通道走，否则显示的是绿的、真正
 /// 发请求的那个却超时。进入页面即后台探测（切换来源/通道时结果立即可用），
 /// 让用户在登录前就能看出当前网络是否可达。
 ///
 /// 延迟阈值与配色与网络诊断页保持一致（≤800 绿、≤2000 橙、其余红、超时红）。
 ///
-/// 延迟较差时只有小字变红不够醒目，所以分级强调（不新增文案，仍用
-/// 「超时」/「N ms」）：较差（>800ms）给数值加状态色胶囊底；严重（超时或
-/// >2000ms）再加描边，并把行首圆点换成警示图标。
+/// 延迟超过 800ms 时给数值加状态色底；超时或超过 2000ms 时再加卡片描边。
 class LoginNodeStatusCard extends StatefulWidget {
   const LoginNodeStatusCard({
     super.key,
@@ -52,7 +50,7 @@ class LoginNodeStatusCard extends StatefulWidget {
   /// widget 测试必须覆盖它，否则会发起真实网络请求。
   static LoginHostProbe? probeOverride;
 
-  /// 测试注入的热辣节点选择函数；null 时走 NetworkApi.previewRouteHost。
+  /// 测试注入的热辣节点选择函数；null 时走 NetworkApi.nodes.current。
   /// 离线 fake 测试必须覆盖它，否则会触碰真实 ApiClient。
   static String Function()? hotHostOverride;
 
@@ -73,6 +71,9 @@ class _LoginNodeStatusCardState extends State<LoginNodeStatusCard> {
 
   /// 本次探测选中的热辣节点（探测时确定，展示与探测保持一致）。
   String? _hotHost;
+  late final _nodes = LoginNodeStatusCard.hotHostOverride == null
+      ? _api.network.nodes
+      : null;
 
   /// 当前拷贝通道实际会打的主机：网页通道是官网登录域名，接口通道是
   /// COPY API 节点。
@@ -87,7 +88,7 @@ class _LoginNodeStatusCardState extends State<LoginNodeStatusCard> {
   List<String> _collectProbeHosts() {
     _hotHost =
         LoginNodeStatusCard.hotHostOverride?.call() ??
-        _api.network.previewRouteHost();
+        _api.network.nodes.current;
     final hosts = <String>[_hotHost!];
     for (final copy in [_copyHost, _user.copyLoginHost]) {
       if (copy.isNotEmpty && !hosts.contains(copy)) hosts.add(copy);
@@ -95,44 +96,11 @@ class _LoginNodeStatusCardState extends State<LoginNodeStatusCard> {
     return hosts;
   }
 
-  /// 节点全局编号，与网络诊断页 `_nodeNumber` 一致；host 不在路由表中
-  /// （异常配置）时返回 null，展示层回退为直接显示 host。
-  int? _nodeNumberOf(String host) {
-    var index = 0;
-    for (final route in routes) {
-      final local = route.indexOf(host);
-      if (local >= 0) return index + local + 1;
-      index += route.length;
-    }
-    return null;
-  }
-
-  /// 当前展示的行（标签, host）。
-  (String, String) _displayRow(AppLocalizations l10n) {
-    if (widget.useCopyLogin) {
-      final copy = _copyHost;
-      if (copy.isNotEmpty) {
-        return (
-          widget.copyChannel == CopyLoginChannel.app
-              ? l10n.networkCopyApiHost
-              : l10n.networkCopyLoginHost,
-          copy,
-        );
-      }
-    }
-    final host = _hotHost ?? _api.network.previewRouteHost();
-    final nodeNumber = _nodeNumberOf(host);
-    return (
-      nodeNumber != null ? l10n.networkNodeLabel(nodeNumber) : host,
-      host,
-    );
-  }
-
   /// 当前展示的域名。切换登录通道会换成另一个域名，此时必须补测，否则
   /// 新域名永远停在没有结果的状态（显示「检测中」）。
   String get _displayHost => widget.useCopyLogin
       ? _copyHost
-      : (_hotHost ?? _api.network.previewRouteHost());
+      : (_hotHost ?? _api.network.nodes.current);
 
   /// 本卡片是否有探测在跑（按钮转圈用）。
   bool get _testing => _inflight.isNotEmpty;
@@ -140,7 +108,20 @@ class _LoginNodeStatusCardState extends State<LoginNodeStatusCard> {
   @override
   void initState() {
     super.initState();
+    _nodes?.addListener(_onNodeChanged);
     unawaited(_probe());
+  }
+
+  @override
+  void dispose() {
+    _nodes?.removeListener(_onNodeChanged);
+    super.dispose();
+  }
+
+  void _onNodeChanged() {
+    if (widget.useCopyLogin || _hotHost == _nodes?.current) return;
+    setState(() => _hotHost = _nodes?.current);
+    unawaited(_probe(hotOnly: true));
   }
 
   @override
@@ -156,12 +137,13 @@ class _LoginNodeStatusCardState extends State<LoginNodeStatusCard> {
 
   /// 探测当前展示的域名。切换登录来源/通道后重测一次，让数值跟着刷新；
   /// 已有探测覆盖了当前域名时不重复发请求。
-  Future<void> _probe() async {
+  Future<void> _probe({bool hotOnly = false}) async {
     if (!mounted) return;
     // 先收集（顺带确定本轮的热辣节点），再判断当前展示的域名。
-    final hosts = _collectProbeHosts();
+    final hosts = hotOnly ? [_hotHost!] : _collectProbeHosts();
     final host = _displayHost;
     if (host.isEmpty || _inflight.contains(host)) return;
+    hosts.removeWhere(_inflight.contains);
     setState(() => _inflight.addAll(hosts));
     try {
       final probe =
@@ -189,8 +171,9 @@ class _LoginNodeStatusCardState extends State<LoginNodeStatusCard> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
-    final row = _displayRow(l10n);
-    final tone = _toneFor(row.$2, cs);
+    final host = _displayHost;
+    final tone = _toneFor(host, cs);
+    final ink = InkTheme.maybeOf(context);
 
     return Container(
       decoration: BoxDecoration(
@@ -199,21 +182,25 @@ class _LoginNodeStatusCardState extends State<LoginNodeStatusCard> {
           cs.surfaceContainerHighest.withValues(alpha: 0.35),
           cs.surface,
         ),
-        borderRadius: AppRadius.mdR,
-        // 严重级别时给整卡加一道状态色描边，卡片本身就是警示信号。
-        border: tone.alert
+        borderRadius: ink == null ? AppRadius.mdR : BorderRadius.zero,
+        border: ink != null
+            ? Border.all(color: ink.border, width: tone.alert ? 1.5 : 1)
+            : tone.alert
             ? Border.all(color: tone.color.withValues(alpha: 0.7), width: 1.5)
             : null,
         // 与登录页其余卡片（已保存账号卡）同款阴影。
-        boxShadow: AppShadows.md(cs),
+        boxShadow: AppShadows.md(cs, ink: ink),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.sm,
+          AppSpacing.xs,
+          AppSpacing.sm,
+        ),
         child: Row(
           children: [
-            Icon(Icons.lan_outlined, size: 16, color: cs.onSurfaceVariant),
-            const SizedBox(width: AppSpacing.xs),
-            Expanded(child: _buildHostRow(row, tone, l10n, cs)),
+            Expanded(child: _buildHostRow(host, tone, l10n)),
             // 探测中/空闲占同一 48x48 槽位，行高恒定，卡片不跳动。
             // 按钮重新测当前展示的域名（会覆盖已有结果）。
             IconButton(
@@ -225,7 +212,7 @@ class _LoginNodeStatusCardState extends State<LoginNodeStatusCard> {
                       height: 14,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.refresh, size: 18),
+                  : const Icon(AppGlyph.refresh, size: 18),
             ),
           ],
         ),
@@ -252,14 +239,14 @@ class _LoginNodeStatusCardState extends State<LoginNodeStatusCard> {
     }
     if (latency <= 800) {
       return (
-        color: AppStatusColors.success(cs),
+        color: AppStatusColors.successOf(context),
         emphasize: false,
         alert: false,
       );
     }
     if (latency <= 2000) {
       return (
-        color: AppStatusColors.warning(cs),
+        color: AppStatusColors.warningOf(context),
         emphasize: true,
         alert: false,
       );
@@ -268,42 +255,22 @@ class _LoginNodeStatusCardState extends State<LoginNodeStatusCard> {
   }
 
   Widget _buildHostRow(
-    (String, String) row,
+    String host,
     ({Color color, bool emphasize, bool alert}) tone,
     AppLocalizations l10n,
-    ColorScheme cs,
   ) {
-    final (label, host) = row;
     final tt = Theme.of(context).textTheme;
     final pending = !_results.containsKey(host);
     final latency = _results[host];
     final valueText = pending
         ? l10n.networkTesting
         : (latency == null ? l10n.networkTimeout : '$latency ms');
-    // 严重级别用警示图标替换行首圆点：圆点太小，超时只靠变红容易被忽略。
-    final badgeIcon = tone.alert
-        ? (latency == null
-              ? Icons.cloud_off_rounded
-              : Icons.warning_amber_rounded)
-        : null;
 
     return Row(
       children: [
-        if (badgeIcon == null)
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(
-              color: tone.color,
-              shape: BoxShape.circle,
-            ),
-          )
-        else
-          Icon(badgeIcon, size: 16, color: tone.color),
-        const SizedBox(width: AppSpacing.sm),
         Expanded(
           child: Text(
-            label,
+            host,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: tt.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
@@ -315,7 +282,7 @@ class _LoginNodeStatusCardState extends State<LoginNodeStatusCard> {
             color: tone.emphasize
                 ? AppStatusColors.fill(tone.color, alpha: 0.16)
                 : null,
-            borderRadius: AppRadius.xsR,
+            borderRadius: AppRadius.resolve(context, AppRadius.xsR),
           ),
           child: Text(
             valueText,

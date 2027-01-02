@@ -4,12 +4,14 @@ import 'package:go_router/go_router.dart';
 import '../api/api_client.dart';
 import '../l10n/app_localizations.dart';
 import '../models/comic.dart' hide Theme;
-import '../routing/app_router.dart';
+import '../routing/route_contracts.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_spacing.dart';
 import '../utils/cover_brightness_filter.dart';
 import '../utils/network_error.dart';
 import '../utils/screen_layout.dart';
 import '../utils/time_format.dart';
+import '../widgets/app_back_button.dart';
 import '../widgets/app_hero.dart';
 import '../widgets/back_to_top_button.dart';
 import '../widgets/comic_card_skeleton.dart';
@@ -208,7 +210,10 @@ class _CopyMangaListPageState extends State<CopyMangaListPage> {
     );
 
     return Scaffold(
-      appBar: AppBar(title: Text(_title(AppLocalizations.of(context)!))),
+      appBar: AppBar(
+        leading: AppBackButton.implied(context),
+        title: Text(_title(AppLocalizations.of(context)!)),
+      ),
       floatingActionButton: _showBackToTop
           ? BackToTopButton(
               onPressed: _scrollToTop,
@@ -443,7 +448,7 @@ class _CopyListComicCard extends StatelessWidget {
           const SizedBox(height: 2),
           Row(
             children: [
-              Icon(Icons.local_fire_department, size: 12, color: cs.primary),
+              Icon(AppGlyph.heat, size: 12, color: cs.primary),
               const SizedBox(width: 2),
               Flexible(
                 child: Text(

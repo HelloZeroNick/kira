@@ -10,11 +10,13 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api/hitokoto_api.dart';
 import '../l10n/app_localizations.dart';
 import '../models/user_manager.dart';
-import '../routing/app_router.dart';
+import '../routing/route_contracts.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_icon_sizes.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_status_colors.dart';
+import '../theme/ink_theme.dart';
 import '../utils/app_logger.dart';
 import '../utils/app_platform.dart';
 import '../utils/app_update.dart';
@@ -22,6 +24,7 @@ import '../utils/device_environment.dart';
 import '../utils/kira_links.dart';
 import '../utils/screen_layout.dart';
 import '../utils/toast.dart';
+import '../widgets/app_back_button.dart';
 import '../widgets/github_markdown.dart';
 import '../widgets/select_tile.dart';
 import '../widgets/setting_action_tile.dart';
@@ -49,6 +52,8 @@ class _AboutPageState extends State<AboutPage> {
 
   /// 上游仓库：Android / Windows 主线的原作者仓库。
   static const _upstreamRepoUrl = 'https://github.com/caolib/kira';
+
+  static const _qqChannelUrl = 'https://pd.qq.com/s/63qy59nir2';
 
   @override
   void initState() {
@@ -110,7 +115,10 @@ class _AboutPageState extends State<AboutPage> {
     final tt = Theme.of(context).textTheme;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.aboutTitle)),
+      appBar: AppBar(
+        leading: AppBackButton.implied(context),
+        title: Text(l10n.aboutTitle),
+      ),
       body: FutureBuilder<PackageInfo>(
         future: PackageInfo.fromPlatform(),
         builder: (context, snapshot) {
@@ -180,22 +188,29 @@ class _AboutPageState extends State<AboutPage> {
                       axis: Axis.horizontal,
                       children: [
                         SettingActionTile(
-                          icon: const Icon(Icons.language),
+                          icon: const Icon(AppGlyph.region),
                           label: l10n.aboutWebsiteLabel,
                           onTap: () =>
                               _openExternalLink('https://${KiraLinks.webHost}'),
                         ),
                         SettingActionTile(
-                          icon: const Icon(Icons.feedback_outlined),
-                          label: l10n.aboutFeedbackLabel,
-                          onTap: () => _openExternalLink(
-                            'https://github.com/HelloZeroNick/kira/issues/new/choose',
+                          icon: SvgPicture.asset(
+                            'assets/qq.svg',
+                            width: AppIconSize.xl,
+                            height: AppIconSize.xl,
+                            colorFilter: ColorFilter.mode(
+                              InkTheme.maybeOf(context)?.ink ??
+                                  const Color(0xFF1EBAFC),
+                              BlendMode.srcIn,
+                            ),
                           ),
+                          label: l10n.aboutQqChannelLabel,
+                          onTap: () => _openExternalLink(_qqChannelUrl),
                         ),
                         SettingAnchor(
                           id: 'about.aboutLogTitle',
                           child: SettingActionTile(
-                            icon: const Icon(Icons.bug_report_outlined),
+                            icon: const Icon(AppGlyph.bugReportOutlined),
                             label: l10n.aboutLogTitle,
                             onTap: () => context.pushNamed(AppRoutes.appLog),
                           ),
@@ -277,16 +292,14 @@ class _UpdateCardState extends State<_UpdateCard> {
       return const SizedBox.shrink();
     }
 
-    // Latest with current-version release notes: show a compact changelog
-    // card so the user can see what's in the version they're running.
-    if (state.status == AppUpdateStatus.latest && state.info != null) {
-      return _buildCurrentVersionCard(cs, tt, state.info!);
-    }
-
-    // Latest without info (e.g. assets empty) or other non-available states
-    // below fall through to the checking/failed/available branches.
     if (state.status == AppUpdateStatus.latest) {
-      return const SizedBox.shrink();
+      final info = state.info;
+      if (info == null) return const SizedBox.shrink();
+      return Card(
+        color: cs.surfaceBright,
+        clipBehavior: Clip.antiAlias,
+        child: _buildUpdateHeader(cs, tt, info, notes: info.releaseNotes),
+      );
     }
 
     if (state.status == AppUpdateStatus.checking) {
@@ -323,7 +336,7 @@ class _UpdateCardState extends State<_UpdateCard> {
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                Icon(Icons.error_outline, size: 20, color: cs.error),
+                Icon(AppGlyph.errorOutline, size: 20, color: cs.error),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: Column(
@@ -369,60 +382,12 @@ class _UpdateCardState extends State<_UpdateCard> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Tappable header: version + open release + expand/collapse.
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: () => setState(() => _cardExpanded = !_cardExpanded),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        info.latestVersion,
-                        style: tt.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => _showNotesFullscreen(cs, notes),
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        textStyle: tt.labelMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      child: Text(l10n.updateViewNotes),
-                    ),
-                    IconButton(
-                      tooltip: l10n.updateOpenReleasePage,
-                      iconSize: 20,
-                      visualDensity: VisualDensity.compact,
-                      onPressed: _isInstalling
-                          ? null
-                          : () => _openUrl(info.releasePageUrl),
-                      icon: Icon(
-                        Icons.open_in_new,
-                        size: 20,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                    Icon(
-                      _cardExpanded
-                          ? Icons.expand_less_rounded
-                          : Icons.expand_more_rounded,
-                      color: cs.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                  ],
-                ),
-              ),
-            ),
+          _buildUpdateHeader(
+            cs,
+            tt,
+            info,
+            notes: notes,
+            onToggle: () => setState(() => _cardExpanded = !_cardExpanded),
           ),
           AnimatedCrossFade(
             firstChild: const SizedBox(width: double.infinity),

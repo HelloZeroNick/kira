@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kira/api/ai_api.dart';
 import 'package:kira/api/api_client.dart';
@@ -9,6 +10,9 @@ import 'package:kira/models/chapter_comment.dart';
 import 'package:kira/models/user_manager.dart';
 import 'package:kira/pages/chapter_comments/comment_scroll_behavior.dart';
 import 'package:kira/pages/chapter_comments_sheet.dart';
+import 'package:kira/theme/app_glyph.dart';
+import 'package:kira/theme/app_radius.dart';
+import 'package:kira/theme/ink_theme.dart';
 import 'package:kira/utils/chapter_summary_cache.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -95,7 +99,7 @@ void main() {
       'comment_show_avatar': false,
       'comment_show_user_name': false,
       'comment_show_time': false,
-      'zhipu_api_key': 'test-api-key',
+      'zhipu_api_key': '10194',
       'zhipu_base_url': 'https://summary.invalid/v1',
       'zhipu_summary_enabled': true,
       'zhipu_summary_collapsed': true,
@@ -123,6 +127,7 @@ void main() {
     WidgetTester tester, {
     int initialCount = 20,
     bool useCache = true,
+    ThemeData? theme,
   }) async {
     await tester.pumpWidget(
       wrapWithApp(
@@ -134,6 +139,7 @@ void main() {
               : null,
           initialTotal: commentsApi.comments.length,
         ),
+        theme: theme,
       ),
     );
     await tester.pumpAndSettle();
@@ -361,7 +367,7 @@ void main() {
     await loadNextPage(tester);
     expect(aiNetwork.requests, isEmpty);
 
-    await tester.tap(find.byIcon(Icons.smart_toy_outlined));
+    await tester.tap(find.byIcon(AppGlyph.smartToyOutlined));
     await tester.pumpAndSettle();
     expect(aiNetwork.requests, hasLength(1));
     expect(tester.takeException(), isNull);
@@ -390,12 +396,96 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final ink in [false, true]) {
+    testWidgets('总结外框、思考框和生成占位的圆角跟随界面风格（${ink ? '漫绘' : '默认'}）', (tester) async {
+      ChapterSummaryCache.startProgress(autoChapterUuid);
+      final base = ThemeData.light();
+      await pumpAutoSummarySheet(
+        tester,
+        theme: ink ? InkTheme.apply(base) : base,
+      );
+      await tester.tap(find.byTooltip('展开'));
+      await tester.pumpAndSettle();
+      final radius = ink ? BorderRadius.zero : AppRadius.mdR;
+      for (final text in ['思考过程', '正在生成中…']) {
+        final frames = tester
+            .widgetList<Container>(
+              find.ancestor(
+                of: find.text(text),
+                matching: find.byType(Container),
+              ),
+            )
+            .map((c) => c.decoration)
+            .whereType<BoxDecoration>()
+            .where((d) => d.border != null);
+        expect(frames.map((d) => d.borderRadius), [radius, radius]);
+      }
+      expect(aiNetwork.requests, isEmpty);
+    });
+  }
+
+  testWidgets('总结思考占位不可点，展开后跟随流式滚动，完成前后沿用相同 Markdown 样式', (tester) async {
+    ChapterSummaryCache.startProgress(autoChapterUuid);
+    await pumpAutoSummarySheet(tester);
+    await tester.tap(find.byTooltip('展开'));
+    await tester.pumpAndSettle();
+    final title = find.text('思考过程');
+    expect(title, findsOneWidget);
+    expect(
+      find.ancestor(of: title, matching: find.byType(InkWell)),
+      findsNothing,
+    );
+
+    final reasoning = List.filled(24, '逐条整理评论').join('\n');
+    ChapterSummaryCache.updateProgress(
+      autoChapterUuid,
+      '',
+      reasoningContent: ' $reasoning ',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(reasoning), findsNothing);
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    final scroll = find.ancestor(
+      of: find.text(reasoning),
+      matching: find.byType(SingleChildScrollView),
+    );
+    expect(tester.getSize(scroll).height, 200);
+    final controller = tester.widget<SingleChildScrollView>(scroll).controller!;
+
+    const summary = '# 观点\n\n**一致好评**';
+    const raw = '$summary\n```json\n[42]\n```';
+    ChapterSummaryCache.updateProgress(autoChapterUuid, raw);
+    await tester.pumpAndSettle();
+    expect(controller.offset, greaterThan(0));
+    expect(controller.offset, controller.position.maxScrollExtent);
+    final markdown = find.byType(MarkdownBody);
+    final streaming = tester.widget<MarkdownBody>(markdown);
+    expect(streaming.data, summary);
+    expect(streaming.styleSheet?.p?.height, 1.5);
+    expect(find.byTooltip('停止'), findsOneWidget);
+
+    await ChapterSummaryCache.set(autoChapterUuid, raw);
+    await tester.pumpAndSettle();
+    final complete = tester.widget<MarkdownBody>(markdown);
+    expect(complete.data, summary);
+    expect(complete.styleSheet?.p, streaming.styleSheet?.p);
+    expect(complete.styleSheet?.h1, streaming.styleSheet?.h1);
+    expect(complete.styleSheet?.strong, streaming.styleSheet?.strong);
+    expect(find.byTooltip('清除总结'), findsOneWidget);
+    expect(find.text(reasoning), findsOneWidget);
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    expect(find.text(reasoning), findsNothing);
+    expect(aiNetwork.requests, isEmpty);
+  });
+
   testWidgets(
     'AI summary stays collapsed while generating until user expands',
     (tester) async {
       const chapterUuid = 'chapter-ai-generating';
       SharedPreferences.setMockInitialValues({
-        'zhipu_api_key': 'test-api-key',
+        'zhipu_api_key': '10194',
         'zhipu_summary_enabled': true,
         'zhipu_summary_collapsed': true,
       });

@@ -58,6 +58,12 @@ def signed_macho(adhoc=True, cms=False, malformed=False, version=0x20001, team=F
     return image + signature
 
 
+def legacy_macho(command=0x25, cpu=0x0100000C, filetype=6, minimum=0x000E0000, size=16):
+    commands = struct.pack("<4I", command, size, minimum, 0x001A0000) + b"\0" * (size - 16)
+    header = struct.pack("<8I", 0xFEEDFACF, cpu, 0, filetype, 1, len(commands), 0, 0)
+    return header + commands + b"synthetic executable data"
+
+
 def fat_macho(slices):
     offset = 8 + len(slices) * 20
     table, data = [], []
@@ -73,8 +79,8 @@ def fixture_entries(version="1.7.7+656"):
     short, build = version.split("+")
     short = short.split("-")[0]
     icons = {"CFBundlePrimaryIcon": {"CFBundleIconName": "AppIcon", "CFBundleIconFiles": ["AppIcon60x60"]},
-             "CFBundleAlternateIcons": {"AppIcon-1": {"CFBundleIconName": "AppIcon-1",
-                                                     "CFBundleIconFiles": ["AppIcon-160x60"]}}}
+             "CFBundleAlternateIcons": {name: {"CFBundleIconName": name, "CFBundleIconFiles": [name + "60x60"]}
+                                        for name in ("AppIcon-1", "AppIcon-2")}}
     info = {"CFBundleIdentifier": "io.github.caolib.kira", "CFBundleShortVersionString": short,
             "CFBundleVersion": build, "CFBundlePackageType": "APPL", "CFBundleExecutable": "Runner",
             "CFBundleSupportedPlatforms": ["iPhoneOS"], "MinimumOSVersion": "14.0",
@@ -88,6 +94,7 @@ def fixture_entries(version="1.7.7+656"):
                "Assets.car": (regular, b"compiled asset catalog"),
                "AppIcon60x60@2x.png": (regular, b"primary png"),
                "AppIcon-160x60@2x.png": (regular, b"alternate png"),
+               "AppIcon-260x60@2x.png": (regular, b"ink png"),
                "PrivacyInfo.xcprivacy": (regular, plistlib.dumps({"NSPrivacyTracking": False,
                                                                 "NSPrivacyAccessedAPITypes": []})),
                "Base.lproj/Main.storyboardc": (directory, b""),

@@ -10,8 +10,11 @@ import 'package:kira/models/comic.dart' as m;
 import 'package:kira/models/user_manager.dart';
 import 'package:kira/pages/home_page.dart' show ComicCard;
 import 'package:kira/repositories/search_init_repository.dart';
+import 'package:kira/theme/app_glyph.dart';
+import 'package:kira/theme/ink_theme.dart';
 import 'package:kira/utils/app_storage.dart';
 import 'package:kira/widgets/error_retry_view.dart';
+import 'package:kira/widgets/ink_illustration.dart';
 import 'package:kira/widgets/load_more_footer.dart';
 import 'package:kira/widgets/sliver_comic_grid_skeleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -36,10 +39,17 @@ Future<void> _pumpPage(
   int tab = 0,
   Size size = const Size(480, 960),
   double textScale = 1,
+  ThemeData? theme,
 }) async {
   _configureView(tester, size);
   await UserManager().setSearchTabIndex(tab);
-  await tester.pumpWidget(searchTestApp(rig.page, textScale: textScale));
+  final page = rig.page;
+  await tester.pumpWidget(
+    searchTestApp(
+      theme == null ? page : Theme(data: theme, child: page),
+      textScale: textScale,
+    ),
+  );
   await pumpSearchFrames(tester);
 }
 
@@ -95,7 +105,7 @@ bool _sourceToggleShows(WidgetTester tester, String label) => find
     .isNotEmpty;
 
 Finder get _sourceToggle => find.ancestor(
-  of: find.byIcon(Icons.swap_horiz),
+  of: find.byIcon(AppGlyph.switchSource),
   matching: find.byType(FilledButton),
 );
 
@@ -135,6 +145,30 @@ void main() {
   tearDown(teardownSecureCredentialStoreForTest);
 
   group('搜索状态与历史', () {
+    testWidgets('墨线漫画空结果保留提示与清空操作', (tester) async {
+      final rig = SearchTestRig();
+      await _pumpPage(
+        tester,
+        rig,
+        size: const Size(360, 800),
+        theme: InkTheme.apply(ThemeData.light()),
+      );
+      await submitSearch(tester, '无结果');
+      rig.manga.searches.single.succeed([]);
+      await pumpSearchFrames(tester);
+      expect(find.text(_l10n(tester).searchEmptyResults), findsOneWidget);
+      final emptyArt = find.byWidgetPredicate(
+        (widget) =>
+            widget is InkIllustration && widget.slot == 'comic.search.empty',
+      );
+      expect(emptyArt, findsOneWidget);
+      await tester.tap(find.byTooltip(_l10n(tester).searchClearTooltip));
+      await pumpSearchFrames(tester);
+      // 回到热搜后，分区标题仍可显示自己的手绘。
+      expect(emptyArt, findsNothing);
+      expect(find.text('测试热搜'), findsOneWidget);
+    });
+
     testWidgets('空结果不会回落到热门搜索，清空后回到 idle', (tester) async {
       final rig = SearchTestRig();
       await _pumpPage(tester, rig);
@@ -165,6 +199,7 @@ void main() {
       await pumpSearchFrames(tester);
 
       expect(find.byType(SliverErrorRetryView), findsOneWidget);
+      expect(find.byIcon(AppGlyph.cloudOff), findsOneWidget);
       // 失败原因直接展示（不再替换成固定文案）。
       expect(find.textContaining('受控请求失败'), findsOneWidget);
       expect(find.text('测试热搜'), findsNothing);
@@ -469,7 +504,9 @@ void main() {
       );
       initial.succeed(List.generate(30, (index) => '发现漫画$index'));
       await pumpSearchFrames(tester);
-      await tester.tap(find.text(_l10n(tester).tagsExpandAll));
+      await tester.tap(
+        find.widgetWithText(ActionChip, _l10n(tester).tagsExpandAll),
+      );
       await pumpSearchFrames(tester);
       expect(find.text('冒险', findRichText: true), findsOneWidget);
       expect(find.text('恋爱', findRichText: true), findsOneWidget);
@@ -753,11 +790,15 @@ void main() {
       rig.manga.listings.last.succeed(['COPY结果']);
       await pumpSearchFrames(tester);
       expect(tester.takeException(), isNull);
-      await tester.tap(find.text(_l10n(tester).tagsExpandAll));
+      await tester.tap(
+        find.widgetWithText(ActionChip, _l10n(tester).tagsExpandAll),
+      );
       await pumpSearchFrames(tester);
       expect(find.text('冒险', findRichText: true), findsOneWidget);
       expect(tester.takeException(), isNull);
-      await tester.tap(find.text(_l10n(tester).tagsCollapseAll));
+      await tester.tap(
+        find.widgetWithText(ActionChip, _l10n(tester).tagsCollapseAll),
+      );
       await pumpSearchFrames(tester);
       await _selectFilter(tester, _l10n(tester).updateOrder);
       rig.manga.listings.last.succeed([]);

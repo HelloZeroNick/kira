@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../theme/app_glyph.dart';
 import 'app_hero.dart';
 
 /// Shared by the profile entry and the search page for the expand transition.
@@ -18,12 +19,15 @@ class SettingsSearchEntryBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final cs = Theme.of(context).colorScheme;
+    final searchTheme = SearchBarTheme.of(context);
     return AppHero(
       tag: settingsSearchBarHeroTag,
       child: Material(
-        color: cs.surfaceContainerHigh,
-        shape: const StadiumBorder(),
+        color:
+            searchTheme.backgroundColor?.resolve(const {}) ??
+            Theme.of(context).colorScheme.surfaceContainerHigh,
+        // 入口不接收焦点，裁剪轮廓与内部 SearchBar 的常态形状保持一致。
+        shape: searchTheme.shape?.resolve(const {}) ?? const StadiumBorder(),
         clipBehavior: Clip.antiAlias,
         child: Semantics(
           button: true,
@@ -34,7 +38,7 @@ class SettingsSearchEntryBar extends StatelessWidget {
             child: AbsorbPointer(
               child: ExcludeFocus(
                 child: SearchBar(
-                  leading: const Icon(Icons.search_rounded),
+                  leading: const Icon(AppGlyph.search),
                   hintText: l10n.settingsSearchTitle,
                   elevation: const WidgetStatePropertyAll(0),
                   backgroundColor: const WidgetStatePropertyAll(

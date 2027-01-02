@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_radius.dart';
-import '../theme/app_shadows.dart';
+import '../theme/app_glyph.dart';
+import 'fab_frame.dart';
 
 /// 右下角悬浮「回到顶部」按钮。
 ///
@@ -17,28 +17,14 @@ class BackToTopButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-
-    final button = SizedBox.square(
-      dimension: 48,
-      child: FilledButton(
-        style: FilledButton.styleFrom(
-          backgroundColor: cs.primaryContainer,
-          foregroundColor: cs.onPrimaryContainer,
-          elevation: 6,
-          shadowColor: AppShadows.floatingTint(0.22),
-          padding: EdgeInsets.zero,
-          minimumSize: const Size.square(48),
-          maximumSize: const Size.square(48),
-          fixedSize: const Size.square(48),
-          shape: RoundedRectangleBorder(borderRadius: AppRadius.smR),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        ),
-        onPressed: onPressed,
-        child: const Icon(Icons.arrow_upward_rounded),
-      ),
+    return floatingToolbarButton(
+      context,
+      size: 48,
+      backgroundColor: cs.primaryContainer,
+      foregroundColor: cs.onPrimaryContainer,
+      onPressed: onPressed,
+      tooltip: tooltip,
+      icon: const Icon(AppGlyph.ascending),
     );
-
-    if (tooltip == null) return button;
-    return Tooltip(message: tooltip!, child: button);
   }
 }

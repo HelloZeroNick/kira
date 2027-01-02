@@ -385,6 +385,12 @@ abstract class AppLocalizations {
   /// **'删除'**
   String get deleteButton;
 
+  /// No description provided for @loadingInProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'加载中'**
+  String get loadingInProgress;
+
   /// No description provided for @loadingFailed.
   ///
   /// In zh, this message translates to:
@@ -739,6 +745,54 @@ abstract class AppLocalizations {
   /// **'未读'**
   String get unread;
 
+  /// No description provided for @filterLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'筛选'**
+  String get filterLabel;
+
+  /// No description provided for @bookshelfRefreshSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'刷新设置'**
+  String get bookshelfRefreshSettings;
+
+  /// No description provided for @manualRefreshOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅手动刷新'**
+  String get manualRefreshOnly;
+
+  /// No description provided for @refreshPages.
+  ///
+  /// In zh, this message translates to:
+  /// **'刷新页数'**
+  String get refreshPages;
+
+  /// No description provided for @cacheTtl.
+  ///
+  /// In zh, this message translates to:
+  /// **'缓存有效期'**
+  String get cacheTtl;
+
+  /// No description provided for @minutesUnit.
+  ///
+  /// In zh, this message translates to:
+  /// **'分钟'**
+  String get minutesUnit;
+
+  /// No description provided for @hoursUnit.
+  ///
+  /// In zh, this message translates to:
+  /// **'小时'**
+  String get hoursUnit;
+
+  /// No description provided for @pageCountLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 页'**
+  String pageCountLabel(int count);
+
   /// No description provided for @refreshedAt.
   ///
   /// In zh, this message translates to:
@@ -1015,11 +1069,47 @@ abstract class AppLocalizations {
   /// **' 部本地漫画'**
   String get deleteToastSuffixComic;
 
+  /// No description provided for @localDeleteResult.
+  ///
+  /// In zh, this message translates to:
+  /// **'已删除 {removed} 部，{remaining} 部未删除'**
+  String localDeleteResult(int removed, int remaining);
+
   /// No description provided for @chapterUnit.
   ///
   /// In zh, this message translates to:
   /// **'章'**
   String get chapterUnit;
+
+  /// No description provided for @profilePreferencesGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'偏好设置'**
+  String get profilePreferencesGroup;
+
+  /// No description provided for @profileReadingDataGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'阅读与数据'**
+  String get profileReadingDataGroup;
+
+  /// No description provided for @profileMessagesAboutGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'消息与关于'**
+  String get profileMessagesAboutGroup;
+
+  /// No description provided for @generalHabitsGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用习惯'**
+  String get generalHabitsGroup;
+
+  /// No description provided for @generalToolsGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'工具'**
+  String get generalToolsGroup;
 
   /// No description provided for @generalTitle.
   ///
@@ -1297,6 +1387,24 @@ abstract class AppLocalizations {
   /// **'令牌已复制'**
   String get tokenCopiedToast;
 
+  /// No description provided for @appearanceFontMotionGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'字体与动效'**
+  String get appearanceFontMotionGroup;
+
+  /// No description provided for @appearanceNavigationGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'导航栏'**
+  String get appearanceNavigationGroup;
+
+  /// No description provided for @appearanceIconDisplayGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'图标与显示'**
+  String get appearanceIconDisplayGroup;
+
   /// No description provided for @appearanceTitle.
   ///
   /// In zh, this message translates to:
@@ -1306,8 +1414,20 @@ abstract class AppLocalizations {
   /// No description provided for @appearanceLogoChanged.
   ///
   /// In zh, this message translates to:
-  /// **'桌面图标已更换，可能需要重启应用后生效'**
+  /// **'图标已更换，桌面可能稍后刷新'**
   String get appearanceLogoChanged;
+
+  /// No description provided for @appearanceLogoFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法更换图标：{reason}'**
+  String appearanceLogoFailed(String reason);
+
+  /// No description provided for @appearanceLogoSaveFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法更换图标：写入本地设置失败'**
+  String get appearanceLogoSaveFailed;
 
   /// No description provided for @appearanceColorPickerHeading.
   ///
@@ -1392,6 +1512,36 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'屏幕刷新率'**
   String get appearanceRefreshRateTitle;
+
+  /// No description provided for @appearanceInterfaceStyle.
+  ///
+  /// In zh, this message translates to:
+  /// **'界面风格'**
+  String get appearanceInterfaceStyle;
+
+  /// No description provided for @appearanceInterfaceStyleDefault.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认'**
+  String get appearanceInterfaceStyleDefault;
+
+  /// No description provided for @appearanceInterfaceStyleInk.
+  ///
+  /// In zh, this message translates to:
+  /// **'漫绘'**
+  String get appearanceInterfaceStyleInk;
+
+  /// No description provided for @appearanceInterfaceStyleSaveFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法保存界面风格：写入本地设置失败'**
+  String get appearanceInterfaceStyleSaveFailed;
+
+  /// No description provided for @appearanceInterfaceStyleSaveFailedDetail.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法保存界面风格：{reason}'**
+  String appearanceInterfaceStyleSaveFailedDetail(String reason);
 
   /// No description provided for @appearanceThemeMode.
   ///
@@ -1732,7 +1882,7 @@ abstract class AppLocalizations {
   /// No description provided for @networkAutoTestEnabled.
   ///
   /// In zh, this message translates to:
-  /// **'定时测速并切换线路'**
+  /// **'定时测速'**
   String get networkAutoTestEnabled;
 
   /// No description provided for @networkAutoTestInterval.
@@ -1741,17 +1891,11 @@ abstract class AppLocalizations {
   /// **'测速间隔'**
   String get networkAutoTestInterval;
 
-  /// No description provided for @networkModeRoute.
+  /// No description provided for @networkModeAutomatic.
   ///
   /// In zh, this message translates to:
-  /// **'线路'**
-  String get networkModeRoute;
-
-  /// No description provided for @networkRouteLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'线路 {index}'**
-  String networkRouteLabel(int index);
+  /// **'自动选择'**
+  String get networkModeAutomatic;
 
   /// No description provided for @networkTestingNodes.
   ///
@@ -1768,7 +1912,7 @@ abstract class AppLocalizations {
   /// No description provided for @networkHighLatencyHint.
   ///
   /// In zh, this message translates to:
-  /// **'当前线路延迟较高'**
+  /// **'当前节点延迟较高'**
   String get networkHighLatencyHint;
 
   /// No description provided for @networkRateLimitMessage.
@@ -1786,19 +1930,19 @@ abstract class AppLocalizations {
   /// No description provided for @networkCopyLoginHost.
   ///
   /// In zh, this message translates to:
-  /// **'拷贝网页'**
+  /// **'拷贝链接'**
   String get networkCopyLoginHost;
 
   /// No description provided for @networkCopyApiHost.
   ///
   /// In zh, this message translates to:
-  /// **'拷贝节点'**
+  /// **'拷贝 API 链接'**
   String get networkCopyApiHost;
 
   /// No description provided for @networkHotWebHost.
   ///
   /// In zh, this message translates to:
-  /// **'热辣网页'**
+  /// **'热辣链接'**
   String get networkHotWebHost;
 
   /// No description provided for @networkSystemProxyNotDetected.
@@ -1969,30 +2113,6 @@ abstract class AppLocalizations {
   /// **'填充'**
   String get networkFill;
 
-  /// No description provided for @networkAverageTesting.
-  ///
-  /// In zh, this message translates to:
-  /// **'平均：检测中'**
-  String get networkAverageTesting;
-
-  /// No description provided for @networkAverageTimeout.
-  ///
-  /// In zh, this message translates to:
-  /// **'平均：超时'**
-  String get networkAverageTimeout;
-
-  /// No description provided for @networkAverageLatency.
-  ///
-  /// In zh, this message translates to:
-  /// **'平均：{milliseconds} ms'**
-  String networkAverageLatency(int milliseconds);
-
-  /// No description provided for @networkNodeLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'节点 {index}'**
-  String networkNodeLabel(int index);
-
   /// No description provided for @networkTesting.
   ///
   /// In zh, this message translates to:
@@ -2035,6 +2155,12 @@ abstract class AppLocalizations {
   /// **'已自动填充 COPY API 地址：{apiHost}，版本号：{version}'**
   String networkCopyAutoFilled(String apiHost, String version);
 
+  /// No description provided for @networkCopyFillIncomplete.
+  ///
+  /// In zh, this message translates to:
+  /// **'远程配置不完整，缺失或无效的字段已保留原值'**
+  String get networkCopyFillIncomplete;
+
   /// No description provided for @networkAutoFillFailed.
   ///
   /// In zh, this message translates to:
@@ -2062,7 +2188,7 @@ abstract class AppLocalizations {
   /// No description provided for @networkStatusGoodHint.
   ///
   /// In zh, this message translates to:
-  /// **'当前最佳延迟 {ms} ms，状态良好'**
+  /// **'当前节点延迟 {ms} ms，状态良好'**
   String networkStatusGoodHint(int ms);
 
   /// No description provided for @networkStatusGoodFallback.
@@ -2116,7 +2242,7 @@ abstract class AppLocalizations {
   /// No description provided for @networkModeFixedNodeShort.
   ///
   /// In zh, this message translates to:
-  /// **'节点'**
+  /// **'优先固定'**
   String get networkModeFixedNodeShort;
 
   /// No description provided for @networkCurrentInUse.
@@ -2128,7 +2254,7 @@ abstract class AppLocalizations {
   /// No description provided for @networkNodesSectionTitle.
   ///
   /// In zh, this message translates to:
-  /// **'线路与节点'**
+  /// **'节点选择'**
   String get networkNodesSectionTitle;
 
   /// No description provided for @aiConfigTitle.
@@ -3337,6 +3463,12 @@ abstract class AppLocalizations {
   /// **'反馈'**
   String get aboutFeedbackLabel;
 
+  /// No description provided for @aboutQqChannelLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'频道'**
+  String get aboutQqChannelLabel;
+
   /// No description provided for @aboutCheckUpdateTitle.
   ///
   /// In zh, this message translates to:
@@ -4440,6 +4572,12 @@ abstract class AppLocalizations {
   /// **'首页单独显示'**
   String get readerDoublePageCoverAlone;
 
+  /// No description provided for @readerNextPageLandscapeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一页是横图'**
+  String get readerNextPageLandscapeHint;
+
   /// No description provided for @readerLongPressZoom.
   ///
   /// In zh, this message translates to:
@@ -5226,6 +5364,138 @@ abstract class AppLocalizations {
   /// **'{years}年前'**
   String relativeTimeYearsAgo(int years);
 
+  /// No description provided for @comicDetailEmptyChapters.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无章节'**
+  String get comicDetailEmptyChapters;
+
+  /// No description provided for @timelineTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新时间线'**
+  String get timelineTitle;
+
+  /// No description provided for @timelineChapterRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'{first} – {last}，共 {count} 话'**
+  String timelineChapterRange(String first, String last, int count);
+
+  /// No description provided for @timelineDateRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'{start} – {end}，历经 {days} 天'**
+  String timelineDateRange(String start, String end, int days);
+
+  /// No description provided for @timelineUnnamed.
+  ///
+  /// In zh, this message translates to:
+  /// **'未命名章节'**
+  String get timelineUnnamed;
+
+  /// No description provided for @timelineChapters.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 话'**
+  String timelineChapters(int count);
+
+  /// No description provided for @timelineSinceLatest.
+  ///
+  /// In zh, this message translates to:
+  /// **'已 {days} 天未更新'**
+  String timelineSinceLatest(int days);
+
+  /// No description provided for @timelineInterval.
+  ///
+  /// In zh, this message translates to:
+  /// **'间隔 {days} 天'**
+  String timelineInterval(int days);
+
+  /// No description provided for @timelineUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'日期暂不可用'**
+  String get timelineUnavailable;
+
+  /// No description provided for @timelineNoDates.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前来源未提供可用日期'**
+  String get timelineNoDates;
+
+  /// No description provided for @timelineUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'日期未知'**
+  String get timelineUnknown;
+
+  /// No description provided for @timelinePageAverage.
+  ///
+  /// In zh, this message translates to:
+  /// **'平均'**
+  String get timelinePageAverage;
+
+  /// No description provided for @timelineFinishedAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'已完结于 {date}'**
+  String timelineFinishedAt(String date);
+
+  /// No description provided for @timelineDaysPerChapter.
+  ///
+  /// In zh, this message translates to:
+  /// **'{days} 天/话'**
+  String timelineDaysPerChapter(String days);
+
+  /// No description provided for @timelineIntervalAxis.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新间隔（天）'**
+  String get timelineIntervalAxis;
+
+  /// No description provided for @timelineMinPages.
+  ///
+  /// In zh, this message translates to:
+  /// **'每话最少页数'**
+  String get timelineMinPages;
+
+  /// No description provided for @timelineMinPagesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅影响所有漫画的柱状图。设为 1 不过滤。'**
+  String get timelineMinPagesHint;
+
+  /// No description provided for @timelineNotEnoughDays.
+  ///
+  /// In zh, this message translates to:
+  /// **'符合条件的更新日不足两天'**
+  String get timelineNotEnoughDays;
+
+  /// No description provided for @timelineUntilNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'至今'**
+  String get timelineUntilNow;
+
+  /// No description provided for @timelineExpected.
+  ///
+  /// In zh, this message translates to:
+  /// **'预计下次更新 {date}（还有 {days} 天）'**
+  String timelineExpected(String date, int days);
+
+  /// No description provided for @timelineExpectedToday.
+  ///
+  /// In zh, this message translates to:
+  /// **'预计今天更新（{date}）'**
+  String timelineExpectedToday(String date);
+
+  /// No description provided for @timelineOverdue.
+  ///
+  /// In zh, this message translates to:
+  /// **'原预计 {date} 更新，已过 {days} 天'**
+  String timelineOverdue(String date, int days);
+
   /// No description provided for @comicDetailCommentsUnavailable.
   ///
   /// In zh, this message translates to:
@@ -5388,10 +5658,28 @@ abstract class AppLocalizations {
   /// **'迁移已有下载？'**
   String get downloadMigrateConfirmTitle;
 
+  /// No description provided for @downloadTargetNotEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'目标目录不为空，请选择空目录。已有文件不会被覆盖。'**
+  String get downloadTargetNotEmpty;
+
+  /// No description provided for @downloadRootOverlap.
+  ///
+  /// In zh, this message translates to:
+  /// **'新旧下载目录不能互相包含，请选择其他目录'**
+  String get downloadRootOverlap;
+
+  /// No description provided for @downloadDirectoryWriteFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存目录设置失败，原下载文件已保留'**
+  String get downloadDirectoryWriteFailed;
+
   /// No description provided for @downloadMigrateConfirmContent.
   ///
   /// In zh, this message translates to:
-  /// **'将把已下载的 {count} 部漫画移动到新目录，迁移期间请勿退出应用。'**
+  /// **'将把 {count} 部漫画迁移到空目录。请预留一份副本所需的空间，迁移期间请勿退出应用。'**
   String downloadMigrateConfirmContent(int count);
 
   /// No description provided for @downloadMigratingTitle.
@@ -5567,6 +5855,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'所选下载任务及已保存的相关文件都会被删除。'**
   String get downloadQueueDeleteSelectedConfirm;
+
+  /// No description provided for @downloadDeleteFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除失败，请检查文件权限后重试'**
+  String get downloadDeleteFailed;
+
+  /// No description provided for @downloadQueueTaskChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务已完成或已变更，已跳过'**
+  String get downloadQueueTaskChanged;
+
+  /// No description provided for @downloadQueueDeleteResult.
+  ///
+  /// In zh, this message translates to:
+  /// **'已删除 {removed} 个下载任务，{failed} 个未删除：{reason}'**
+  String downloadQueueDeleteResult(int removed, int failed, String reason);
 
   /// No description provided for @downloadQueueSelect.
   ///
@@ -7187,6 +7493,12 @@ abstract class AppLocalizations {
   /// **'请输入 1 到 10080 之间的整数'**
   String get backupAutoSyncWindowInvalid;
 
+  /// No description provided for @backupAutoSyncInProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在自动同步…'**
+  String get backupAutoSyncInProgress;
+
   /// No description provided for @backupAutoSyncRestored.
   ///
   /// In zh, this message translates to:
@@ -7882,6 +8194,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已删除 {count} 卷'**
   String novelDeletedVolumesToast(int count);
+
+  /// No description provided for @novelDeletedVolumesResult.
+  ///
+  /// In zh, this message translates to:
+  /// **'已删除 {removed} 卷，{failed} 卷失败：{reason}'**
+  String novelDeletedVolumesResult(int removed, int failed, String reason);
 
   /// No description provided for @novelManageVolumes.
   ///

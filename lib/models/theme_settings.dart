@@ -9,6 +9,14 @@ import '../utils/font_manager.dart';
 import 'app_theme_option.dart';
 import 'prefs_store.dart';
 
+enum InterfaceStyle { standard, ink }
+
+/// 偏好后端返回 false，未提供具体的异常信息。
+class InterfaceStyleWriteError extends StateError {
+  InterfaceStyleWriteError([String key = 'interface_style'])
+    : super('Failed to save $key');
+}
+
 /// Theme and appearance settings, extracted from UserManager.
 class ThemeSettings extends PrefsStore {
   static final ThemeSettings _instance = ThemeSettings._();
@@ -27,9 +35,11 @@ class ThemeSettings extends PrefsStore {
   ];
   static const defaultDisplayModeRefreshRate = 0;
 
+  static const inkLogoIndex = 2;
   static const appLogoPaths = [
     'assets/ic_launcher.png',
     'assets/ic_launcher_1.png',
+    'assets/ic_launcher_ink.png',
   ];
 
   // ── Defaults ───────────────────────────────────────────────────────
@@ -46,6 +56,7 @@ class ThemeSettings extends PrefsStore {
 
   // ── Preference keys ────────────────────────────────────────────────
 
+  static const _keyInterfaceStyle = 'interface_style';
   static const _keyThemeMode = 'theme_mode';
   static const _keyThemeColor = 'theme_color';
   static const _keyThemeVariant = 'theme_variant';
@@ -64,7 +75,10 @@ class ThemeSettings extends PrefsStore {
   static const _keyLastNavKey = 'last_nav_key';
   static const _keyAppFontFamily = 'app_font_family';
   static const _keyDisplayModeRefreshRate = 'pref_display_mode_refresh_rate';
-  static const _keyLogoIndex = 'logo_index';
+  // 新键同时区分旧版「漫绘未手选图标」与新版的全局选择。
+  static const _keyLogoIndex = 'app_logo_index';
+  static const _legacyLogoIndex = 'logo_index';
+  static const _legacyInkLogoIndex = 'ink_logo_index';
   static const _keyBannerVisible = 'banner_visible';
   static const _keyUseDynamicColor = 'use_dynamic_color';
   static const _keyAmoledDark = 'amoled_dark';
@@ -72,6 +86,10 @@ class ThemeSettings extends PrefsStore {
 
   // ── Fields ─────────────────────────────────────────────────────────
 
+  InterfaceStyle _interfaceStyle = InterfaceStyle.standard;
+  Future<void>? _appearanceWrites;
+  Object? _logoSwitchError;
+  Object? get logoSwitchError => _logoSwitchError;
   ThemeMode _themeMode = ThemeMode.system;
   String _themeColor = defaultThemeOptionId;
   DynamicSchemeVariant _themeVariant = defaultThemeVariant;
@@ -98,6 +116,7 @@ class ThemeSettings extends PrefsStore {
 
   // ── Getters ────────────────────────────────────────────────────────
 
+  InterfaceStyle get interfaceStyle => _interfaceStyle;
   ThemeMode get themeMode => _themeMode;
   String get themeColor => _themeColor;
   DynamicSchemeVariant get themeVariant => _themeVariant;
@@ -168,6 +187,9 @@ class ThemeSettings extends PrefsStore {
     bool persistMigrations = true,
   }) async {
     syncPrefs(prefs);
+    _interfaceStyle = prefs.get(_keyInterfaceStyle) == 'ink'
+        ? InterfaceStyle.ink
+        : InterfaceStyle.standard;
     _themeMode = ThemeMode.values[prefs.getInt(_keyThemeMode) ?? 0];
     final savedThemeColor = prefs.getString(_keyThemeColor);
     _themeColor = savedThemeColor == customThemeOptionId
@@ -221,27 +243,7 @@ class ThemeSettings extends PrefsStore {
     _displayModeRefreshRate = _normalizeDisplayModeRefreshRate(
       prefs.getInt(_keyDisplayModeRefreshRate),
     );
-    _logoIndex = (prefs.getInt(_keyLogoIndex) ?? 1).clamp(
-      0,
-      appLogoPaths.length - 1,
-    );
-    // The launcher is authoritative on mobile; do not rewrite the saved value.
-    if (AppIconSwitcher.isSupportedPlatform) {
-      try {
-        _logoIndex = (await AppIconSwitcher.getAppIconIndex()).clamp(
-          0,
-          appLogoPaths.length - 1,
-        );
-      } catch (e, stack) {
-        unawaited(
-          AppLogger.instance.recordWarning(
-            e,
-            stackTrace: stack,
-            source: 'user_manager.get_app_icon',
-          ),
-        );
-      }
-    }
+    await _loadLogo(prefs, persistMigrations: persistMigrations);
     _bannerVisible = prefs.getBool(_keyBannerVisible) ?? true;
     _useDynamicColor = prefs.getBool(_keyUseDynamicColor) ?? false;
     _amoledDark = prefs.getBool(_keyAmoledDark) ?? false;
@@ -249,6 +251,83 @@ class ThemeSettings extends PrefsStore {
   }
 
   // ── Setters ────────────────────────────────────────────────────────
+
+  // 风格与图标共用同一队列，避免快速切换时原生调用乱序，或覆盖刚选的图标。
+  Future<void> _queueAppearanceWrite(Future<void> Function() write) async {
+    final pending = _appearanceWrites;
+    final current = Completer<void>();
+    _appearanceWrites = current.future;
+    try {
+      if (pending != null) await pending;
+      await write();
+    } catch (error, stack) {
+      unawaited(
+        AppLogger.instance.recordWarning(
+          error,
+          stackTrace: stack,
+          source: 'theme_settings.appearance',
+        ),
+      );
+      rethrow;
+    } finally {
+      if (identical(_appearanceWrites, current.future)) {
+        _appearanceWrites = null;
+      }
+      current.complete();
+    }
+  }
+
+  Future<void> setInterfaceStyle(
+    InterfaceStyle value,
+  ) => _queueAppearanceWrite(() async {
+    if (_interfaceStyle == value) return;
+    final storage = await prefs;
+    await _saveAppearance(storage, {
+      // 恢复旧备份时禁止写迁移；首次改风格前先固定旧版的有效选择。
+      if (!storage.containsKey(_keyLogoIndex)) ..._logoPreferences(_logoIndex),
+      _keyInterfaceStyle: value == InterfaceStyle.ink ? 'ink' : 'default',
+    });
+    _interfaceStyle = value;
+    notifyListeners();
+  });
+
+  /// SharedPreferences 会先改缓存，写入失败时还原本次操作的所有键。
+  Future<void> _saveAppearance(
+    SharedPreferences storage,
+    Map<String, Object?> changes,
+  ) async {
+    Future<bool> write(String key, Object? value) => switch (value) {
+      final int index => storage.setInt(key, index),
+      final String name => storage.setString(key, name),
+      _ => storage.remove(key),
+    };
+    final previous = <String, Object?>{};
+    try {
+      for (final entry in changes.entries) {
+        final old = storage.get(entry.key);
+        if (old == entry.value) continue;
+        previous[entry.key] = old;
+        if (!await write(entry.key, entry.value)) {
+          throw InterfaceStyleWriteError(entry.key);
+        }
+      }
+    } catch (error, stack) {
+      for (final entry in previous.entries.toList().reversed) {
+        try {
+          if (!await write(entry.key, entry.value)) await storage.reload();
+        } catch (rollbackError, rollbackStack) {
+          unawaited(
+            AppLogger.instance.recordWarning(
+              rollbackError,
+              stackTrace: rollbackStack,
+              source: 'theme_settings.appearance_rollback',
+            ),
+          );
+        }
+      }
+      Error.throwWithStackTrace(error, stack);
+    }
+  }
 
   Future<void> setThemeMode(ThemeMode mode) async {
     _themeMode = mode;
@@ -458,23 +537,91 @@ class ThemeSettings extends PrefsStore {
     await setInt(_keyDisplayModeRefreshRate, nextRate);
   }
 
-  Future<void> setLogoIndex(int index) async {
-    final next = index.clamp(0, appLogoPaths.length - 1);
-    if (_logoIndex == next) return;
-    _logoIndex = next;
-    await setInt(_keyLogoIndex, next);
-    if (AppIconSwitcher.isSupportedPlatform) {
+  static Map<String, int?> _logoPreferences(int index) => {
+    _keyLogoIndex: index,
+    _legacyLogoIndex: null,
+    _legacyInkLogoIndex: null,
+  };
+
+  int _legacyLogo(SharedPreferences storage) {
+    if (_interfaceStyle == InterfaceStyle.ink) {
+      return storage.getInt(_legacyInkLogoIndex) ?? inkLogoIndex;
+    }
+    return storage.getInt(_legacyLogoIndex) ??
+        (AppIconSwitcher.isSupportedPlatform ? 0 : 1);
+  }
+
+  Future<void> _loadLogo(
+    SharedPreferences storage, {
+    required bool persistMigrations,
+  }) async {
+    _logoSwitchError = null;
+    final saved = storage.getInt(_keyLogoIndex);
+    _logoIndex = (saved ?? _legacyLogo(storage)).clamp(
+      0,
+      appLogoPaths.length - 1,
+    );
+    if (AppIconSwitcher.usesWindowIcon) {
+      await _applyNativeLogo();
+    } else if (AppIconSwitcher.isSupportedPlatform) {
+      // 手机以当前桌面图标为准，升级和恢复备份时都不主动切换。
       try {
-        await AppIconSwitcher.setAppIcon(next);
-      } catch (e, stack) {
+        _logoIndex = (await AppIconSwitcher.getAppIconIndex()).clamp(
+          0,
+          appLogoPaths.length - 1,
+        );
+      } catch (error, stack) {
         unawaited(
           AppLogger.instance.recordWarning(
-            e,
+            error,
             stackTrace: stack,
-            source: 'user_manager.set_app_icon',
+            source: 'user_manager.get_app_icon',
           ),
         );
+        return;
       }
+    }
+    if (!persistMigrations || saved != null) return;
+    try {
+      await _saveAppearance(storage, _logoPreferences(_logoIndex));
+    } catch (error, stack) {
+      // 保存失败仍保留已读取的图标，下次启动可重试迁移。
+      unawaited(
+        AppLogger.instance.recordWarning(
+          error,
+          stackTrace: stack,
+          source: 'theme_settings.migrate_logo',
+        ),
+      );
+    }
+  }
+
+  Future<void> setLogoIndex(int index) => _queueAppearanceWrite(() async {
+    final next = index.clamp(0, appLogoPaths.length - 1);
+    if (_logoIndex != next) {
+      await _saveAppearance(await prefs, _logoPreferences(next));
+      _logoIndex = next;
+      notifyListeners();
+    } else if (_logoSwitchError == null) {
+      return;
+    }
+    await _applyNativeLogo();
+  });
+
+  Future<void> _applyNativeLogo() async {
+    _logoSwitchError = null;
+    try {
+      await AppIconSwitcher.setAppIcon(_logoIndex);
+    } catch (e, stack) {
+      // 保留已提交的偏好；允许点选同一图标重试，不显示虚假的成功提示。
+      _logoSwitchError = e;
+      unawaited(
+        AppLogger.instance.recordWarning(
+          e,
+          stackTrace: stack,
+          source: 'user_manager.set_app_icon',
+        ),
+      );
     }
   }
 

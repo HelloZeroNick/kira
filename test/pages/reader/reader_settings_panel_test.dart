@@ -12,6 +12,8 @@ import 'package:kira/models/user_manager.dart';
 import 'package:kira/pages/reader/reader_image_viewer.dart';
 import 'package:kira/pages/reader/reader_long_press_zoom.dart';
 import 'package:kira/pages/reader_page.dart';
+import 'package:kira/theme/app_glyph.dart';
+import 'package:kira/theme/ink_theme.dart';
 import 'package:kira/utils/bookmark_store.dart';
 import 'package:kira/utils/reading_history.dart';
 import 'package:kira/widgets/app_sheet.dart';
@@ -79,6 +81,7 @@ Future<void> _pumpReader(
   Size size = const Size(800, 600),
   double textScale = 1,
   bool reduceMotion = false,
+  ThemeData? theme,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -91,13 +94,16 @@ Future<void> _pumpReader(
 
   await tester.pumpWidget(
     wrapWithApp(
-      const ReaderPage(
-        pathWord: 'reader-settings-test',
-        comicName: '测试漫画',
-        group: 'default',
-        chapterUuid: 'last',
-        chapterName: 'last',
+      const ReaderTheme(
+        child: ReaderPage(
+          pathWord: 'reader-settings-test',
+          comicName: '测试漫画',
+          group: 'default',
+          chapterUuid: 'last',
+          chapterName: 'last',
+        ),
       ),
+      theme: theme,
       wrapInScaffold: false,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
@@ -291,6 +297,17 @@ void main() {
     expect(find.text('翻页'), findsOneWidget);
     expect(find.text('图片加载'), findsOneWidget);
     expect(find.text('长按缩放'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('reader-mode-card')),
+        matching: find.byIcon(AppGlyph.check),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: _detailsOf('滚动幅度'), matching: find.byType(Divider)),
+      findsNothing,
+    );
     for (final label in ['自动滚动', '长按缩放', '状态显示', '图片加载']) {
       expect(
         find.ancestor(
@@ -315,6 +332,99 @@ void main() {
       findsNothing,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('墨线漫画设置显示分段勾选和细调分隔线，切换模式后选中态同步 $brightness', (tester) async {
+      final theme = InkTheme.apply(ThemeData(brightness: brightness));
+      final ink = theme.extension<InkTheme>()!;
+      await _pumpReader(
+        tester,
+        theme: theme,
+        size: const Size(320, 760),
+        textScale: 2,
+      );
+      await _openSettings(tester);
+
+      final mode = find.byKey(const ValueKey('reader-mode-card'));
+      final card = find.descendant(of: mode, matching: find.byType(Card));
+      expect(tester.widget<Card>(card).color, ink.paper);
+      expect(CardTheme.of(tester.element(card)).shape, theme.cardTheme.shape);
+      expect(
+        find.text('降低亮度'),
+        brightness == Brightness.dark ? findsOneWidget : findsNothing,
+      );
+      void expectSelected(String label) {
+        final text = find.text(label);
+        final button = find.widgetWithText(TextButton, label);
+        final check = find.descendant(
+          of: button,
+          matching: find.byIcon(AppGlyph.check),
+        );
+        expect(IconTheme.of(tester.element(check)).color, ink.onSolid);
+        expect(
+          DefaultTextStyle.of(tester.element(text)).style.color,
+          ink.onSolid,
+        );
+        final fill = find.descendant(
+          of: button,
+          matching: find.byType(Material),
+        );
+        expect(tester.widget<Material>(fill.first).color, ink.solid);
+      }
+
+      expectSelected('滚动');
+      expectSelected('上到下');
+      for (final (header, detail) in [('自动滚动', '滚动幅度'), ('长按缩放', '拖动灵敏度')]) {
+        await _ensureVisible(tester, find.text(header));
+        await tester.tap(find.text(header));
+        await tester.pumpAndSettle();
+        final fold = _detailsOf(detail);
+        expect(_isExpanded(tester, fold), isTrue);
+        final divider = find.descendant(
+          of: fold,
+          matching: find.byType(Divider),
+        );
+        expect(tester.widget<Divider>(divider).color, theme.dividerColor);
+        await _ensureVisible(tester, find.text(detail));
+        expect(find.text(detail).hitTestable(), findsOneWidget);
+        expect(
+          tester.widget<Text>(find.text(detail)).style,
+          Theme.of(tester.element(fold)).textTheme.titleSmall,
+        );
+      }
+      expect(UserManager().readerAutoScrollEnabled, isFalse);
+
+      await _ensureVisible(tester, find.text('翻页'));
+      await tester.tap(find.text('翻页'));
+      await tester.pumpAndSettle();
+      expect(UserManager().readerMode, 1);
+      expectSelected('翻页');
+      expect(find.text('自动滚动'), findsNothing);
+    });
+  }
+
+  testWidgets('已开启双页时切回翻页，从上到下自动改为右到左，手选左到右不被覆盖', (tester) async {
+    final user = UserManager();
+    await _pumpReader(tester);
+    await user.setReaderDoublePage(true);
+    expect(user.readerScrollDirection, 2);
+    await _openSettings(tester);
+    await tester.tap(find.text('翻页'));
+    await tester.pumpAndSettle();
+    expect(user.readerScrollDirection, 1);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt('reader_scroll_direction'), 1);
+
+    await tester.tap(find.text('左到右'));
+    await tester.pumpAndSettle();
+    for (final enabled in [false, true]) {
+      await tester.tap(find.text('双页模式'));
+      await tester.pumpAndSettle();
+      expect(user.readerDoublePage, enabled);
+      expect(user.readerScrollDirection, 0);
+    }
+    expect(prefs.getInt('reader_scroll_direction'), 0);
   });
 
   for (final mode in [0, 1]) {
@@ -419,14 +529,14 @@ void main() {
       wakeRequests.clear();
       tester
           .widget<IconButton>(
-            find.widgetWithIcon(IconButton, Icons.play_circle_outline),
+            find.widgetWithIcon(IconButton, AppGlyph.playCircle),
           )
           .onPressed!();
       await tester.pump();
       expect(find.byTooltip('暂停自动滚动'), findsOneWidget);
       tester
           .widget<IconButton>(
-            find.widgetWithIcon(IconButton, Icons.pause_circle_filled),
+            find.widgetWithIcon(IconButton, AppGlyph.pauseCircleFilled),
           )
           .onPressed!();
       await tester.pumpAndSettle();
@@ -483,7 +593,7 @@ void main() {
         find.byTooltip('开启自动滚动'),
         showAgain ? findsOneWidget : findsNothing,
       );
-      expect(find.byIcon(Icons.pause_circle_filled), findsNothing);
+      expect(find.byIcon(AppGlyph.pauseCircleFilled), findsNothing);
       expect(tester.takeException(), isNull);
     });
   }

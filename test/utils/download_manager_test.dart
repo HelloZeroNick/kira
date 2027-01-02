@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kira/models/chapter.dart';
+import 'package:kira/models/chapter_comment.dart';
 import 'package:kira/models/comic.dart';
 import 'package:kira/utils/download_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,6 +30,36 @@ ChapterDetail _detail(String uuid, {int pages = 2}) => ChapterDetail(
 );
 
 Comic _comic() => Comic(name: 'Comic', pathWord: 'pw', cover: '');
+
+List<Chapter> _chapters(int count) => [
+  for (var i = 1; i <= count; i++) Chapter(uuid: 'ch$i', index: i, name: '$i'),
+];
+
+// 空转会饿死事件队列，普通 timeout 也无法执行。仅在暂停期间超过预算时
+// 强制让出事件循环，确保回归时测试能报告失败而不是挂住整个进程。
+Future<void> _checkResponsivePause(
+  DownloadManager manager,
+  Future<void> Function() exercise,
+) async {
+  var pausedMicrotasks = 0;
+  const budget = 1000;
+  runZoned(
+    manager.resumeDownloads,
+    zoneSpecification: ZoneSpecification(
+      scheduleMicrotask: (self, parent, zone, task) {
+        if (manager.paused && ++pausedMicrotasks > budget) {
+          parent.createTimer(zone, Duration.zero, task);
+        } else {
+          parent.scheduleMicrotask(zone, task);
+        }
+      },
+    ),
+  );
+  await exercise();
+  manager.resumeDownloads();
+  await _waitUntil(() => !manager.isBusy);
+  expect(pausedMicrotasks, lessThanOrEqualTo(budget), reason: '全局暂停时调度器空转');
+}
 
 Future<File> _writeFakeImage(
   String imageUrl,
@@ -165,6 +196,11 @@ void main() {
   });
 
   group('pause controls', () {
+    setUp(() {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+    });
+
     test('global pause/resume toggles the paused flag idempotently', () {
       final manager = DownloadManager()..resumeDownloads();
       expect(manager.paused, isFalse);
@@ -239,6 +275,451 @@ void main() {
 
     tearDown(() async {
       if (await root.exists()) await root.delete(recursive: true);
+    });
+
+    test('global pause sleeps when the last active chapters finish', () async {
+      final gate = Completer<void>();
+      final details = <String>[];
+      final images = <String>[];
+      final manager = DownloadManager.forTesting(
+        rootDirectory: root,
+        chapterDetailLoader: (_, uuid) async {
+          details.add(uuid);
+          return _detail(uuid, pages: 1);
+        },
+        imageDownloader: (url, dir, index) async {
+          images.add(url);
+          await gate.future;
+          return _writeFakeImage(url, dir, index);
+        },
+      );
+      await manager.init();
+      manager.pauseDownloads();
+      await manager.enqueueChapters(
+        pathWord: 'pw',
+        comic: _comic(),
+        chapters: _chapters(3),
+      );
+
+      await _checkResponsivePause(manager, () async {
+        await _waitUntil(() => images.length == 2);
+        manager.pauseDownloads();
+        gate.complete();
+        await _waitUntil(
+          () =>
+              !manager.isDownloading('pw', 'ch1') &&
+              !manager.isDownloading('pw', 'ch2'),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(details, ['ch1', 'ch2']);
+        expect(manager.tasks.single.status, ComicDownloadTaskStatus.paused);
+      });
+      expect(details, ['ch1', 'ch2', 'ch3']);
+      expect(images, hasLength(3));
+      expect(manager.downloadedChapters('pw'), hasLength(3));
+    });
+
+    DateTime seedPausedRetry() {
+      final retryAt = DateTime.now().add(const Duration(milliseconds: 500));
+      SharedPreferences.setMockInitialValues({
+        'download_chapter_comments': false,
+        'download_queue_state_v1': jsonEncode({
+          'version': 1,
+          'paused': true,
+          'tasks': [
+            DownloadManager.encodeQueueTaskJson(
+              pathWord: 'pw',
+              group: 'default',
+              chapter: _chapters(1).single,
+              isRetry: false,
+              attempt: 2,
+              notBefore: retryAt,
+            ),
+          ],
+        }),
+      });
+      return retryAt;
+    }
+
+    test('global pause takes precedence over an expired retry', () async {
+      final retryAt = seedPausedRetry();
+      var calls = 0;
+      final manager = DownloadManager.forTesting(
+        rootDirectory: root,
+        chapterDetailLoader: (_, uuid) async {
+          calls++;
+          return _detail(uuid);
+        },
+        imageDownloader: _writeFakeImage,
+      );
+      await manager.init();
+      await _checkResponsivePause(manager, () async {
+        manager.pauseDownloads();
+        await _waitUntil(() => DateTime.now().isAfter(retryAt));
+        // 退避到期后的单章恢复也不能绕过全局暂停。
+        manager.pauseChapter('pw', 'ch1');
+        manager.resumeChapter('pw', 'ch1');
+        await Future<void>.delayed(Duration.zero);
+        expect(calls, 0);
+      });
+      expect(calls, 1);
+      expect(manager.isDownloaded('pw', 'ch1'), isTrue);
+    });
+
+    test('a retry wakes a free slot while another chapter is busy', () async {
+      final retryAt = seedPausedRetry();
+      final gate = Completer<void>();
+      final details = <String>[];
+      DateTime? retried;
+      final manager = DownloadManager.forTesting(
+        rootDirectory: root,
+        chapterDetailLoader: (_, uuid) async {
+          details.add(uuid);
+          if (uuid == 'ch2') {
+            await gate.future;
+          } else {
+            retried = DateTime.now();
+          }
+          return _detail(uuid);
+        },
+        imageDownloader: _writeFakeImage,
+      );
+      await manager.init();
+      await manager.enqueueChapters(
+        pathWord: 'pw',
+        comic: _comic(),
+        chapters: [_chapters(2).last],
+      );
+      manager.resumeDownloads();
+      await _waitUntil(() => !manager.isQueued('pw', 'ch1'));
+      gate.complete();
+      await _waitUntil(() => !manager.isBusy);
+      expect(details, ['ch2', 'ch1']);
+      expect(retried?.isBefore(retryAt), isFalse);
+      expect(manager.downloadedChapters('pw'), hasLength(2));
+    });
+
+    test('恢复混合退避队列时按队序领取，空位只等未暂停的最早重试', () async {
+      final now = DateTime.now();
+      const offsets = [3, 1, 2, -1, -2];
+      SharedPreferences.setMockInitialValues({
+        'download_chapter_comments': false,
+        'download_queue_state_v1': jsonEncode({
+          'version': 1,
+          'paused': true,
+          'paused_tasks': ['pw|||ch2'],
+          'tasks': [
+            for (final (i, chapter) in _chapters(offsets.length).indexed)
+              DownloadManager.encodeQueueTaskJson(
+                pathWord: 'pw',
+                group: 'default',
+                chapter: chapter,
+                isRetry: false,
+                attempt: 2,
+                notBefore: now.add(Duration(hours: offsets[i])),
+              ),
+          ],
+        }),
+      });
+      final details = <String>[];
+      final manager = DownloadManager.forTesting(
+        rootDirectory: root,
+        chapterDetailLoader: (_, uuid) async {
+          details.add(uuid);
+          return _detail(uuid, pages: 1);
+        },
+        imageDownloader: _writeFakeImage,
+      );
+      await manager.init();
+
+      // 记录实际退避闹钟，不让测试等待小时级超时。
+      final waits = <Duration>[];
+      runZoned(
+        manager.resumeDownloads,
+        zoneSpecification: ZoneSpecification(
+          createTimer: (self, parent, zone, delay, callback) {
+            if (delay > const Duration(minutes: 30)) waits.add(delay);
+            return parent.createTimer(zone, delay, callback);
+          },
+        ),
+      );
+      expect(details, ['ch4', 'ch5'], reason: '已到期任务按队序而非到期时间领取');
+      expect(waits, isEmpty, reason: '名额已满时不设退避闹钟');
+      await _waitUntil(
+        () =>
+            !manager.isDownloading('pw', 'ch4') &&
+            !manager.isDownloading('pw', 'ch5'),
+      );
+      expect(waits, isNotEmpty);
+      expect(
+        waits.map((d) => d.inMinutes),
+        everyElement(inInclusiveRange(119, 120)),
+      );
+      await manager.deleteQueuedChapters([
+        for (final chapter in _chapters(3))
+          (pathWord: 'pw', chapterUuid: chapter.uuid),
+      ]);
+      await _waitUntil(() => !manager.isBusy);
+      expect(details, ['ch4', 'ch5']);
+    });
+
+    test(
+      'two paused chapters let the next finish and resume in place',
+      () async {
+        final gate = Completer<void>();
+        final commentsGate = Completer<void>();
+        final comments = <String>[];
+        final details = <String>[];
+        final images = <String>[];
+        late final DownloadManager manager;
+        manager = DownloadManager.forTesting(
+          rootDirectory: root,
+          chapterDetailLoader: (_, uuid) async {
+            details.add(uuid);
+            return _detail(uuid, pages: 3);
+          },
+          chapterCommentsLoader: (uuid) async {
+            comments.add(uuid);
+            await commentsGate.future;
+            return (list: const <ChapterComment>[], total: 0);
+          },
+          imageDownloader: (url, dir, index) async {
+            final uuid = Uri.parse(url).pathSegments.first;
+            images.add(url);
+            if (index == 1 && uuid != 'ch3') {
+              manager.pauseChapter('pw', uuid);
+              await gate.future;
+            }
+            return _writeFakeImage(url, dir, index);
+          },
+        );
+        await manager.init();
+        await manager.setDownloadCommentsEnabled(true);
+        await manager.setImageDownloadConcurrency(2);
+        final chapters = _chapters(3);
+        await manager.enqueueChapters(
+          pathWord: 'pw',
+          comic: _comic(),
+          chapters: chapters,
+        );
+        await _waitUntil(() => images.length == 2);
+        await Future<void>.delayed(Duration.zero);
+        expect(details, ['ch1', 'ch2'], reason: '在途请求尚未结束不能释放名额');
+        gate.complete();
+        await _waitUntil(
+          () =>
+              manager.progressOf('pw', 'ch1')?.completed == 1 &&
+              manager.progressOf('pw', 'ch2')?.completed == 1,
+        );
+        expect(details, ['ch1', 'ch2'], reason: '评论请求尚未完成');
+        commentsGate.complete();
+        await _waitUntil(() => !manager.isQueued('pw', 'ch3'));
+        expect(manager.isDownloaded('pw', 'ch3'), isTrue);
+        expect(manager.tasks, hasLength(2));
+        for (final task in manager.tasks) {
+          expect(task.status, ComicDownloadTaskStatus.paused);
+          expect(task.progress?.completed, 1);
+          expect(manager.isDownloading('pw', task.chapterUuid), isFalse);
+        }
+
+        manager.resumeChapter('pw', 'ch1');
+        manager.resumeChapter('pw', 'ch2');
+        await _waitUntil(() => !manager.isBusy);
+        expect(details, ['ch1', 'ch2', 'ch3']);
+        expect(comments, unorderedEquals(details));
+        expect(
+          images,
+          unorderedEquals([
+            for (final chapter in chapters)
+              ..._detail(chapter.uuid, pages: 3).contents,
+          ]),
+        );
+        for (final chapter in chapters) {
+          final saved = await manager.getDownloadedChapterDetail(
+            'pw',
+            chapter.uuid,
+          );
+          expect(saved?.contents, hasLength(3));
+          expect(manager.isPartial('pw', chapter.uuid), isFalse);
+        }
+      },
+    );
+
+    test(
+      'batch resume waits for a free chapter slot before taking pages',
+      () async {
+        final firstImage = Completer<void>();
+        final nextDetails = Completer<void>();
+        final details = <String>[];
+        final images = <String>[];
+        final manager = DownloadManager.forTesting(
+          rootDirectory: root,
+          chapterDetailLoader: (_, uuid) async {
+            details.add(uuid);
+            if (uuid == 'ch3' || uuid == 'ch4') await nextDetails.future;
+            return _detail(uuid);
+          },
+          imageDownloader: (url, dir, index) async {
+            images.add(url);
+            await firstImage.future;
+            return _writeFakeImage(url, dir, index);
+          },
+        );
+        await manager.init();
+        await manager.setImageDownloadConcurrency(1);
+        final chapters = _chapters(4);
+        final keys = [
+          for (final chapter in chapters.take(2))
+            (pathWord: 'pw', chapterUuid: chapter.uuid),
+        ];
+        await manager.enqueueChapters(
+          pathWord: 'pw',
+          comic: _comic(),
+          chapters: chapters,
+        );
+        await _waitUntil(
+          () =>
+              images.isNotEmpty &&
+              keys.every(
+                (key) => manager.progressOf('pw', key.chapterUuid) != null,
+              ),
+        );
+        manager.pauseChapters(keys);
+        // 没有在途图片的章节应立即让位，另一个要等首图结束。
+        await _waitUntil(() => details.length >= 3);
+        expect(details, ['ch1', 'ch2', 'ch3']);
+        firstImage.complete();
+        await _waitUntil(() => details.length == 4);
+        manager.resumeChapters(keys);
+        await Future<void>.delayed(Duration.zero);
+        expect(images, hasLength(1));
+        for (final task in manager.tasks.take(2)) {
+          expect(task.status, ComicDownloadTaskStatus.pending);
+        }
+        nextDetails.complete();
+        await _waitUntil(() => !manager.isBusy);
+        expect(details, ['ch1', 'ch2', 'ch3', 'ch4']);
+        expect(
+          images,
+          unorderedEquals([
+            for (final chapter in chapters) ..._detail(chapter.uuid).contents,
+          ]),
+        );
+        expect(manager.downloadedChapters('pw'), hasLength(4));
+      },
+    );
+
+    test(
+      'paused preparation yields without starting requests and can be deleted',
+      () async {
+        final gate = Completer<void>();
+        final comments = <String>[];
+        final images = <String>[];
+        final manager = DownloadManager.forTesting(
+          rootDirectory: root,
+          chapterDetailLoader: (_, uuid) async {
+            if (uuid != 'ch3') await gate.future;
+            return _detail(uuid, pages: 1);
+          },
+          chapterCommentsLoader: (uuid) async {
+            comments.add(uuid);
+            return (list: const <ChapterComment>[], total: 0);
+          },
+          imageDownloader: (url, dir, index) async {
+            images.add(url);
+            return _writeFakeImage(url, dir, index);
+          },
+        );
+        await manager.init();
+        await manager.setDownloadCommentsEnabled(true);
+        await manager.enqueueChapters(
+          pathWord: 'pw',
+          comic: _comic(),
+          chapters: _chapters(3),
+        );
+        manager.pauseChapter('pw', 'ch1');
+        manager.pauseChapter('pw', 'ch2');
+        gate.complete();
+        await _waitUntil(
+          () =>
+              manager.progressOf('pw', 'ch1') != null &&
+              manager.progressOf('pw', 'ch2') != null,
+        );
+        await _waitUntil(() => !manager.isQueued('pw', 'ch3'));
+        await manager.deleteQueuedChapter('pw', 'ch1');
+        manager.resumeChapter('pw', 'ch2');
+        await _waitUntil(() => !manager.isBusy);
+        expect(comments, ['ch3', 'ch2']);
+        expect(images, ['https://image/ch3/0.jpg', 'https://image/ch2/0.jpg']);
+        expect(manager.downloadedChapterIds('pw'), {'ch2', 'ch3'});
+      },
+    );
+
+    test('队列旧快照不可删除已下载文件或重新入队的同一章', () async {
+      final manager = DownloadManager.forTesting(
+        rootDirectory: root,
+        chapterDetailLoader: (_, id) async => _detail(id),
+        imageDownloader: _writeFakeImage,
+      );
+      await manager.init();
+      manager.pauseDownloads();
+      final chapters = _chapters(1);
+      Future<int> enqueue() => manager.enqueueChapters(
+        pathWord: 'pw',
+        comic: _comic(),
+        chapters: chapters,
+      );
+      await enqueue();
+      final first = manager.tasks.single;
+      expect(await manager.deleteQueueTask(first), isTrue);
+      await enqueue();
+      final next = manager.tasks.single;
+      expect(await manager.deleteQueueTask(first), isFalse);
+      expect(manager.tasks.single.queueIdentity, same(next.queueIdentity));
+      manager.resumeDownloads();
+      await _waitUntil(() => !manager.isBusy);
+      expect(await manager.deleteQueueTask(next), isFalse);
+      expect(manager.downloadedChapterIds('pw'), {'ch1'});
+    });
+
+    test('队列删除写清单失败后保留暂停任务，重建管理器仍可重试', () async {
+      final manifest = File('${root.path}${sep}manifest.json');
+      final chapter = DownloadedChapterSummary(
+        chapterUuid: 'ch2',
+        chapterName: '2',
+        pageCount: 2,
+        savedAt: DateTime.now(),
+        failedIndices: const [1],
+      );
+      await manifest.writeAsString(
+        jsonEncode({
+          'version': 1,
+          'comics': {
+            'pw': {'ch2': chapter.toJson()},
+          },
+        }),
+      );
+      final manager = DownloadManager.forTesting(rootDirectory: root);
+      await manager.init();
+      manager.pauseDownloads();
+      expect(await manager.retryChapter('pw', 'ch2'), isTrue);
+      final original = await manifest.rename('${manifest.path}.saved');
+      final blocker = await Directory(manifest.path).create();
+      await expectLater(
+        manager.deleteQueuedChapter('pw', 'ch2'),
+        throwsA(isA<FileSystemException>()),
+      );
+      await blocker.delete();
+      await original.rename(manifest.path);
+      expect(manager.tasks.single.chapterUuid, 'ch2');
+      expect(manager.isChapterPaused('pw', 'ch2'), isTrue);
+      expect(manager.isPartial('pw', 'ch2'), isTrue);
+      final restored = DownloadManager.forTesting(rootDirectory: root);
+      await restored.init();
+      expect(restored.isChapterPaused('pw', 'ch2'), isTrue);
+      expect(await restored.deleteQueueTask(restored.tasks.single), isTrue);
+      expect(restored.tasks, isEmpty);
+      expect(restored.downloadedChapterIds('pw'), isEmpty);
     });
 
     test('deleting a pending chapter keeps other chapters queued', () async {
@@ -476,7 +957,7 @@ void main() {
       ).writeAsStringSync('{}');
       File(
         '${chapterDir.path}${Platform.pathSeparator}temporary.bin',
-      ).writeAsStringSync('x');
+      ).writeAsStringSync('10164');
 
       expect(await manager.downloadedFileCountOf('pw', 'ch1'), 2);
     });
@@ -698,8 +1179,9 @@ void main() {
       expect(DownloadManager.normalizeDirectoryPath('  /a/b\\  '), '/a/b');
     });
 
-    test('keeps single-character root intact', () {
+    test('keeps filesystem roots intact', () {
       expect(DownloadManager.normalizeDirectoryPath('/'), '/');
+      expect(DownloadManager.normalizeDirectoryPath('D:\\'), 'D:\\');
     });
   });
 
@@ -754,52 +1236,6 @@ void main() {
     });
   });
 
-  group('moveDirectory', () {
-    late Directory sandbox;
-
-    setUp(() async {
-      sandbox = await Directory.systemTemp.createTemp('kira_move_test');
-    });
-
-    tearDown(() async {
-      if (await sandbox.exists()) await sandbox.delete(recursive: true);
-    });
-
-    test('renames directory to target and removes source', () async {
-      final from = Directory('${sandbox.path}${sep}a')..createSync();
-      File('${from.path}${sep}001.jpg').writeAsStringSync('img');
-
-      await DownloadManager.moveDirectory(
-        from,
-        Directory('${sandbox.path}${sep}b'),
-      );
-
-      expect(from.existsSync(), isFalse);
-      expect(File('${sandbox.path}${sep}b${sep}001.jpg').existsSync(), isTrue);
-    });
-
-    test('missing source is a no-op', () async {
-      final target = Directory('${sandbox.path}${sep}t');
-      await DownloadManager.moveDirectory(
-        Directory('${sandbox.path}${sep}gone'),
-        target,
-      );
-      expect(target.existsSync(), isFalse);
-    });
-
-    test('replaces an existing target directory', () async {
-      final from = Directory('${sandbox.path}${sep}a')..createSync();
-      File('${from.path}${sep}new.jpg').writeAsStringSync('n');
-      final to = Directory('${sandbox.path}${sep}b')..createSync();
-      File('${to.path}${sep}stale.jpg').writeAsStringSync('old');
-
-      await DownloadManager.moveDirectory(from, to);
-
-      expect(File('${to.path}${sep}new.jpg').existsSync(), isTrue);
-      expect(File('${to.path}${sep}stale.jpg').existsSync(), isFalse);
-    });
-  });
-
   group('isDirectoryWritable', () {
     late Directory sandbox;
 
@@ -822,7 +1258,7 @@ void main() {
 
     test('file path reports false', () async {
       final filePath = '${sandbox.path}${sep}occupied.txt';
-      File(filePath).writeAsStringSync('x');
+      File(filePath).writeAsStringSync('10164');
       expect(
         await DownloadManager.isDirectoryWritable(Directory(filePath)),
         isFalse,
@@ -864,107 +1300,13 @@ void main() {
 
     test('custom path occupied by a file falls back to default', () async {
       final filePath = '${sandbox.path}${sep}occupied.txt';
-      File(filePath).writeAsStringSync('x');
+      File(filePath).writeAsStringSync('10164');
 
       final root = await DownloadManager.resolveRootDirectory(
         customPath: filePath,
         defaultParentPath: sandbox.path,
       );
       expect(root.path, defaultRoot().path);
-    });
-  });
-
-  group('rewriteStoredPaths', () {
-    late Directory sandbox;
-    late Directory oldRoot;
-    late Directory newRoot;
-    final sep = Platform.pathSeparator;
-
-    setUp(() async {
-      sandbox = await Directory.systemTemp.createTemp('kira_rewrite_test');
-      oldRoot = Directory('${sandbox.path}${sep}old')..createSync();
-      newRoot = Directory('${sandbox.path}${sep}new')..createSync();
-    });
-
-    tearDown(() async {
-      if (await sandbox.exists()) await sandbox.delete(recursive: true);
-    });
-
-    test('rewrites comic cover fields and chapter contents', () async {
-      final comicDir = Directory('${oldRoot.path}${sep}comicA')..createSync();
-      final chapterDir = Directory('${comicDir.path}${sep}ch1')..createSync();
-      final coverPath = '${oldRoot.path}${sep}comicA${sep}cover.jpg';
-      final imagePath = '${oldRoot.path}${sep}comicA${sep}ch1${sep}001.jpg';
-      File('${comicDir.path}${sep}comic.json').writeAsStringSync(
-        jsonEncode({
-          'comic': {'name': 'A', 'cover': coverPath},
-          'cover_path': coverPath,
-          'updated_at': '2024-01-01T00:00:00.000',
-        }),
-      );
-      File('${chapterDir.path}${sep}chapter.json').writeAsStringSync(
-        jsonEncode({
-          'uuid': 'u1',
-          'contents': [imagePath, ''],
-          'comments': <String>[],
-          'comment_total': 0,
-        }),
-      );
-
-      await DownloadManager.rewriteStoredPaths(
-        comicDir,
-        fromRoot: oldRoot.path,
-        toRoot: newRoot.path,
-      );
-
-      final newCoverPath = '${newRoot.path}${sep}comicA${sep}cover.jpg';
-      final newImagePath = '${newRoot.path}${sep}comicA${sep}ch1${sep}001.jpg';
-      final comic =
-          jsonDecode(
-                File('${comicDir.path}${sep}comic.json').readAsStringSync(),
-              )
-              as Map<String, dynamic>;
-      expect(comic['cover_path'], newCoverPath);
-      expect((comic['comic'] as Map<String, dynamic>)['cover'], newCoverPath);
-
-      final chapter =
-          jsonDecode(
-                File('${chapterDir.path}${sep}chapter.json').readAsStringSync(),
-              )
-              as Map<String, dynamic>;
-      expect(chapter['contents'], [newImagePath, '']);
-    });
-
-    test('leaves paths outside the old root untouched', () async {
-      final comicDir = Directory('${oldRoot.path}${sep}comicB')..createSync();
-      File('${comicDir.path}${sep}comic.json').writeAsStringSync(
-        '{"comic":{"name":"B","cover":"/elsewhere/c.jpg"},'
-        '"cover_path":"/elsewhere/c.jpg",'
-        '"updated_at":"2024-01-01T00:00:00.000"}',
-      );
-
-      await DownloadManager.rewriteStoredPaths(
-        comicDir,
-        fromRoot: oldRoot.path,
-        toRoot: newRoot.path,
-      );
-
-      final comic =
-          jsonDecode(
-                File('${comicDir.path}${sep}comic.json').readAsStringSync(),
-              )
-              as Map<String, dynamic>;
-      expect(comic['cover_path'], '/elsewhere/c.jpg');
-    });
-
-    test('skips a missing comic directory', () async {
-      final missing = Directory('${newRoot.path}${sep}ghost');
-      await DownloadManager.rewriteStoredPaths(
-        missing,
-        fromRoot: oldRoot.path,
-        toRoot: newRoot.path,
-      );
-      expect(missing.existsSync(), isFalse);
     });
   });
 }

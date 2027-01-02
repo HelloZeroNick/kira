@@ -29,6 +29,24 @@ class _AppearanceSliderControl extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final slider = Slider(
+      value: value,
+      min: min,
+      max: max,
+      divisions: divisions,
+      label: valueText,
+      semanticFormatterCallback: semanticFormatterCallback,
+      onChanged: onChanged,
+      onChangeEnd: onChangeEnd,
+    );
+    if (InkTheme.maybeOf(context) != null) {
+      return _InkSlider(
+        icon: icon,
+        title: title,
+        valueText: valueText,
+        slider: slider,
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
@@ -60,16 +78,7 @@ class _AppearanceSliderControl extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          Slider(
-            value: value,
-            min: min,
-            max: max,
-            divisions: divisions,
-            label: valueText,
-            semanticFormatterCallback: semanticFormatterCallback,
-            onChanged: onChanged,
-            onChangeEnd: onChangeEnd,
-          ),
+          slider,
         ],
       ),
     );
@@ -109,7 +118,10 @@ class _NavOrderDestination extends StatelessWidget {
           children: [
             Align(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 32),
+                constraints:
+                    showCapsuleLabel && InkTheme.maybeOf(context) != null
+                    ? const BoxConstraints()
+                    : const BoxConstraints(maxHeight: 32),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: selected
@@ -280,7 +292,7 @@ class _LogoOptionTile extends StatelessWidget {
                     top: 0,
                     right: 0,
                     child: Icon(
-                      Icons.check_circle,
+                      AppGlyph.checkCircleFilled,
                       size: 14,
                       color: cs.primary,
                     ),

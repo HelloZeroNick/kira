@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material3_expressive_loading_indicator/material3_expressive_loading_indicator.dart';
 
 import '../api/novel/novel_api.dart' show novelErrorMessage;
 import '../l10n/app_localizations.dart';
@@ -15,29 +14,38 @@ import '../models/user_manager.dart';
 import '../providers/app_providers.dart';
 import '../providers/novel_providers.dart';
 import '../repositories/novel_reader_source.dart';
-import '../routing/app_router.dart';
+import '../routing/route_contracts.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_icon_sizes.dart';
-import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../utils/app_logger.dart';
-import '../utils/cover_brightness_filter.dart';
 import '../utils/download_manager.dart';
 import '../utils/time_format.dart';
 import '../utils/toast.dart';
+import '../widgets/app_back_button.dart';
 import '../widgets/app_hero.dart';
+import '../widgets/app_loading_indicator.dart';
 import '../widgets/app_sheet.dart';
+import '../widgets/book_detail_header.dart';
 import '../widgets/comic_info_chips.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/cover_placeholder.dart';
 import '../widgets/download_settings_sheet.dart';
 import '../widgets/error_retry_view.dart';
+import '../widgets/fab_frame.dart';
 import '../widgets/novel_comments_sheet.dart';
 import '../widgets/novel_hero_tags.dart';
 import '../widgets/novel_volume_catalog.dart';
 import '../widgets/novel_widgets.dart';
 import 'comic_detail_page.dart'
-    show ChapterCard, comicDetailUsesTwoPane, comicDetailInfoPaneWidth;
+    show
+        ChapterCard,
+        DetailCover,
+        DetailTitle,
+        comicDetailUsesTwoPane,
+        comicDetailInfoPaneWidth;
+import 'detail_bookmark_group.dart';
 import 'novel_filter_page.dart';
 
 part 'novel_detail_page_parts/read_button.dart';
@@ -135,50 +143,19 @@ class _NovelDetailPageState extends ConsumerState<NovelDetailPage> {
     setState(() => _bookmarkGrouped = _bookmarkStore.hasGroup(widget.pathWord));
   }
 
-  /// 右上角书签按钮：把这部轻小说加进书签页。只登记分组、不写具体书签，
-  /// 所以在书签页里表现为「只有组头、没有条目」。
-  ///
-  /// 取消书签等于删掉整个书签组，组内还有书签时先弹窗确认。
-  Future<void> _toggleBookmarkGroup() async {
-    final l10n = AppLocalizations.of(context)!;
-    if (_bookmarkStore.hasGroup(widget.pathWord)) {
-      final count = _bookmarkStore.bookmarks
-          .where((bookmark) => bookmark.pathWord == widget.pathWord)
-          .length;
-      if (count > 0) {
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text(l10n.bookmarkRemove),
-            content: Text(l10n.bookmarkRemoveGroupContent(count)),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(l10n.cancelButton),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(l10n.deleteButton),
-              ),
-            ],
-          ),
-        );
-        if (confirmed != true || !mounted) return;
-      }
-      await _bookmarkStore.removeGroup(widget.pathWord);
-      if (!mounted) return;
-      showToast(context, l10n.bookmarkRemoved);
-      return;
-    }
-    final book = _detail?.book;
-    await _bookmarkStore.addGroup(
+  Future<void> _toggleBookmarkGroup() => toggleDetailBookmarkGroup(
+    context,
+    hasGroup: _bookmarkStore.hasGroup(widget.pathWord),
+    bookmarkCount: () => _bookmarkStore.bookmarks
+        .where((bookmark) => bookmark.pathWord == widget.pathWord)
+        .length,
+    addGroup: () => _bookmarkStore.addGroup(
       pathWord: widget.pathWord,
-      name: book?.name ?? '',
-      cover: book?.cover ?? '',
-    );
-    if (!mounted) return;
-    showToast(context, l10n.bookmarkAdded);
-  }
+      name: _detail?.book.name ?? '',
+      cover: _detail?.book.cover ?? '',
+    ),
+    removeGroup: () => _bookmarkStore.removeGroup(widget.pathWord),
+  );
 
   @override
   void didUpdateWidget(covariant NovelDetailPage oldWidget) {
@@ -709,6 +686,7 @@ class _NovelDetailPageState extends ConsumerState<NovelDetailPage> {
     final hasDownloads = _hasDownloads;
     return Scaffold(
       appBar: AppBar(
+        leading: AppBackButton.implied(context),
         title: Text(
           book?.name ?? l10n.novelTitle,
           maxLines: 1,
@@ -718,9 +696,7 @@ class _NovelDetailPageState extends ConsumerState<NovelDetailPage> {
           IconButton(
             key: const ValueKey('novel_detail_bookmark'),
             icon: Icon(
-              _bookmarkGrouped
-                  ? Icons.bookmark_added
-                  : Icons.bookmark_add_outlined,
+              _bookmarkGrouped ? AppGlyph.bookmarkAdded : AppGlyph.bookmarkAdd,
             ),
             tooltip: _bookmarkGrouped ? l10n.bookmarkRemove : l10n.bookmarkAdd,
             onPressed: _toggleBookmarkGroup,
@@ -732,7 +708,7 @@ class _NovelDetailPageState extends ConsumerState<NovelDetailPage> {
         children: [
           if (book == null)
             (_detailLoading
-                ? const Center(child: ExpressiveLoadingIndicator())
+                ? const Center(child: AppLoadingIndicator())
                 : ErrorRetryView(
                     message: novelErrorMessage(
                       _detailError,
@@ -760,20 +736,22 @@ class _NovelDetailPageState extends ConsumerState<NovelDetailPage> {
                       padding: EdgeInsets.only(
                         bottom: showReadButton ? AppSpacing.md : 0,
                       ),
-                      child: FloatingActionButton(
-                        heroTag: 'novel_download_center',
-                        tooltip: l10n.downloadCenterTitle,
-                        onPressed: () => context
-                            .pushNamed(
-                              AppRoutes.downloadCenter,
-                              queryParameters: {
-                                'tab': _hasDownloadTasks ? '2' : '1',
-                              },
-                            )
-                            .then((_) => _onDownloadsChanged()),
-                        child: const Icon(
-                          Icons.download_for_offline,
-                          size: AppIconSize.xl,
+                      child: FabFrame(
+                        child: FloatingActionButton(
+                          heroTag: 'novel_download_center',
+                          tooltip: l10n.downloadCenterTitle,
+                          onPressed: () => context
+                              .pushNamed(
+                                AppRoutes.downloadCenter,
+                                queryParameters: {
+                                  'tab': _hasDownloadTasks ? '2' : '1',
+                                },
+                              )
+                              .then((_) => _onDownloadsChanged()),
+                          child: const Icon(
+                            AppGlyph.downloadCenter,
+                            size: AppIconSize.xl,
+                          ),
                         ),
                       ),
                     ),

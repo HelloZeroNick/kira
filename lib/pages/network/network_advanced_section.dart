@@ -30,7 +30,7 @@ extension _NetworkAdvancedSection on _NetworkPageState {
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.tune_rounded, color: cs.onSurfaceVariant),
+                      Icon(AppGlyph.settings, color: cs.onSurfaceVariant),
                       const SizedBox(width: AppSpacing.lg),
                       Expanded(
                         child: Text(
@@ -39,9 +39,7 @@ extension _NetworkAdvancedSection on _NetworkPageState {
                         ),
                       ),
                       Icon(
-                        _advancedExpanded
-                            ? Icons.expand_less_rounded
-                            : Icons.expand_more_rounded,
+                        _advancedExpanded ? AppGlyph.collapse : AppGlyph.expand,
                         color: cs.onSurfaceVariant,
                       ),
                     ],
@@ -111,11 +109,41 @@ extension _NetworkAdvancedSection on _NetworkPageState {
             textInputAction: TextInputAction.next,
           ),
         ),
+        if (_user.copyApiHostChoices.length > 1)
+          _buildCopyApiHostChoices(_user.copyApiHostChoices, tt),
         const SizedBox(height: AppSpacing.md),
         _buildCopyVersionFields(l10n),
         const SizedBox(height: AppSpacing.md),
         _buildAdvancedActions(cs),
       ],
+    );
+  }
+
+  Widget _buildCopyApiHostChoices(List<String> hosts, TextTheme tt) {
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: _copyApiHostController,
+      builder: (context, value, _) => RadioGroup<String>(
+        groupValue: UserManager.tryNormalizeCopyApiHost(value.text),
+        onChanged: (host) {
+          if (host == null) return;
+          FocusScope.of(context).unfocus();
+          _copyApiHostController.text = host;
+        },
+        child: Column(
+          children: [
+            for (final host in hosts)
+              RadioListTile<String>(
+                value: host,
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  host,
+                  style: tt.bodyMedium,
+                  textDirection: TextDirection.ltr,
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -296,7 +324,7 @@ extension _NetworkAdvancedSection on _NetworkPageState {
                     : l10n.commentSettingsAddButton,
                 onPressed: onToggleAdd,
                 icon: Icon(
-                  adding ? Icons.close_rounded : Icons.add_rounded,
+                  adding ? AppGlyph.close : AppGlyph.add,
                   size: AppIconSize.lg,
                 ),
               ),
@@ -368,7 +396,7 @@ extension _NetworkAdvancedSection on _NetworkPageState {
       isPending: isPending,
       untested: !isPending && !_loginHostLatency.containsKey(host),
       latency: latency,
-      color: tone.color(cs),
+      color: tone.color(context),
       tt: tt,
       l10n: l10n,
     );
@@ -398,9 +426,7 @@ extension _NetworkAdvancedSection on _NetworkPageState {
                     return Row(
                       children: [
                         Icon(
-                          isSelected
-                              ? Icons.radio_button_checked_rounded
-                              : Icons.radio_button_unchecked_rounded,
+                          isSelected ? AppGlyph.radioChecked : AppGlyph.circle,
                           size: AppIconSize.lg,
                           color: isSelected ? cs.primary : cs.onSurfaceVariant,
                         ),
@@ -424,13 +450,13 @@ extension _NetworkAdvancedSection on _NetworkPageState {
                         if (isCustom) ...[
                           const SizedBox(width: AppSpacing.sm),
                           _hostRowAction(
-                            icon: Icons.edit_outlined,
+                            icon: AppGlyph.editOutlined,
                             tooltip: l10n.aiConfigEdit,
                             color: cs.onSurfaceVariant,
                             onTap: onEdit,
                           ),
                           _hostRowAction(
-                            icon: Icons.delete_outline_rounded,
+                            icon: AppGlyph.delete,
                             tooltip: l10n.deleteButton,
                             color: cs.error,
                             onTap: onRemove,
@@ -502,7 +528,7 @@ extension _NetworkAdvancedSection on _NetworkPageState {
                   ),
                   visualDensity: VisualDensity.standard,
                 ),
-                icon: const Icon(Icons.add_rounded, size: AppIconSize.md),
+                icon: const Icon(AppGlyph.add, size: AppIconSize.md),
                 label: Text(l10n.commentSettingsAddButton),
               ),
             ],
@@ -541,16 +567,16 @@ extension _NetworkAdvancedSection on _NetworkPageState {
                             color: cs.primary,
                           ),
                         )
-                      : const Icon(Icons.auto_fix_high, size: AppIconSize.md),
+                      : const Icon(AppGlyph.autoFixHigh, size: AppIconSize.md),
                   label: Text(l10n.networkFill),
                 ),
               ),
               TextButton.icon(
                 onPressed: _autoFillingCopySettings
                     ? null
-                    : _resetCopyAdvancedSettings,
+                    : () => _saveCopyAdvancedSettings(reset: true),
                 style: secondaryStyle,
-                icon: const Icon(Icons.restart_alt, size: AppIconSize.md),
+                icon: const Icon(AppGlyph.reset, size: AppIconSize.md),
                 label: Text(l10n.commentSettingsResetButton),
               ),
             ],
@@ -563,7 +589,7 @@ extension _NetworkAdvancedSection on _NetworkPageState {
             minimumSize: const Size(48, 48),
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
           ),
-          icon: const Icon(Icons.save_outlined, size: AppIconSize.md),
+          icon: const Icon(AppGlyph.saveOutlined, size: AppIconSize.md),
           label: Text(l10n.commentSettingsSaveButton),
         ),
       ],

@@ -53,7 +53,7 @@ void main() {
   setUp(() async {
     setupSecureCredentialStoreForTest();
     SharedPreferences.setMockInitialValues({
-      'user_token': 'current-token',
+      'user_token': '20031',
       'user_username': 'current-user',
       'login_source': 'hotmanga',
       'auto_login': true,
@@ -86,7 +86,7 @@ void main() {
 
   test('HOT profile uses exact clicked token on an isolated client', () async {
     final profile = await api.getCredentialInfo(
-      token: 'clicked-token',
+      token: '20025',
       source: 'hotmanga',
     );
     expect(profile['username'], 'clicked-user');
@@ -94,11 +94,41 @@ void main() {
     expect(profileAdapter.requests, hasLength(1));
     final request = profileAdapter.requests.single;
     expect(request.uri.path, '/api/v3/member/info');
-    expect(routes.expand((route) => route), contains(request.uri.host));
-    expect(request.headers['Authorization'], 'Token clicked-token');
+    expect(hotApiHosts, contains(request.uri.host));
+    expect(request.headers['Authorization'], 'Token 20025');
     expect(request.headers['Cookie'], isNull);
     expect(request.followRedirects, isFalse);
-    expect(UserManager().token, 'current-token');
+    expect(UserManager().token, '20031');
+  });
+
+  test('热辣资料切换节点仍隔离当前登录凭据', () async {
+    profileAdapter.respond = (request) async {
+      if (profileAdapter.requests.length == 1) {
+        return ResponseBody.fromString('bad gateway', 502);
+      }
+      return ResponseBody.fromString(
+        '{"code":200,"results":{"id":123}}',
+        200,
+        headers: {
+          Headers.contentTypeHeader: ['application/json'],
+        },
+      );
+    };
+    final result = await api.getCredentialInfo(
+      token: 'clicked',
+      source: 'hotmanga',
+    );
+    expect(result['id'], 123);
+    expect(
+      profileAdapter.requests.map((r) => r.uri.host).toSet(),
+      hasLength(2),
+    );
+    for (final request in profileAdapter.requests) {
+      expect(request.headers['Authorization'], 'Token clicked');
+      expect(request.headers['Cookie'], isNull);
+    }
+    expect(profileAdapter.closeCount, 1);
+    expect(primaryAdapter.requests, isEmpty);
   });
 
   test(
@@ -106,7 +136,7 @@ void main() {
     () async {
       await UserManager().setCopyApiHost('copy-profile.test');
       final profile = await api.getCredentialInfo(
-        token: 'copy-token',
+        token: '20030',
         source: 'copy',
       );
       expect(profile['user_id'], 'clicked-id');
@@ -118,7 +148,7 @@ void main() {
       expect(request.uri.path, '/api/v3/member/info');
       expect(request.method, 'GET');
       expect(request.uri.queryParameters, {'platform': '3'});
-      expect(request.headers['Authorization'], 'Token copy-token');
+      expect(request.headers['Authorization'], 'Token 20030');
       expect(request.headers['platform'], '3');
       expect(request.headers['version'], UserManager().copyAppVersion);
       expect(
@@ -137,7 +167,7 @@ void main() {
       expect(request.headers['Origin'], isNull);
       expect(request.followRedirects, isFalse);
       expect(copyProfileAdapter.closeCount, 1);
-      expect(UserManager().token, 'current-token');
+      expect(UserManager().token, '20031');
     },
   );
 
@@ -158,7 +188,7 @@ void main() {
           },
         );
         await expectLater(
-          api.getCopyCredentialInfo('clicked-token'),
+          api.getCopyCredentialInfo('20025'),
           throwsA(isA<DioException>()),
         );
       }

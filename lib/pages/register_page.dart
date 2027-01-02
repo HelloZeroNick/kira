@@ -1,15 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:material3_expressive_loading_indicator/material3_expressive_loading_indicator.dart';
 
 import '../api/api_client.dart';
 import '../api/user/user_api.dart';
 import '../l10n/app_localizations.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../utils/app_logger.dart';
 import '../utils/network_error.dart';
+import '../widgets/app_back_button.dart';
+import '../widgets/app_loading_indicator.dart';
+import '../widgets/login_node_status.dart';
 
 class RegisterPrefill {
   final String username;
@@ -173,17 +176,22 @@ class _RegisterPageState extends State<RegisterPage> {
     final hp = (screenWidth - contentWidth) / 2;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.profileRegisterHotMangaAccountButton)),
+      appBar: AppBar(
+        leading: AppBackButton.implied(context),
+        title: Text(l10n.profileRegisterHotMangaAccountButton),
+      ),
       body: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(hp + 24, 24, hp + 24, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const LoginNodeStatusCard(useCopyLogin: false),
+            const SizedBox(height: AppSpacing.lg),
             TextField(
               controller: _usernameCtrl,
               decoration: InputDecoration(
                 labelText: l10n.profileUsernameLabel,
-                prefixIcon: const Icon(Icons.person_outline),
+                prefixIcon: const Icon(AppGlyph.profile),
                 border: OutlineInputBorder(borderRadius: AppRadius.mdR),
               ),
               textInputAction: TextInputAction.next,
@@ -194,10 +202,10 @@ class _RegisterPageState extends State<RegisterPage> {
               obscureText: _obscure,
               decoration: InputDecoration(
                 labelText: l10n.profilePasswordLabel,
-                prefixIcon: const Icon(Icons.lock_outline),
+                prefixIcon: const Icon(AppGlyph.lockOutline),
                 suffixIcon: IconButton(
                   icon: Icon(
-                    _obscure ? Icons.visibility_off : Icons.visibility,
+                    _obscure ? AppGlyph.visibilityOff : AppGlyph.visibility,
                   ),
                   onPressed: () => setState(() => _obscure = !_obscure),
                 ),
@@ -211,21 +219,22 @@ class _RegisterPageState extends State<RegisterPage> {
               obscureText: _obscure,
               decoration: InputDecoration(
                 labelText: l10n.profileConfirmPasswordLabel,
-                prefixIcon: const Icon(Icons.lock_reset_outlined),
+                prefixIcon: const Icon(AppGlyph.lockResetOutlined),
                 border: OutlineInputBorder(borderRadius: AppRadius.mdR),
               ),
               textInputAction: TextInputAction.next,
             ),
             const SizedBox(height: AppSpacing.lg),
             if (_loadingQuestions)
-              const Center(child: ExpressiveLoadingIndicator())
+              const Center(child: AppLoadingIndicator())
             else ...[
               DropdownButtonFormField<String>(
+                icon: const Icon(AppGlyph.arrowDropDown),
                 initialValue: _selectedQuestion,
                 isExpanded: true,
                 decoration: InputDecoration(
                   labelText: l10n.profileSecurityQuestionLabel,
-                  prefixIcon: const Icon(Icons.help_outline),
+                  prefixIcon: const Icon(AppGlyph.helpOutline),
                   border: OutlineInputBorder(borderRadius: AppRadius.mdR),
                 ),
                 items: _questions
@@ -244,7 +253,7 @@ class _RegisterPageState extends State<RegisterPage> {
                 decoration: InputDecoration(
                   labelText: l10n.profileSecurityAnswerLabel,
                   helperText: l10n.profileSecurityAnswerHelper,
-                  prefixIcon: const Icon(Icons.shield_outlined),
+                  prefixIcon: const Icon(AppGlyph.shieldOutlined),
                   border: OutlineInputBorder(borderRadius: AppRadius.mdR),
                 ),
                 textInputAction: TextInputAction.done,
@@ -263,7 +272,7 @@ class _RegisterPageState extends State<RegisterPage> {
               const SizedBox(height: AppSpacing.md),
               TextButton.icon(
                 onPressed: () => _loadQuestions(forceRefresh: true),
-                icon: const Icon(Icons.refresh),
+                icon: const Icon(AppGlyph.refresh),
                 label: Text(l10n.profileReloadSecurityQuestionsButton),
               ),
             ],

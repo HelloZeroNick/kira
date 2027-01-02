@@ -2,26 +2,33 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:material3_expressive_loading_indicator/material3_expressive_loading_indicator.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/remote_notice.dart';
 import '../models/user_manager.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_icon_sizes.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
+import '../theme/ink_theme.dart';
 import '../utils/app_logger.dart';
 import '../utils/network_error.dart';
 import '../utils/remote_notice_service.dart';
 import '../utils/time_format.dart';
 import '../utils/toast.dart';
+import '../widgets/app_back_button.dart';
+import '../widgets/app_loading_indicator.dart';
 import '../widgets/app_sheet.dart';
 import '../widgets/notice_card.dart';
 import '../widgets/section_header.dart';
 import '../widgets/setting_search_target.dart';
 import '../widgets/settings_section.dart';
 import '../widgets/startup_notice_dialog.dart';
+import '../widgets/timeline_item.dart';
+
+part 'notice_center/notice_content.dart';
+part 'notice_center/notice_timeline.dart';
 
 class NoticeCenterPage extends StatefulWidget {
   const NoticeCenterPage({super.key, RemoteNoticeService? service})
@@ -217,7 +224,7 @@ class _NoticeCenterPageState extends State<NoticeCenterPage> {
                   id: 'notice.remoteNoticeTitle',
                   child: SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    secondary: const Icon(Icons.notifications_outlined),
+                    secondary: const Icon(AppGlyph.notifications),
                     title: Text(l10n.remoteNoticeTitle),
                     subtitle: Text(l10n.remoteNoticeDesc, style: tt.bodySmall),
                     value: _user.remoteNoticeEnabled,
@@ -241,18 +248,19 @@ class _NoticeCenterPageState extends State<NoticeCenterPage> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: AppBackButton.implied(context),
         title: Text(AppLocalizations.of(context)!.noticeCenterTitle),
         actions: [
           IconButton(
             tooltip: AppLocalizations.of(context)!.noticeSettingsTooltip,
             onPressed: _openNoticeSettings,
-            icon: const Icon(Icons.settings_outlined),
+            icon: const Icon(AppGlyph.gear),
           ),
           if (unreadCount > 0)
             IconButton(
               tooltip: AppLocalizations.of(context)!.noticeMarkAllReadTooltip,
               onPressed: _markAllSeen,
-              icon: const Icon(Icons.done_all_rounded),
+              icon: const Icon(AppGlyph.finished),
             ),
           IconButton(
             tooltip: AppLocalizations.of(context)!.noticeRefreshTooltip,
@@ -263,7 +271,7 @@ class _NoticeCenterPageState extends State<NoticeCenterPage> {
                     height: 20,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.refresh_rounded),
+                : const Icon(AppGlyph.refresh),
           ),
         ],
       ),
@@ -286,7 +294,7 @@ class _NoticeCenterPageState extends State<NoticeCenterPage> {
         children: [
           SectionHeader(
             title: l10n.noticeAnnouncementsTitle,
-            icon: Icons.campaign_outlined,
+            icon: AppGlyph.campaignOutlined,
           ),
           const SizedBox(height: AppSpacing.sm),
           NoticeCard(
@@ -300,7 +308,7 @@ class _NoticeCenterPageState extends State<NoticeCenterPage> {
                   type: RemoteNoticeType.caution,
                   title: l10n.startupNoticeTitle,
                   trailing: Icon(
-                    Icons.chevron_right_rounded,
+                    AppGlyph.more,
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                     size: AppIconSize.lg,
                   ),
@@ -311,7 +319,7 @@ class _NoticeCenterPageState extends State<NoticeCenterPage> {
           const SizedBox(height: AppSpacing.xxl),
           SectionHeader(
             title: l10n.noticeRemoteSectionTitle,
-            icon: Icons.notifications_outlined,
+            icon: AppGlyph.notifications,
           ),
           const SizedBox(height: AppSpacing.sm),
           ..._buildRemoteNotices(),
@@ -320,580 +328,18 @@ class _NoticeCenterPageState extends State<NoticeCenterPage> {
     );
   }
 
-  List<Widget> _buildRemoteNotices() {
-    if (_loading && _notices.isEmpty) {
-      return const [
-        Padding(
-          padding: EdgeInsets.symmetric(vertical: AppSpacing.xxl),
-          child: Center(child: ExpressiveLoadingIndicator()),
-        ),
-      ];
-    }
-
-    final error = _error;
-    if (error != null && _notices.isEmpty) {
-      return [
-        _NoticeEmptyState(
-          icon: Icons.error_outline_rounded,
-          title: error,
-          actionLabel: AppLocalizations.of(context)!.retryButton,
-          onAction: () => _load(refreshRemote: true),
-        ),
-      ];
-    }
-
-    if (_notices.isEmpty) {
-      return [
-        _NoticeEmptyState(
-          icon: Icons.notifications_none_rounded,
-          title: AppLocalizations.of(context)!.noticeEmptyTitle,
-          actionLabel: AppLocalizations.of(context)!.refreshButton,
-          onAction: () => _load(refreshRemote: true),
-        ),
-      ];
-    }
-
-    final now = DateTime.now();
-    final active = <RemoteNotice>[];
-    final expired = <RemoteNotice>[];
-    for (final notice in _notices) {
-      if (!notice.isActive(now)) {
-        expired.add(notice);
-      } else {
-        active.add(notice);
-      }
-    }
-    active.sort(RemoteNotice.compareForTimeline);
-    expired.sort(RemoteNotice.compareForTimeline);
-
-    return [
-      ..._buildNoticeItems(active),
-      if (expired.isNotEmpty)
-        _NoticeFoldSection(
-          title: AppLocalizations.of(context)!.noticeExpiredTitle,
-          count: expired.length,
-          expanded: _expiredExpanded,
-          onToggle: () {
-            setState(() {
-              _expiredExpanded = !_expiredExpanded;
-            });
-          },
-          children: _buildNoticeItems(expired),
-        ),
-    ];
+  void _toggleExpired() {
+    setState(() {
+      _expiredExpanded = !_expiredExpanded;
+    });
   }
 
-  List<Widget> _buildNoticeItems(List<RemoteNotice> notices) {
-    return [
-      for (var i = 0; i < notices.length; i++) ...[
-        Builder(
-          builder: (context) {
-            final notice = notices[i];
-            final seenKey = RemoteNoticeService.seenKeyFor(notice);
-            final unread = _isUnreadActive(notice);
-            return _NoticeTimelineItem(
-              notice: notice,
-              unread: unread,
-              expanded: unread || _expandedSeenKeys.contains(seenKey),
-              first: i == 0,
-              last: i == notices.length - 1,
-              onTap: () => _handleNoticeTap(notice),
-            );
-          },
-        ),
-      ],
-    ];
-  }
-
-  bool _isSeen(RemoteNotice notice) {
-    return _seenKeys.contains(RemoteNoticeService.seenKeyFor(notice));
-  }
-
-  bool _isUnreadActive(RemoteNotice notice) {
-    return notice.isActive(DateTime.now()) && !_isSeen(notice);
+  bool _isUnreadActive(RemoteNotice notice, {String? seenKey}) {
+    return notice.isActive(DateTime.now()) &&
+        !_seenKeys.contains(seenKey ?? RemoteNoticeService.seenKeyFor(notice));
   }
 
   Iterable<RemoteNotice> _activeUnreadNotices() {
     return _notices.where(_isUnreadActive);
   }
-}
-
-class _NoticeFoldSection extends StatelessWidget {
-  const _NoticeFoldSection({
-    required this.title,
-    required this.count,
-    required this.expanded,
-    required this.onToggle,
-    required this.children,
-  });
-
-  final String title;
-  final int count;
-  final bool expanded;
-  final VoidCallback onToggle;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-
-    return Padding(
-      padding: EdgeInsets.only(top: 4, bottom: expanded ? 8 : 12),
-      child: Column(
-        children: [
-          InkWell(
-            borderRadius: AppRadius.smR,
-            onTap: onToggle,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              decoration: BoxDecoration(
-                color: cs.surfaceBright,
-                borderRadius: AppRadius.smR,
-                border: Border.all(
-                  color: cs.outlineVariant.withValues(alpha: 0.7),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    expanded
-                        ? Icons.keyboard_arrow_down_rounded
-                        : Icons.keyboard_arrow_right_rounded,
-                    color: cs.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: tt.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    '$count',
-                    style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (expanded) ...[const SizedBox(height: AppSpacing.md), ...children],
-        ],
-      ),
-    );
-  }
-}
-
-class _NoticeEmptyState extends StatelessWidget {
-  const _NoticeEmptyState({
-    required this.icon,
-    required this.title,
-    required this.actionLabel,
-    required this.onAction,
-  });
-
-  final IconData icon;
-  final String title;
-  final String actionLabel;
-  final VoidCallback onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 48, color: cs.onSurfaceVariant),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: tt.titleMedium?.copyWith(color: cs.onSurfaceVariant),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            FilledButton.icon(
-              onPressed: onAction,
-              icon: const Icon(Icons.refresh_rounded),
-              label: Text(actionLabel),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _NoticeTimelineItem extends StatelessWidget {
-  const _NoticeTimelineItem({
-    required this.notice,
-    required this.unread,
-    required this.expanded,
-    required this.first,
-    required this.last,
-    required this.onTap,
-  });
-
-  final RemoteNotice notice;
-  final bool unread;
-  final bool expanded;
-  final bool first;
-  final bool last;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = _noticeVisualStyle(Theme.of(context).colorScheme, notice);
-
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            width: 32,
-            child: Column(
-              children: [
-                Expanded(child: _TimelineLine(visible: !first)),
-                _TimelineDot(notice: notice),
-                Expanded(child: _TimelineLine(visible: !last)),
-              ],
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: NoticeCard(
-                type: notice.type,
-                child: InkWell(
-                  onTap: onTap,
-                  child: Stack(
-                    children: [
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          16,
-                          16,
-                          unread ? 32 : 16,
-                          16,
-                        ),
-                        child: _NoticeContent(
-                          notice: notice,
-                          expanded: expanded,
-                        ),
-                      ),
-                      if (unread)
-                        Positioned(
-                          top: 12,
-                          right: 12,
-                          child: _UnreadDot(
-                            noticeId: notice.id,
-                            color: style.accent,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TimelineLine extends StatelessWidget {
-  const _TimelineLine({required this.visible});
-
-  final bool visible;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.outlineVariant;
-    return Container(
-      width: 2,
-      margin: const EdgeInsets.symmetric(horizontal: 15),
-      color: visible ? color.withValues(alpha: 0.7) : Colors.transparent,
-    );
-  }
-}
-
-class _TimelineDot extends StatelessWidget {
-  const _TimelineDot({required this.notice});
-
-  final RemoteNotice notice;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final color = _noticeAccentColor(cs, notice);
-    final dot = Container(
-      width: notice.isPinned ? 15 : 14,
-      height: notice.isPinned ? 15 : 14,
-      decoration: BoxDecoration(
-        color: cs.surface,
-        shape: notice.isPinned ? BoxShape.rectangle : BoxShape.circle,
-        borderRadius: notice.isPinned ? BorderRadius.circular(3) : null,
-        border: Border.all(color: color, width: 2),
-      ),
-    );
-
-    return Semantics(
-      label: notice.isPinned
-          ? AppLocalizations.of(context)!.noticePinnedNodeSemantics
-          : AppLocalizations.of(context)!.noticeNodeSemantics,
-      child: notice.isPinned
-          ? Transform.rotate(angle: 0.785398, child: dot)
-          : dot,
-    );
-  }
-}
-
-class _NoticeContent extends StatelessWidget {
-  const _NoticeContent({required this.notice, required this.expanded});
-
-  final RemoteNotice notice;
-  final bool expanded;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-    final style = _noticeVisualStyle(cs, notice);
-    final active = notice.isActive(DateTime.now());
-    final hasBadges = !active;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        NoticeHeading(
-          type: notice.type,
-          title: notice.title,
-          trailing: Text(
-            TimeFormat.relative(
-              notice.publishedAt,
-              AppLocalizations.of(context)!,
-            ),
-            style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-          ),
-        ),
-        if (hasBadges) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [if (!active) const _ExpiredChip()],
-          ),
-        ],
-        if (expanded) ...[
-          const SizedBox(height: AppSpacing.md),
-          _NoticePlainText(data: notice.content, linkColor: style.accent),
-          if (notice.url != null) ...[
-            const SizedBox(height: AppSpacing.md),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: () => _openUrl(notice.url!),
-                style: TextButton.styleFrom(
-                  foregroundColor: style.accent,
-                  iconColor: style.accent,
-                ),
-                icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                label: Text(AppLocalizations.of(context)!.noticeOpenLink),
-              ),
-            ),
-          ],
-        ],
-      ],
-    );
-  }
-}
-
-class _UnreadDot extends StatelessWidget {
-  const _UnreadDot({required this.noticeId, required this.color});
-
-  final String noticeId;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: AppLocalizations.of(context)!.noticeUnreadSemantics,
-      child: Container(
-        key: ValueKey('notice-unread-dot-$noticeId'),
-        width: 8,
-        height: 8,
-        decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(color: color.withValues(alpha: 0.28), blurRadius: 4),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ExpiredChip extends StatelessWidget {
-  const _ExpiredChip();
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerHighest,
-        borderRadius: AppRadius.fullR,
-      ),
-      child: Text(
-        AppLocalizations.of(context)!.noticeExpiredBadge,
-        style: TextStyle(
-          color: cs.onSurfaceVariant,
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
-}
-
-Future<void> _openUrl(String rawUrl) async {
-  final uri = Uri.tryParse(rawUrl);
-  if (uri == null) return;
-  await launchUrl(uri, mode: LaunchMode.externalApplication);
-}
-
-class _NoticePlainText extends StatefulWidget {
-  const _NoticePlainText({required this.data, required this.linkColor});
-
-  final String data;
-  final Color linkColor;
-
-  @override
-  State<_NoticePlainText> createState() => _NoticePlainTextState();
-}
-
-class _NoticePlainTextState extends State<_NoticePlainText> {
-  late List<_NoticeTextSegment> _segments;
-
-  @override
-  void initState() {
-    super.initState();
-    _segments = _parseNoticeText(widget.data);
-  }
-
-  @override
-  void didUpdateWidget(_NoticePlainText oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.data != widget.data) {
-      for (final segment in _segments) {
-        segment.recognizer?.dispose();
-      }
-      _segments = _parseNoticeText(widget.data);
-    }
-  }
-
-  @override
-  void dispose() {
-    for (final segment in _segments) {
-      segment.recognizer?.dispose();
-    }
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = Theme.of(context).textTheme;
-    final cs = Theme.of(context).colorScheme;
-    final baseStyle = tt.bodyMedium?.copyWith(
-      color: cs.onSurface,
-      height: 1.55,
-    );
-
-    return RichText(
-      text: TextSpan(
-        style: baseStyle,
-        children: [
-          for (final segment in _segments)
-            TextSpan(
-              text: segment.text,
-              style: segment.isLink
-                  ? baseStyle?.copyWith(
-                      color: widget.linkColor,
-                      decoration: TextDecoration.underline,
-                      decorationColor: widget.linkColor,
-                      fontWeight: FontWeight.w600,
-                    )
-                  : baseStyle,
-              recognizer: segment.recognizer,
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _NoticeTextSegment {
-  _NoticeTextSegment.text(this.text) : recognizer = null;
-
-  _NoticeTextSegment.link(this.text)
-    : recognizer = (TapGestureRecognizer()..onTap = (() => _openUrl(text)));
-
-  final String text;
-  final TapGestureRecognizer? recognizer;
-
-  bool get isLink => recognizer != null;
-}
-
-final _noticeUrlPattern = RegExp(r"""https?://[^\s<>"']+""");
-final _noticeTrailingPunctuation = RegExp(r'[.,!?;:，。！？；：、\)\]）】]+$');
-
-List<_NoticeTextSegment> _parseNoticeText(String data) {
-  final segments = <_NoticeTextSegment>[];
-  var index = 0;
-
-  for (final match in _noticeUrlPattern.allMatches(data)) {
-    if (match.start > index) {
-      segments.add(_NoticeTextSegment.text(data.substring(index, match.start)));
-    }
-
-    final rawUrl = match.group(0)!;
-    final punctuationMatch = _noticeTrailingPunctuation.firstMatch(rawUrl);
-    final punctuation = punctuationMatch?.group(0) ?? '';
-    final url = punctuation.isEmpty
-        ? rawUrl
-        : rawUrl.substring(0, rawUrl.length - punctuation.length);
-
-    if (url.isNotEmpty) {
-      segments.add(_NoticeTextSegment.link(url));
-    }
-    if (punctuation.isNotEmpty) {
-      segments.add(_NoticeTextSegment.text(punctuation));
-    }
-    index = match.end;
-  }
-
-  if (index < data.length) {
-    segments.add(_NoticeTextSegment.text(data.substring(index)));
-  }
-  if (segments.isEmpty) {
-    segments.add(_NoticeTextSegment.text(data));
-  }
-  return segments;
-}
-
-NoticeVisualStyle _noticeVisualStyle(ColorScheme cs, RemoteNotice notice) =>
-    NoticeVisualStyle.forType(cs, notice.type);
-
-Color _noticeAccentColor(ColorScheme cs, RemoteNotice notice) {
-  return _noticeVisualStyle(cs, notice).accent;
 }

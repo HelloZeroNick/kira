@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material3_expressive_loading_indicator/material3_expressive_loading_indicator.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/comic.dart' hide Theme;
@@ -12,12 +11,14 @@ import '../models/user_manager.dart';
 import '../providers/app_providers.dart';
 import '../providers/repository_providers.dart';
 import '../repositories/manga_home_repository.dart';
-import '../routing/app_router.dart';
 import '../routing/branch_activation.dart';
+import '../routing/route_contracts.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_icon_sizes.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../theme/ink_theme.dart';
 import '../utils/adaptive_motion.dart';
 import '../utils/app_logger.dart';
 import '../utils/cover_brightness_filter.dart';
@@ -25,6 +26,7 @@ import '../utils/network_error.dart';
 import '../utils/settings_rebuild_guard.dart';
 import '../utils/time_format.dart';
 import '../widgets/app_hero.dart';
+import '../widgets/app_loading_indicator.dart';
 import '../widgets/branch_bottom_slack.dart';
 import '../widgets/collapsible_content.dart';
 import '../widgets/comic_card_surface.dart';
@@ -32,9 +34,12 @@ import '../widgets/comic_hero_tags.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/crossfade_carousel.dart';
 import '../widgets/error_retry_view.dart';
+import '../widgets/fab_frame.dart';
+import '../widgets/ink_panel_screen.dart';
 import '../widgets/section_header.dart';
 
 part 'home/home_banner.dart';
+part 'home/home_ink_banner.dart';
 part 'home/home_cards.dart';
 part 'home/home_copy_widgets.dart';
 part 'home/home_sections.dart';
@@ -268,7 +273,7 @@ class _HomePageState extends ConsumerState<HomePage>
     if (_loading) {
       return Scaffold(
         floatingActionButton: _buildSourceFab(),
-        body: const Center(child: ExpressiveLoadingIndicator()),
+        body: const Center(child: AppLoadingIndicator()),
       );
     }
 
@@ -360,7 +365,7 @@ class _HomePageState extends ConsumerState<HomePage>
                             ],
                             _SectionHeader(
                               title: AppLocalizations.of(context)!.hotRecommend,
-                              icon: Icons.auto_awesome,
+                              icon: AppGlyph.recommended,
                               onMore: () =>
                                   context.pushNamed(AppRoutes.recommend),
                             ),
@@ -384,7 +389,7 @@ class _HomePageState extends ConsumerState<HomePage>
                           children: [
                             _SectionHeader(
                               title: AppLocalizations.of(context)!.comicRanking,
-                              icon: Icons.leaderboard,
+                              icon: AppGlyph.ranking,
                               onMore: () =>
                                   context.pushNamed(AppRoutes.ranking),
                             ),
@@ -414,7 +419,7 @@ class _HomePageState extends ConsumerState<HomePage>
         slivers.add(
           _MangaSection(
             title: AppLocalizations.of(context)!.hotRecommend,
-            icon: Icons.auto_awesome,
+            icon: AppGlyph.recommended,
             hp: hp,
             onMore: () => context.pushNamed(AppRoutes.recommend),
             child: _MangaHorizontalList(
@@ -432,7 +437,7 @@ class _HomePageState extends ConsumerState<HomePage>
         slivers.add(
           _SectionTitle(
             title: AppLocalizations.of(context)!.comicRanking,
-            icon: Icons.leaderboard,
+            icon: AppGlyph.ranking,
             hp: hp,
             onMore: () => context.pushNamed(AppRoutes.ranking),
           ),
@@ -487,18 +492,18 @@ class _HomePageState extends ConsumerState<HomePage>
   /// 右下角切换 hot / copy 首页数据源的悬浮按钮，图标旁显示当前数据源
   Widget _buildSourceFab() {
     final isCopy = _isCopySource;
-    return FloatingActionButton.extended(
-      heroTag: 'home-source-switch',
-      tooltip: isCopy
-          ? AppLocalizations.of(context)!.switchToHotHome
-          : AppLocalizations.of(context)!.switchToCopyHome,
-      onPressed: () => _user.setMangaHomeSource(isCopy ? 'hot' : 'copy'),
-      icon: const Icon(Icons.swap_horiz, size: 20),
-      label: Text(
-        isCopy
-            ? AppLocalizations.of(context)!.homeSourceCopy
-            : AppLocalizations.of(context)!.homeSourceHot,
-        style: AppTypography.fabLabel(Theme.of(context).textTheme),
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    return FabFrame(
+      child: FloatingActionButton.extended(
+        heroTag: 'home-source-switch',
+        tooltip: isCopy ? l10n.switchToHotHome : l10n.switchToCopyHome,
+        onPressed: () => _user.setMangaHomeSource(isCopy ? 'hot' : 'copy'),
+        icon: const Icon(AppGlyph.switchSource, size: AppIconSize.lg),
+        label: Text(
+          isCopy ? l10n.homeSourceCopy : l10n.homeSourceHot,
+          style: AppTypography.themedFabLabel(theme),
+        ),
       ),
     );
   }
@@ -567,7 +572,7 @@ class _HomePageState extends ConsumerState<HomePage>
 
     addSection(
       l10n.copyRecommend,
-      Icons.auto_awesome,
+      AppGlyph.recommended,
       home.recComics,
       scope: 'copy-rec',
       topPadding: 8,
@@ -582,7 +587,7 @@ class _HomePageState extends ConsumerState<HomePage>
       final rankingSection = _CopyCollapsibleSection(
         storageKey: 'copy-ranking',
         title: l10n.copyRanking,
-        icon: Icons.leaderboard,
+        icon: AppGlyph.ranking,
         hp: hp,
         onMore: () => context.pushNamed(
           AppRoutes.copyMangaList,
@@ -600,13 +605,13 @@ class _HomePageState extends ConsumerState<HomePage>
     }
     addSection(
       l10n.copyHotUpdate,
-      Icons.local_fire_department,
+      AppGlyph.heat,
       home.hotComics,
       scope: 'copy-hot',
     );
     addSection(
       l10n.copyNewArrival,
-      Icons.fiber_new,
+      AppGlyph.importBooks,
       home.newComics,
       scope: 'copy-new',
       onMore: () => context.pushNamed(
@@ -616,7 +621,7 @@ class _HomePageState extends ConsumerState<HomePage>
     );
     addSection(
       l10n.copyFinished,
-      Icons.done_all,
+      AppGlyph.finished,
       home.finishComics,
       scope: 'copy-finish',
       onMore: () => context.pushNamed(

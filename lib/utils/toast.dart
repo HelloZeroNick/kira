@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 
+import '../theme/app_glyph.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_shadows.dart';
 import '../theme/app_spacing.dart';
+import '../theme/ink_theme.dart';
 import 'adaptive_motion.dart';
 
 /// 顶部气泡式通知
@@ -15,6 +17,7 @@ void showToast(
 }) {
   final overlay = Overlay.of(context);
   final cs = Theme.of(context).colorScheme;
+  final ink = InkTheme.maybeOf(context);
 
   late final OverlayEntry entry;
   final controller = _ToastController();
@@ -25,6 +28,7 @@ void showToast(
       isError: isError,
       duration: duration,
       colorScheme: cs,
+      ink: ink,
       controller: controller,
       onDismiss: () => entry.remove(),
     ),
@@ -42,6 +46,7 @@ class _ToastWidget extends StatefulWidget {
   final bool isError;
   final Duration? duration;
   final ColorScheme colorScheme;
+  final InkTheme? ink;
   final _ToastController controller;
   final VoidCallback onDismiss;
 
@@ -50,6 +55,7 @@ class _ToastWidget extends StatefulWidget {
     required this.isError,
     required this.duration,
     required this.colorScheme,
+    required this.ink,
     required this.controller,
     required this.onDismiss,
   });
@@ -126,10 +132,14 @@ class _ToastWidgetState extends State<_ToastWidget>
   Widget build(BuildContext context) {
     final cs = widget.colorScheme;
     final bg = widget.isError ? cs.errorContainer : cs.primaryContainer;
-    final fg = widget.isError ? cs.onErrorContainer : cs.onPrimaryContainer;
-    final icon = widget.isError
-        ? Icons.error_outline
-        : Icons.check_circle_outline;
+    final ink = widget.ink;
+    final fg =
+        ink?.ink ??
+        (widget.isError ? cs.onErrorContainer : cs.onPrimaryContainer);
+    final iconColor = ink == null
+        ? fg
+        : (widget.isError ? ink.danger : ink.success);
+    final icon = widget.isError ? AppGlyph.errorOutline : AppGlyph.checkCircle;
     final media = MediaQuery.of(context);
     final textScale = media.textScaler.scale(14).clamp(14.0, 20.0);
 
@@ -159,13 +169,18 @@ class _ToastWidgetState extends State<_ToastWidget>
                     ),
                     decoration: BoxDecoration(
                       color: bg,
-                      borderRadius: AppRadius.mdR,
-                      boxShadow: AppShadows.md(cs),
+                      borderRadius: widget.ink == null
+                          ? AppRadius.mdR
+                          : BorderRadius.zero,
+                      border: widget.ink == null
+                          ? null
+                          : Border.all(color: widget.ink!.border),
+                      boxShadow: AppShadows.md(cs, ink: widget.ink),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(icon, color: fg, size: 20),
+                        Icon(icon, color: iconColor, size: 20),
                         const SizedBox(width: AppSpacing.sm),
                         Flexible(
                           child: Text(

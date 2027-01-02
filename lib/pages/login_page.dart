@@ -9,34 +9,24 @@ import '../api/api_client.dart';
 import '../api/user/user_api.dart';
 import '../l10n/app_localizations.dart';
 import '../models/copy_account_store.dart';
+import '../models/copy_login_channel.dart';
 import '../models/user_manager.dart';
-import '../routing/app_router.dart';
-import '../theme/app_icon_sizes.dart';
+import '../routing/route_contracts.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
-import '../theme/app_status_colors.dart';
 import '../utils/app_logger.dart';
 import '../utils/copy_signature.dart';
 import '../utils/network_error.dart';
 import '../utils/toast.dart';
 import '../widgets/account_avatar.dart';
+import '../widgets/app_back_button.dart';
 import '../widgets/login_node_status.dart';
 import '../widgets/setting_tile_group.dart';
+import '../widgets/warning_banner.dart';
 import 'register_page.dart' show RegisterPrefill;
 
-/// 拷贝账号的登录通道。声明顺序即选择器里的展示顺序。
-enum CopyLoginChannel {
-  /// 网页接口登录：直接调官网桌面站登录表单打的那个接口
-  /// （`POST {copyLoginHost}/api/kb/web/login`），与 [web] 同一个地址，
-  /// 只是省掉 WebView。
-  webApi,
-
-  /// App 接口登录：直接调官方 App 的 `/api/v3/login`。
-  app,
-
-  /// 官网网页登录：应用内 WebView 自动填表，由网页自己提交登录后取 token。
-  web,
-}
+export '../models/copy_login_channel.dart' show CopyLoginChannel;
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key, this.copyOnly = false, this.userApi});
@@ -476,7 +466,7 @@ class _LoginPageState extends State<LoginPage> {
                       onChanged: (value) => tokenDraft = value,
                       decoration: InputDecoration(
                         labelText: l10n.profileTokenLabel,
-                        prefixIcon: const Icon(Icons.key),
+                        prefixIcon: const Icon(AppGlyph.accessKey),
                         hintText: l10n.profileTokenHint,
                         border: OutlineInputBorder(borderRadius: AppRadius.mdR),
                       ),
@@ -534,6 +524,7 @@ class _LoginPageState extends State<LoginPage> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: AppBackButton.implied(context),
         title: Text(
           widget.copyOnly ? l10n.copyAccountLoginTitle : l10n.profileLoginTitle,
         ),
@@ -541,7 +532,7 @@ class _LoginPageState extends State<LoginPage> {
           IconButton(
             tooltip: l10n.profileTokenLoginEntry,
             onPressed: _loading ? null : _showTokenLoginDialog,
-            icon: const Icon(Icons.key),
+            icon: const Icon(AppGlyph.accessKey),
           ),
         ],
       ),
@@ -591,7 +582,7 @@ class _LoginPageState extends State<LoginPage> {
             if (_error != null) ...[
               const SizedBox(height: AppSpacing.md),
               if (_errorWarning)
-                _LoginWarningBox(message: _error!)
+                WarningBanner(message: _error!)
               else
                 Text(
                   _error!,
@@ -639,7 +630,7 @@ class _LoginPageState extends State<LoginPage> {
                       : 'official-register-hotmanga',
                 ),
                 onPressed: _loading ? null : _openOfficialRegister,
-                icon: const Icon(Icons.open_in_new, size: 16),
+                icon: const Icon(AppGlyph.openInNew, size: 16),
                 label: Text(l10n.loginGoOfficialRegister),
               ),
             ],
@@ -664,12 +655,12 @@ class _LoginPageState extends State<LoginPage> {
         ButtonSegment(
           value: false,
           label: Text(l10n.profileHotCredentialLabel),
-          icon: const Icon(Icons.phone_android, size: 18),
+          icon: const Icon(AppGlyph.phone, size: 18),
         ),
         ButtonSegment(
           value: true,
           label: Text(l10n.profileCopyCredentialLabel),
-          icon: const Icon(Icons.language, size: 18),
+          icon: const Icon(AppGlyph.region, size: 18),
         ),
       ],
       selected: {_useCopyLogin},
@@ -727,11 +718,10 @@ class _LoginPageState extends State<LoginPage> {
             key: const ValueKey('login-username-field'),
             controller: _usernameCtrl,
             focusNode: _usernameFocus,
-            // 拷贝站用账号登录，热辣站也是账号：两者都归为 username。
             autofillHints: const [AutofillHints.username],
             decoration: InputDecoration(
               labelText: l10n.profileUsernameLabel,
-              prefixIcon: const Icon(Icons.person_outline),
+              prefixIcon: const Icon(AppGlyph.profile),
               border: OutlineInputBorder(borderRadius: AppRadius.mdR),
             ),
             textInputAction: TextInputAction.next,
@@ -752,9 +742,11 @@ class _LoginPageState extends State<LoginPage> {
             obscureText: _obscure,
             decoration: InputDecoration(
               labelText: l10n.profilePasswordLabel,
-              prefixIcon: const Icon(Icons.lock_outline),
+              prefixIcon: const Icon(AppGlyph.lockOutline),
               suffixIcon: IconButton(
-                icon: Icon(_obscure ? Icons.visibility_off : Icons.visibility),
+                icon: Icon(
+                  _obscure ? AppGlyph.visibilityOff : AppGlyph.visibility,
+                ),
                 onPressed: () => setState(() => _obscure = !_obscure),
               ),
               border: OutlineInputBorder(borderRadius: AppRadius.mdR),
@@ -788,45 +780,6 @@ class _LoginPageState extends State<LoginPage> {
   /// 不传 `shouldSave` 即默认 true（保存），与 Android `AutofillManager.commit()` 等价。
   void _saveToPasswordVault() {
     TextInput.finishAutofillContext();
-  }
-}
-
-/// 需要用户照做的失败提示（IP 风控封禁）用的警告框：图标 + 警告色底。
-///
-/// 与设置页的并发警告同款（`download_settings_sheet.dart`），比一行红字更
-/// 难被忽略——这条提示要求用户换网络/换节点，而不是重试一次就好。
-class _LoginWarningBox extends StatelessWidget {
-  const _LoginWarningBox({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-    final warning = AppStatusColors.warning(cs);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: warning.withValues(alpha: 0.12),
-        borderRadius: AppRadius.mdR,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            Icons.warning_amber_outlined,
-            size: AppIconSize.lg,
-            color: warning,
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(message, style: tt.bodySmall?.copyWith(color: warning)),
-          ),
-        ],
-      ),
-    );
   }
 }
 

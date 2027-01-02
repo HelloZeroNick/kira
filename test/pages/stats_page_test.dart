@@ -7,6 +7,7 @@ import 'package:kira/models/novel_reading_progress.dart';
 import 'package:kira/models/reader_settings.dart';
 import 'package:kira/pages/stats_page.dart';
 import 'package:kira/providers/novel_providers.dart';
+import 'package:kira/theme/app_glyph.dart';
 import 'package:kira/utils/novel_reading_store.dart';
 import 'package:kira/utils/reading_stats.dart';
 import 'package:kira/widgets/app_sheet.dart';
@@ -139,7 +140,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 开关默认关闭 → 显示开启按钮与隐私说明
-    expect(find.byIcon(Icons.insights_rounded), findsOneWidget);
+    expect(find.byIcon(AppGlyph.insightsRounded), findsOneWidget);
     expect(find.text('开启'), findsOneWidget);
     expect(find.textContaining('数据仅保存在本地'), findsOneWidget);
     expect(find.text('读过的漫画与轻小说数量'), findsOneWidget);
@@ -441,7 +442,7 @@ void main() {
       await _seedBothStats();
       await tester.pumpWidget(_buildTestApp(const StatsPage()));
       await tester.pumpAndSettle();
-      await _tapVisible(tester, find.byIcon(Icons.tune_rounded));
+      await _tapVisible(tester, find.byIcon(AppGlyph.settings));
       await _selectSettingsTab(tester, isNovel: true);
       await _tapVisible(
         tester,
@@ -460,7 +461,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(_domain('novel'), findsNothing);
       expect(novelWordsReadCount(await ReadingStats.load()), 12345);
-      await _tapVisible(tester, find.byIcon(Icons.tune_rounded));
+      await _tapVisible(tester, find.byIcon(AppGlyph.settings));
       await _selectSettingsTab(tester, isNovel: true);
       await _tapVisible(
         tester,
@@ -478,6 +479,55 @@ void main() {
       expect(ReaderSettings().readingStatsEnabled, isTrue);
     },
   );
+
+  testWidgets('漫画组件下移后按新顺序切换，并保留最后一个可见组件', (tester) async {
+    await _seedBothStats();
+    await tester.pumpWidget(_buildTestApp(const StatsPage()));
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.byIcon(AppGlyph.settings));
+
+    final list = find.byType(ReorderableListView);
+    tester.widget<ReorderableListView>(list).onReorderItem!(0, 2);
+    await tester.pumpAndSettle();
+    expect(ReaderSettings().readingStatsSectionOrder, [
+      'tags',
+      'activity',
+      'overview',
+    ]);
+    expect(
+      ReaderSettings().novelReadingStatsSectionOrder,
+      ReaderSettings.defaultReadingStatsSectionOrder,
+    );
+
+    final toggles = find.descendant(of: list, matching: find.byType(Switch));
+    for (var i = 0; i < 3; i++) {
+      await _tapVisible(tester, toggles.at(i));
+    }
+    expect(find.text('至少保留一个组件'), findsOneWidget);
+    expect(tester.widget<Switch>(toggles.last).value, isTrue);
+    Navigator.of(tester.element(find.byType(AppSheet))).pop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('stats-comic-overview')), findsOneWidget);
+    expect(find.byKey(const ValueKey('stats-comic-tags')), findsNothing);
+    expect(find.byKey(const ValueKey('stats-comic-activity')), findsNothing);
+  });
+
+  testWidgets('关闭统计收起设置面板，再次开启保留已有统计', (tester) async {
+    await _seedBothStats();
+    await tester.pumpWidget(_buildTestApp(const StatsPage()));
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.byIcon(AppGlyph.settings));
+    await _tapVisible(tester, find.text('统计功能'));
+    expect(ReaderSettings().readingStatsEnabled, isFalse);
+    expect(find.byType(AppSheet), findsNothing);
+    expect(find.byType(FloatingActionButton), findsNothing);
+
+    await _tapVisible(tester, find.text('开启'));
+    expect(ReaderSettings().readingStatsEnabled, isTrue);
+    expect(_within('comic-overview', find.text('12')), findsOneWidget);
+    await _showPageItem(tester, _domain('novel-overview'));
+    expect(_within('novel-overview', find.text('12,345')), findsOneWidget);
+  });
 
   testWidgets('novel components reorder and hide without changing manga', (
     tester,
@@ -505,7 +555,7 @@ void main() {
             .dy,
       ),
     );
-    await _tapVisible(tester, find.byIcon(Icons.tune_rounded));
+    await _tapVisible(tester, find.byIcon(AppGlyph.settings));
     await _selectSettingsTab(tester, isNovel: true);
     final card = find.byKey(
       const ValueKey('stats-novel-section-settings-card'),
@@ -562,7 +612,7 @@ void main() {
     );
     await tester.pumpWidget(_buildTestApp(const StatsPage()));
     await tester.pumpAndSettle();
-    await _tapVisible(tester, find.byIcon(Icons.tune_rounded));
+    await _tapVisible(tester, find.byIcon(AppGlyph.settings));
     await _selectSettingsTab(tester, isNovel: true);
     await _tapVisible(tester, find.byKey(const ValueKey('stats-novel-clear')));
     await _tapVisible(tester, find.widgetWithText(FilledButton, '清除'));
@@ -597,7 +647,7 @@ void main() {
         await _seedBothStats();
         await tester.pumpWidget(_buildTestApp(const StatsPage()));
         await tester.pumpAndSettle();
-        await _tapVisible(tester, find.byIcon(Icons.tune_rounded));
+        await _tapVisible(tester, find.byIcon(AppGlyph.settings));
         await _selectSettingsTab(tester, isNovel: novel);
         await _tapVisible(
           tester,
@@ -607,7 +657,7 @@ void main() {
         expect(find.textContaining('不影响另一类统计'), findsOneWidget);
         await _tapVisible(tester, find.widgetWithText(TextButton, '取消'));
         expect(novelWordsReadCount(await ReadingStats.load()), 12345);
-        await _tapVisible(tester, find.byIcon(Icons.tune_rounded));
+        await _tapVisible(tester, find.byIcon(AppGlyph.settings));
         await _selectSettingsTab(tester, isNovel: novel);
         await _tapVisible(
           tester,
@@ -676,7 +726,7 @@ void main() {
       await _seedBothStats();
       await tester.pumpWidget(_buildTestApp(const StatsPage()));
       await tester.pumpAndSettle();
-      await _tapVisible(tester, find.byIcon(Icons.tune_rounded));
+      await _tapVisible(tester, find.byIcon(AppGlyph.settings));
       expect(
         tester
             .widget<SegmentedButton<bool>>(
@@ -747,7 +797,7 @@ void main() {
     await ReaderSettings().setReadingStatsEnabled(true);
     await tester.pumpWidget(_buildTestApp(const StatsPage()));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.tune_rounded));
+    await tester.tap(find.byIcon(AppGlyph.settings));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsSection), findsNWidgets(4));
     expect(
@@ -785,14 +835,14 @@ void main() {
       await tester.pumpAndSettle();
 
       // 右下角设置 FAB 存在；未开启态不应有 FAB
-      expect(find.byIcon(Icons.tune_rounded), findsOneWidget);
+      expect(find.byIcon(AppGlyph.settings), findsOneWidget);
 
       // 内联的关闭/清除按钮已移除，不应在主页直接可见
       expect(find.text('关闭'), findsNothing);
       expect(find.text('清除'), findsNothing);
 
       // 点击 FAB 弹出底部抽屉，里面有开关与清除操作
-      await tester.tap(find.byIcon(Icons.tune_rounded));
+      await tester.tap(find.byIcon(AppGlyph.settings));
       await tester.pumpAndSettle();
       expect(find.text('阅读统计设置'), findsOneWidget);
       expect(find.text('统计功能'), findsOneWidget);

@@ -16,10 +16,13 @@ import 'package:kira/providers/app_providers.dart';
 import 'package:kira/providers/novel_providers.dart';
 import 'package:kira/providers/settings_providers.dart';
 import 'package:kira/routing/app_router.dart';
+import 'package:kira/theme/app_glyph.dart';
+import 'package:kira/theme/ink_theme.dart';
 import 'package:kira/widgets/account_avatar.dart';
 import 'package:kira/widgets/app_sheet.dart';
 import 'package:kira/widgets/comment_skeleton.dart';
 import 'package:kira/widgets/expandable_comment_text.dart';
+import 'package:kira/widgets/ink_focus_lines.dart';
 import 'package:kira/widgets/novel_comments_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -179,6 +182,7 @@ class _Harness {
     bool allowPosting = true,
     String? replyId,
     bool dark = false,
+    ThemeData? theme,
     bool reducedMotion = false,
     double textScale = 1,
     double keyboardInset = 0,
@@ -225,9 +229,9 @@ class _Harness {
           locale: const Locale('zh'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          theme: ThemeData(
-            brightness: dark ? Brightness.dark : Brightness.light,
-          ),
+          theme:
+              theme ??
+              ThemeData(brightness: dark ? Brightness.dark : Brightness.light),
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(
               textScaler: TextScaler.linear(textScale),
@@ -251,6 +255,93 @@ void main() {
     await settings.initFromPrefs(await SharedPreferences.getInstance());
   });
   tearDown(teardownSecureCredentialStoreForTest);
+
+  for (final ink in [false, true]) {
+    testWidgets('${ink ? '漫绘' : '默认'}小说评论卡、合并成员与回复预览跟随主题', (tester) async {
+      final h = _Harness();
+      h.user.switchAccount('test');
+      addTearDown(h.user.dispose);
+      h.api.load = (_, _) async => _page(const [
+        NovelComment(id: 'a', userId: 'a', userName: '甲', comment: '很好看'),
+        NovelComment(id: 'b', userId: 'b', userName: '乙', comment: '很好看'),
+        _comment,
+      ]);
+      final base = ThemeData.light();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            novelApiProvider.overrideWithValue(h.api),
+            userManagerProvider.overrideWithValue(h.user),
+            commentSettingsProvider.overrideWithValue(h.settings),
+          ],
+          child: wrapWithApp(
+            const NovelCommentsSheet(bookUuid: _bookUuid, bookName: '测试小说'),
+            theme: ink ? InkTheme.apply(base) : base,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final card = find.byKey(const ValueKey('novel-comment-$_parentId'));
+      final radius = ink ? BorderRadius.zero : BorderRadius.circular(12);
+      final frame = tester.widget<Container>(card).decoration! as BoxDecoration;
+      expect(
+        frame.borderRadius,
+        ink ? BorderRadius.zero : BorderRadius.circular(16),
+      );
+      await tester.tap(find.byKey(const ValueKey('novel-merged-comment-a')));
+      await tester.pumpAndSettle();
+      final member = find.byKey(const ValueKey('novel-merged-member-b'));
+      final surface = tester
+          .element(member)
+          .findAncestorWidgetOfExactType<Material>()!;
+      expect(surface.borderRadius, radius);
+      await tester.tap(member);
+      await tester.pumpAndSettle();
+      final text = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('很好看'),
+      );
+      final preview = tester
+          .element(text)
+          .findAncestorWidgetOfExactType<Container>()!;
+      expect((preview.decoration! as BoxDecoration).borderRadius, radius);
+      final input = tester.widget<InputDecorator>(find.byType(InputDecorator));
+      final border = input.decoration.border! as OutlineInputBorder;
+      expect(
+        border.borderRadius,
+        ink ? BorderRadius.zero : const OutlineInputBorder().borderRadius,
+      );
+    });
+  }
+
+  testWidgets('漫绘小说热评的集中线与人数角标同时保留', (tester) async {
+    final h = _Harness();
+    h.api.load = (_, _) async => _page([
+      for (var i = 0; i < 10; i++)
+        NovelComment(id: '$i', userId: '$i', userName: '读者$i', comment: '很好看'),
+    ]);
+    await h.pump(
+      tester,
+      theme: InkTheme.apply(ThemeData.dark()),
+      reducedMotion: true,
+    );
+    await tester.pumpAndSettle();
+    final card = find.byKey(const ValueKey('novel-merged-comment-0'));
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is InkFocusLines,
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('10')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('无回复同文合并，有回复的同文评论独立且可展开', (tester) async {
     final h = _Harness();
@@ -297,7 +388,7 @@ void main() {
       tester,
     ) async {
       final h = _Harness();
-      h.user.switchAccount('copy-a');
+      h.user.switchAccount('10056');
       final loading = Completer<NovelPage<NovelComment>>();
       const roots = [
         NovelComment(id: 'a', userId: 'a', userName: '甲', comment: '很好看'),
@@ -447,7 +538,7 @@ void main() {
     const longBody = '第一行\n第二行\n第三行\n第四行\n第五行';
     const longReply = '回复第一行\n回复第二行\n回复第三行\n回复第四行';
     final h = _Harness();
-    h.user.switchAccount('copy-a');
+    h.user.switchAccount('10056');
     h.api.load = (replyId, _) async => replyId == null
         ? _page([
             const NovelComment(
@@ -555,10 +646,10 @@ void main() {
     expect(find.text('展开 2 条回复'), findsOneWidget);
     expect(find.text('查看回复 (2)'), findsNothing);
     // 悬浮按钮组：评论、回到顶部、关闭（展开回复箭头也用向下图标，共 2 个）。
-    expect(find.byIcon(Icons.comment_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.keyboard_arrow_down_rounded), findsNWidgets(2));
-    expect(find.byIcon(Icons.tune), findsOneWidget);
+    expect(find.byIcon(AppGlyph.commentOutlined), findsOneWidget);
+    expect(find.byIcon(AppGlyph.ascending), findsOneWidget);
+    expect(find.byIcon(AppGlyph.expand), findsNWidgets(2));
+    expect(find.byIcon(AppGlyph.settings), findsOneWidget);
     expect(h.api.requests, [(_bookUuid, null, 0)]);
     expect(tester.takeException(), isNull);
   });
@@ -567,12 +658,25 @@ void main() {
     final h = _Harness();
     await h.pump(tester);
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.tune));
+    await tester.tap(find.byIcon(AppGlyph.settings));
     await tester.pumpAndSettle();
     final panel = tester.widget<CommentSettingsPanel>(
       find.byType(CommentSettingsPanel),
     );
     expect(panel.isChapterComments, isFalse);
+    expect(panel.useCompactLayout, isFalse);
+    final sheet = tester.widget<AppSheet>(
+      find.ancestor(
+        of: find.byType(CommentSettingsPanel),
+        matching: find.byType(AppSheet),
+      ),
+    );
+    expect(sheet.avoidKeyboard, isTrue);
+    expect(sheet.child, isNot(isA<ExcludeSemantics>()));
+    var notifications = 0;
+    void onChanged() => notifications++;
+    h.settings.addListener(onChanged);
+    addTearDown(() => h.settings.removeListener(onChanged));
     // 与漫画评论区一致：屏蔽词/群广告/黑名单过滤区对本评论区开放。
     expect(panel.showFilteringSettings, isTrue);
     // 显示三项 + 群广告开关；布局/初始页数/预加载/AI 总结仍不出现。
@@ -609,6 +713,7 @@ void main() {
     expect(prefs.getBool('comment_show_user_name'), isFalse);
     expect(prefs.getBool('comment_show_time'), isFalse);
     expect(prefs.getDouble('comment_font_scale'), 1.5);
+    expect(notifications, 4);
     expect(prefs.getBool('comment_block_group_spam'), isFalse);
     expect(prefs.containsKey('comment_preload'), isFalse);
     expect(prefs.containsKey('comment_initial_pages'), isFalse);
@@ -627,10 +732,10 @@ void main() {
 
   testWidgets('其他评论区修改共享显示设置，立即更新且不重新加载', (tester) async {
     final h = _Harness();
-    h.user.switchAccount('copy-a');
+    h.user.switchAccount('10056');
     await h.pump(tester);
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.comment_outlined));
+    await tester.tap(find.byIcon(AppGlyph.commentOutlined));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '尚未发送的草稿');
     await tester.pump();
@@ -665,7 +770,7 @@ void main() {
     expect(find.text(l10n.commentSettingsAnonymousUser), findsOneWidget);
     expect(find.text('刚刚'), findsNothing);
     expect(find.text('展开'), findsNothing);
-    expect(find.byIcon(Icons.keyboard_arrow_down_rounded), findsOneWidget);
+    expect(find.byIcon(AppGlyph.expand), findsOneWidget);
   });
 
   for (final hotOnly in [false, true]) {
@@ -694,9 +799,34 @@ void main() {
     });
   }
 
-  testWidgets('禁评只隐藏发表入口，历史评论与回复仍可浏览', (tester) async {
+  for (final brightness in Brightness.values) {
+    testWidgets('墨线 $brightness 禁评时发表按钮保持纸底描边，回顶和关闭仍可用', (tester) async {
+      final h = _Harness();
+      h.api.load = (_, _) async => _page([_comment]);
+      final theme = InkTheme.apply(ThemeData(brightness: brightness));
+      final ink = theme.extension<InkTheme>()!;
+      await h.pump(tester, allowPosting: false, theme: theme);
+      await tester.pumpAndSettle();
+      for (final name in ['post', 'scroll-top', 'close']) {
+        final button = find.byKey(ValueKey('novel-comment-$name-action'));
+        final surface = tester.widget<Material>(
+          find.descendant(of: button, matching: find.byType(Material)),
+        );
+        expect(surface.color, ink.paper, reason: name);
+        expect(surface.shape, ink.fabShape);
+        expect(tester.widget<FilledButton>(button).enabled, name != 'post');
+        final icon = find.descendant(of: button, matching: find.byType(Icon));
+        expect(
+          IconTheme.of(tester.element(icon)).color,
+          name == 'post' ? ink.secondary : ink.ink,
+        );
+      }
+    });
+  }
+
+  testWidgets('禁评只禁用发表入口，历史评论与回复仍可浏览', (tester) async {
     final h = _Harness();
-    h.user.switchAccount('copy-a');
+    h.user.switchAccount('10056');
     h.api.load = (replyId, _) async => replyId == null
         ? _page([_comment])
         : _page([const NovelComment(id: 'reply', comment: '历史回复')]);
@@ -704,16 +834,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('评论正文'), findsOneWidget);
     // 禁评仍保留评论入口（禁用状态）以及回顶/关闭按钮；卡片点击不弹发表对话框。
-    expect(find.byIcon(Icons.comment_outlined), findsOneWidget);
+    expect(find.byIcon(AppGlyph.commentOutlined), findsOneWidget);
     final commentButton = tester.widget<FilledButton>(
       find.ancestor(
-        of: find.byIcon(Icons.comment_outlined),
+        of: find.byIcon(AppGlyph.commentOutlined),
         matching: find.byType(FilledButton),
       ),
     );
     expect(commentButton.onPressed, isNull);
-    expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.keyboard_arrow_down_rounded), findsNWidgets(2));
+    expect(find.byIcon(AppGlyph.ascending), findsOneWidget);
+    expect(find.byIcon(AppGlyph.expand), findsNWidgets(2));
     await tester.tap(find.text('评论正文'));
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNothing);
@@ -762,7 +892,7 @@ void main() {
 
   testWidgets('回复加载失败可重试，发送沿用字符串父ID而非漫画接口', (tester) async {
     final h = _Harness();
-    h.user.switchAccount('copy-a');
+    h.user.switchAccount('10056');
     var attempts = 0;
     h.api.load = (replyId, _) async {
       expect(replyId, _parentId);
@@ -781,9 +911,9 @@ void main() {
 
   testWidgets('退出账户后加载游客评论，丢弃迟到的旧列表', (tester) async {
     final h = _Harness();
-    h.user.switchAccount('copy-a');
+    h.user.switchAccount('10056');
     final old = Completer<NovelPage<NovelComment>>();
-    h.api.load = (_, _) => h.user.copyToken == 'copy-a'
+    h.api.load = (_, _) => h.user.copyToken == '10056'
         ? old.future
         : Future.value(
             _page([const NovelComment(id: 'public', comment: '游客列表')]),
@@ -800,13 +930,13 @@ void main() {
   for (final fail in [false, true]) {
     testWidgets('账户切换后旧发送${fail ? '失败' : '成功'}不刷新、不提示', (tester) async {
       final h = _Harness();
-      h.user.switchAccount('copy-a');
+      h.user.switchAccount('10056');
       final old = Completer<void>();
       h.api.post = (_, _) => old.future;
       await h.pump(tester);
       await tester.pumpAndSettle();
       // 通过悬浮评论按钮打开发表对话框并提交。
-      await tester.tap(find.byIcon(Icons.comment_outlined));
+      await tester.tap(find.byIcon(AppGlyph.commentOutlined));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '账户甲评论');
       await tester.pump();
@@ -815,10 +945,10 @@ void main() {
         warnIfMissed: false,
       );
       await tester.pump();
-      h.user.switchAccount('copy-b');
+      h.user.switchAccount('10060');
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
-      await tester.tap(find.byIcon(Icons.comment_outlined));
+      await tester.tap(find.byIcon(AppGlyph.commentOutlined));
       await tester.pumpAndSettle();
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
@@ -848,12 +978,12 @@ void main() {
 
   testWidgets('发送失败可重试且不重复提交', (tester) async {
     final h = _Harness();
-    h.user.switchAccount('copy-a');
+    h.user.switchAccount('10056');
     final sending = Completer<void>();
     h.api.post = (_, _) => sending.future;
     await h.pump(tester);
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.comment_outlined));
+    await tester.tap(find.byIcon(AppGlyph.commentOutlined));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '待重试内容');
     await tester.pump();
@@ -892,7 +1022,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final h = _Harness();
-      h.user.switchAccount('copy-a');
+      h.user.switchAccount('10056');
       await h.settings.setFontScale(1.5);
       h.api.load = (_, _) async => _page([
         NovelComment(
@@ -918,7 +1048,7 @@ void main() {
 
   testWidgets('inline 展开回复：分页加载、时间正序、回复目标与再回复', (tester) async {
     final h = _Harness();
-    h.user.switchAccount('copy-a');
+    h.user.switchAccount('10056');
     h.api.load = (replyId, offset) async {
       if (replyId == null) return _page([_comment]);
       // 首次展开拉 3 条（limit=3），再点「加载更多」补第 4 条。
@@ -969,7 +1099,17 @@ void main() {
     );
     // 乙 → 甲 的回复目标（非 OP 回复）。
     expect(find.text('甲').last, findsOneWidget);
-    expect(find.byIcon(Icons.arrow_right_alt_rounded), findsOneWidget);
+    expect(find.byIcon(AppGlyph.arrowRightAltRounded), findsOneWidget);
+    // 小说回复比正文多缩进 12，分隔线再多缩进 12。
+    final card = find.byKey(const ValueKey('novel-comment-$_parentId'));
+    final divider = find.descendant(of: card, matching: find.byType(Divider));
+    final left = tester.getTopLeft(find.text('评论正文')).dx;
+    final avatars = find.descendant(
+      of: card,
+      matching: find.byType(AccountAvatar),
+    );
+    expect(tester.getTopLeft(avatars.at(1)).dx, closeTo(left + 12, 0.01));
+    expect(tester.getTopLeft(divider.first).dx, closeTo(left + 24, 0.01));
     // 已加载 3/4 → 加载更多入口。
     expect(find.text('加载更多回复 (3/4)'), findsOneWidget);
     await tester.tap(find.text('加载更多回复 (3/4)'));
@@ -989,7 +1129,7 @@ void main() {
 
   testWidgets('点击评论或回复打开发表对话框，回复带 reply_id', (tester) async {
     final h = _Harness();
-    h.user.switchAccount('copy-a');
+    h.user.switchAccount('10056');
     h.api.load = (replyId, _) async => replyId == null
         ? _page([_comment])
         : _page([
@@ -1045,7 +1185,7 @@ void main() {
       tester,
     ) async {
       final h = _Harness();
-      h.user.switchAccount('copy-a');
+      h.user.switchAccount('10056');
       const root = NovelComment(
         id: _parentId,
         comment: '尚无回复的评论',
@@ -1103,11 +1243,11 @@ void main() {
   for (final fail in [false, true]) {
     testWidgets('切账号后迟到的回复${fail ? '失败' : '成功'}不污染同ID新回复区', (tester) async {
       final h = _Harness();
-      h.user.switchAccount('copy-a');
+      h.user.switchAccount('10056');
       final old = Completer<NovelPage<NovelComment>>();
       h.api.load = (replyId, _) {
         if (replyId == null) return Future.value(_page([_comment]));
-        return h.user.copyToken == 'copy-a'
+        return h.user.copyToken == '10056'
             ? old.future
             : Future.value(
                 _page([const NovelComment(id: 'b', comment: '乙的回复')]),
@@ -1117,7 +1257,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('展开 2 条回复'));
       await tester.pump();
-      h.user.switchAccount('copy-b');
+      h.user.switchAccount('10060');
       await tester.pumpAndSettle();
       await tester.tap(find.text('展开 2 条回复'));
       await tester.pumpAndSettle();
@@ -1246,7 +1386,7 @@ void main() {
     await h.pump(tester);
     await tester.pumpAndSettle();
     // 初始可见。
-    expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
+    expect(find.byIcon(AppGlyph.ascending), findsOneWidget);
     // 向下滚动 → 隐藏。
     await tester.drag(
       find.byKey(const ValueKey('novel-comment-c0')),
@@ -1266,9 +1406,9 @@ void main() {
     // 向上滚动 → 恢复。
     await tester.drag(find.byType(CustomScrollView), const Offset(0, 400));
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
+    expect(find.byIcon(AppGlyph.ascending), findsOneWidget);
     // 回到顶部按钮滚动列表到顶。
-    await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
+    await tester.tap(find.byIcon(AppGlyph.ascending));
     await tester.pumpAndSettle();
     expect(
       tester
@@ -1279,7 +1419,7 @@ void main() {
       0,
     );
     // 关闭按钮退出 sheet（顶层 sheet 由 pump 的 Scaffold 弹出，maybePop 应消费）。
-    await tester.tap(find.byIcon(Icons.keyboard_arrow_down_rounded));
+    await tester.tap(find.byIcon(AppGlyph.expand));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
@@ -1386,7 +1526,7 @@ void main() {
 
   testWidgets('长按评论弹出操作菜单：复制、+1 发同内容顶层评论', (tester) async {
     final h = _Harness();
-    h.user.switchAccount('copy-a');
+    h.user.switchAccount('10056');
     String? copied;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
@@ -1437,6 +1577,62 @@ void main() {
     expect(h.api.posts, isEmpty);
   });
 
+  testWidgets('超长小说评论 +1 先跳 COPY 登录，返回不重发，再次点击才提示超长', (tester) async {
+    final h = _Harness();
+    h.user.hotLoggedIn = true;
+    h.api.load = (_, _) async =>
+        _page([NovelComment(id: 'long', userName: '读者', comment: '字' * 201)]);
+    await h.pump(tester);
+    await tester.pumpAndSettle();
+    Future<void> plusOne() async {
+      await tester.longPress(find.text('读者'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('+1'));
+      await tester.pumpAndSettle();
+    }
+
+    await plusOne();
+    expect(h.loginCopyOnly, 'true');
+    h.user.switchAccount('10056');
+    h.router.pop();
+    await tester.pumpAndSettle();
+    final invalid = find.text('评论字数需在 3-200 之间，无法 +1');
+    expect(invalid, findsNothing);
+    expect(h.api.posts, isEmpty);
+    final requests = h.api.requests.length;
+    await plusOne();
+    expect(invalid, findsOneWidget);
+    expect(h.api.posts, isEmpty);
+    expect(h.api.requests, hasLength(requests));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('匿名评论使用无名屏蔽提示，勾选后点遮罩不写入', (tester) async {
+    final h = _Harness();
+    h.api.load = (_, _) async => _page([
+      const NovelComment(id: 'anonymous', userId: 'a', comment: '匿名内容'),
+    ]);
+    await h.pump(tester);
+    await tester.pumpAndSettle();
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(NovelCommentsSheet)),
+    )!;
+    await tester.longPress(find.text('匿名内容'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.chapterCommentsBlockUser));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.chapterCommentsBlockUnnamedConfirm), findsOneWidget);
+    await tester.tap(find.text(l10n.chapterCommentsNoRemindAgain));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(8, 8));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(h.user.blockedCalls, isEmpty);
+    expect(h.user.blockNoRemind, isFalse);
+    expect(find.text('匿名内容'), findsOneWidget);
+  });
+
   testWidgets('长按屏蔽用户走确认弹窗，确认后评论立即隐藏', (tester) async {
     final h = _Harness();
     await h.pump(tester);
@@ -1453,9 +1649,16 @@ void main() {
       find.text(l10n.comicCommentBlockNamedConfirm('小说读者')),
       findsOneWidget,
     );
+    final changes = <(bool, int)>[];
+    h.user.addListener(() {
+      changes.add((h.user.blockNoRemind, h.user.blockedCalls.length));
+    });
     await tester.tap(find.text(l10n.chapterCommentsNoRemindAgain));
+    await tester.pump();
+    expect(changes, isEmpty);
     await tester.tap(find.text(l10n.chapterCommentsBlock));
     await tester.pumpAndSettle();
+    expect(changes, [(true, 0), (true, 1)]);
     expect(find.text('评论正文'), findsNothing);
     expect(find.text('0/1|1'), findsOneWidget);
     expect(h.user.blockedCalls, [('', '小说读者')]);

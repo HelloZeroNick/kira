@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kira/models/remote_notice.dart';
+import 'package:kira/theme/ink_theme.dart';
 import 'package:kira/widgets/notice_card.dart';
 
 import '../test_helpers.dart';
@@ -17,6 +18,45 @@ TextSpan _bodySpan(WidgetTester tester) {
 void main() {
   setUp(setupSecureCredentialStoreForTest);
   tearDown(teardownSecureCredentialStoreForTest);
+
+  testWidgets('漫绘通知的图标和重点随类型着色，背景、边框和标题保持灰阶', (tester) async {
+    final theme = InkTheme.apply(ThemeData.dark());
+    await tester.pumpWidget(
+      wrapWithApp(
+        const NoticeCard(
+          type: RemoteNoticeType.warning,
+          child: SizedBox.shrink(),
+        ),
+        theme: theme,
+      ),
+    );
+    final context = tester.element(find.byType(NoticeCard));
+    final ink = InkTheme.maybeOf(context)!;
+    final styles = RemoteNoticeType.values.map(
+      (type) => NoticeVisualStyle.of(context, type),
+    );
+    expect(
+      styles.map((s) => s.icon).toSet(),
+      hasLength(RemoteNoticeType.values.length),
+    );
+    for (final (type, color) in [
+      (RemoteNoticeType.note, ink.info),
+      (RemoteNoticeType.tip, ink.success),
+      (RemoteNoticeType.important, ink.info),
+      (RemoteNoticeType.warning, ink.warning),
+      (RemoteNoticeType.caution, ink.danger),
+    ]) {
+      final style = NoticeVisualStyle.of(context, type);
+      expect(style.accent, color);
+      expect(style.titleColor, ink.ink);
+      expect(style.surface.r, style.surface.g);
+      expect(style.surface.g, style.surface.b);
+    }
+    final shape =
+        tester.widget<Card>(find.byType(Card)).shape! as RoundedRectangleBorder;
+    expect(shape.borderRadius, BorderRadius.zero);
+    expect(shape.side.color, ink.border);
+  });
 
   for (final brightness in Brightness.values) {
     testWidgets('$brightness：重点加粗并跟随警告框前景色，隐藏标记保留换行', (tester) async {

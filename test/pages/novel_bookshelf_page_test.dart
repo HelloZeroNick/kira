@@ -14,11 +14,18 @@ import 'package:kira/providers/app_providers.dart';
 import 'package:kira/providers/novel_providers.dart';
 import 'package:kira/repositories/novel_bookshelf_repository.dart';
 import 'package:kira/routing/app_router.dart';
+import 'package:kira/theme/app_glyph.dart';
+import 'package:kira/theme/ink_theme.dart';
 import 'package:kira/utils/app_storage.dart';
 import 'package:kira/utils/novel_reading_store.dart';
 import 'package:kira/widgets/app_sheet.dart';
+import 'package:kira/widgets/bookshelf_filter_button.dart';
+import 'package:kira/widgets/branch_bottom_slack.dart';
 import 'package:kira/widgets/comic_card_skeleton.dart';
 import 'package:kira/widgets/filter_chip_row.dart';
+import 'package:kira/widgets/ink_heading.dart';
+import 'package:kira/widgets/ink_illustration.dart';
+import 'package:kira/widgets/ink_sort_button.dart';
 import 'package:kira/widgets/load_more_footer.dart';
 import 'package:kira/widgets/novel_widgets.dart';
 import 'package:kira/widgets/ordering_tile.dart';
@@ -92,7 +99,7 @@ class _Api implements NovelApi {
 
 class _Harness {
   _Harness();
-  final user = _User()..copyToken = 'account-a';
+  final user = _User()..copyToken = '10041';
   late final api = _Api(user);
   late final repo = NovelBookshelfRepository(api: api);
   final active = ValueNotifier(false);
@@ -103,6 +110,7 @@ class _Harness {
     WidgetTester tester, {
     double textScale = 1,
     bool dark = false,
+    bool ink = false,
   }) async {
     router = GoRouter(
       routes: [
@@ -135,6 +143,9 @@ class _Harness {
       user.dispose();
       active.dispose();
     });
+    final theme = ThemeData(
+      brightness: dark ? Brightness.dark : Brightness.light,
+    );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -145,9 +156,7 @@ class _Harness {
         child: wrapWithApp(
           Builder(
             builder: (context) => Theme(
-              data: ThemeData(
-                brightness: dark ? Brightness.dark : Brightness.light,
-              ),
+              data: ink ? InkTheme.apply(theme) : theme,
               child: MediaQuery(
                 data: MediaQuery.of(
                   context,
@@ -182,8 +191,20 @@ Future<void> _settle(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _toggleFilter(WidgetTester tester, String label) async {
+  final item = find.widgetWithText(MenuItemButton, label);
+  if (item.evaluate().isEmpty) {
+    await tester.tap(find.byType(BookshelfFilterButton));
+    await _settle(tester);
+  }
+  await tester.tap(item);
+  await _settle(tester);
+  await tester.tap(find.byType(BookshelfFilterButton));
+  await _settle(tester);
+}
+
 Future<void> _sort(WidgetTester tester, String label) async {
-  await tester.tap(find.byType(ActionChip));
+  await tester.tap(find.byType(ActionChip).last);
   // Loading skeletons may still be animating while changing ordering.
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 350));
@@ -238,6 +259,53 @@ void main() {
   });
   tearDown(teardownSecureCredentialStoreForTest);
 
+  testWidgets('墨线窄屏深色大字可改小说排序，同序不刷新，筛选空态可清除', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 800);
+    addTearDown(tester.view.reset);
+    final h = _Harness();
+    h.api.respond = (_, _, _) async => _page([]);
+    await h.pump(tester, ink: true, dark: true, textScale: 1.7);
+    await _settle(tester);
+    final emptyIllustration = find.byWidgetPredicate(
+      (widget) =>
+          widget is InkIllustration && widget.slot == 'bookshelf.novel.empty',
+    );
+    expect(tester.getSize(emptyIllustration), const Size(96, 64));
+    expect(find.text('去找点好看的轻小说吧'), findsOneWidget);
+    expect(find.text('刷新'), findsOneWidget);
+    h.api.respond = (_, _, _) async => _page([_entry('已追平')]);
+    final sort = find.byType(InkSortButton);
+    expect(find.widgetWithText(InkSortButton, '收藏'), findsOneWidget);
+    final count = h.api.calls.length;
+    await tester.tap(sort);
+    await _settle(tester);
+    expect(find.widgetWithText(InkHeading, '排序方式'), findsOneWidget);
+    expect(find.text('按轻小说最新章节的更新时间排序'), findsOneWidget);
+    expect(find.byIcon(AppGlyph.check), findsOneWidget);
+    await tester.tap(find.text('收藏时间'));
+    await _settle(tester);
+    expect(h.api.calls, hasLength(count));
+    await tester.tap(sort);
+    await _settle(tester);
+    await tester.tap(find.text('作品更新时间'));
+    await _settle(tester);
+    expect(h.api.calls.last.$2, ApiOrdering.datetimeUpdated);
+    expect(find.widgetWithText(InkSortButton, '更新'), findsOneWidget);
+    await _toggleFilter(tester, '有更新');
+    expect(find.text('没有轻小说更新'), findsOneWidget);
+    final filteredIllustration = find.byWidgetPredicate(
+      (widget) =>
+          widget is InkIllustration &&
+          widget.slot == 'bookshelf.novel.filtered',
+    );
+    expect(filteredIllustration, findsOneWidget);
+    expect(tester.getSize(filteredIllustration), const Size(80, 48));
+    expect(find.text('刷新'), findsNothing);
+    await _toggleFilter(tester, '有更新');
+    expect(find.text('已追平'), findsOneWidget);
+  });
+
   testWidgets('本地已读最新卷后回看，缓存书架与筛选都不误标', (tester) async {
     await _readVolume(tester, '读过最新', 'new');
     await _readVolume(tester, '读过最新', 'old');
@@ -253,8 +321,7 @@ void main() {
     expect(find.byType(UpdateBadge), findsOneWidget);
     expect(h.api.calls.length, 1);
 
-    await tester.tap(find.text('有更新'));
-    await _settle(tester);
+    await _toggleFilter(tester, '有更新');
     expect(find.text('未读最新'), findsOneWidget);
     expect(find.text('读过最新'), findsNothing);
     expect(find.text('远端已读'), findsNothing);
@@ -273,8 +340,7 @@ void main() {
     expect(find.byType(UpdateBadge), findsNothing);
     await _readVolume(tester, '小说', 'old');
     expect(find.byType(UpdateBadge), findsNothing);
-    await tester.tap(find.text('有更新'));
-    await _settle(tester);
+    await _toggleFilter(tester, '有更新');
     expect(find.text('没有轻小说更新'), findsOneWidget);
 
     await tester.runAsync(() => NovelReadingStore().removeProgress('小说'));
@@ -305,7 +371,7 @@ void main() {
       'old',
     );
 
-    h.user.copyToken = 'account-b';
+    h.user.copyToken = '10042';
     await _settle(tester);
     expect(find.text('小说'), findsOneWidget);
     expect(find.byType(UpdateBadge), findsNothing);
@@ -325,8 +391,7 @@ void main() {
     await _more(tester);
     await _settle(tester);
     expect(find.byType(UpdateBadge), findsOneWidget);
-    await tester.tap(find.text('有更新'));
-    await _settle(tester);
+    await _toggleFilter(tester, '有更新');
     expect(find.text('第二页'), findsNothing);
 
     h.api.respond = (_, _, _) async => _page([
@@ -371,16 +436,16 @@ void main() {
   testWidgets('账号和 host 切换立即清空旧卡片，跨账号新鲜缓存不会一直 loading', (tester) async {
     final h = _Harness();
     h.api.respond = (scope, _, _) async => _page([_entry(scope)]);
-    h.user.copyToken = 'account-b';
+    h.user.copyToken = '10042';
     await _complete(tester, h.repo.load());
-    h.user.copyToken = 'account-a';
+    h.user.copyToken = '10041';
     await h.pump(tester);
     await _settle(tester);
-    expect(find.text('copy.invalid-account-a'), findsOneWidget);
-    h.user.copyToken = 'account-b';
+    expect(find.text('copy.invalid-10041'), findsOneWidget);
+    h.user.copyToken = '10042';
     await _settle(tester);
-    expect(find.text('copy.invalid-account-a'), findsNothing);
-    expect(find.text('copy.invalid-account-b'), findsOneWidget);
+    expect(find.text('copy.invalid-10041'), findsNothing);
+    expect(find.text('copy.invalid-10042'), findsOneWidget);
     expect(find.byType(ComicCardSkeleton), findsNothing);
     expect(h.api.calls.length, 2);
 
@@ -393,7 +458,7 @@ void main() {
     pending.complete(_page([_entry('新线路')]));
     await _settle(tester);
     expect(find.text('新线路'), findsOneWidget);
-    h.user.token = 'HOT-stays-logged-in';
+    h.user.token = '10029';
     h.user.copyToken = null;
     await _settle(tester);
     expect(find.byType(NovelBookCard), findsNothing);
@@ -403,14 +468,14 @@ void main() {
 
   testWidgets('旧首屏迟到不能覆盖新身份缓存', (tester) async {
     final h = _Harness();
-    h.user.copyToken = 'account-b';
+    h.user.copyToken = '10042';
     h.api.respond = (_, _, _) async => _page([_entry('乙账号')]);
     await _complete(tester, h.repo.load());
-    h.user.copyToken = 'account-a';
+    h.user.copyToken = '10041';
     final old = Completer<NovelPage<NovelShelfEntry>>();
     h.api.respond = (_, _, _) => old.future;
     await h.pump(tester);
-    h.user.copyToken = 'account-b';
+    h.user.copyToken = '10042';
     await _settle(tester);
     expect(find.text('乙账号'), findsOneWidget);
     old.complete(_page([_entry('甲账号旧首屏')]));
@@ -459,7 +524,9 @@ void main() {
     };
     await h.pump(tester);
     await _settle(tester);
+    expect(find.byType(BranchBottomSlack), findsOneWidget);
     await _more(tester);
+    expect(find.byType(ComicCardSkeleton), findsNWidgets(6));
     final refreshes = Future.wait([_refresh(tester), _refresh(tester)]);
     await _settle(tester);
     await refreshes;
@@ -473,6 +540,28 @@ void main() {
     await _settle(tester);
     expect(find.text('旧第二页'), findsNothing);
     expect(find.byType(LoadMoreFooter), findsNothing);
+  });
+
+  testWidgets('漫绘书架首屏失败显示完整原因，窄屏大字可滚动重试', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 540);
+    addTearDown(tester.view.reset);
+    final h = _Harness();
+    final detail = List.filled(20, '服务暂不可用').join('\n');
+    h.api.respond = (_, _, _) async =>
+        throw NovelApiException(detail, code: 210);
+    await h.pump(tester, ink: true, textScale: 1.7);
+    await _settle(tester);
+    expect(find.byIcon(AppGlyph.cloudOff), findsOneWidget);
+    expect(find.text('刷新失败：$detail'), findsOneWidget);
+    h.api.respond = (_, _, _) async => _page([_entry('重试结果')]);
+    await tester.ensureVisible(find.text('重试'));
+    await _settle(tester);
+    await tester.tap(find.text('重试'));
+    await _settle(tester);
+    expect(find.text('重试结果'), findsOneWidget);
+    expect(find.byIcon(AppGlyph.cloudOff), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('分页失败可点重试；首屏刷新失败保留内容并显示内联重试', (tester) async {
@@ -518,6 +607,13 @@ void main() {
     await h.pump(tester);
     await _settle(tester);
     expect(find.text('书架还是空的，去发现喜欢的小说吧'), findsOneWidget);
+    expect(find.byIcon(AppGlyph.heart), findsOneWidget);
+    expect(
+      tester
+          .widget<SliverFillRemaining>(find.byType(SliverFillRemaining))
+          .hasScrollBody,
+      isTrue,
+    );
     await tester.tap(find.text('刷新'));
     await _settle(tester);
     expect(h.api.calls.length, 2);
@@ -561,7 +657,7 @@ void main() {
   for (final phase in ['首屏', '刷新', '分页', '取消收藏']) {
     testWidgets('$phase 401 清空列表并只进入 COPY 登录，HOT 不退出', (tester) async {
       final h = _Harness();
-      h.user.token = 'HOT-account';
+      h.user.token = '10028';
       var expired = phase == '首屏';
       final error = phase == '分页'
           ? DioException(
@@ -595,7 +691,7 @@ void main() {
       expect(find.text('登录已过期'), findsOneWidget);
       expect(find.byType(NovelBookCard), findsNothing);
       expect(await _complete(tester, h.repo.loadFromCache()), isNull);
-      expect(h.user.token, 'HOT-account');
+      expect(h.user.token, '10028');
       await tester.tap(find.text('去登录'));
       await _settle(tester);
       expect(h.loginCopyOnly, 'true');
@@ -609,7 +705,7 @@ void main() {
         throw const NovelApiException('过期', code: 401);
     await h.pump(tester);
     await _settle(tester);
-    h.user.copyToken = 'account-b';
+    h.user.copyToken = '10042';
     await _settle(tester);
     await tester.tap(find.text('稍后再说'));
     await _settle(tester);
@@ -649,12 +745,19 @@ void main() {
     await h.pump(tester, textScale: 1.5, dark: true);
     await _settle(tester);
     expect(find.byType(UpdateBadge), findsOneWidget);
-    await tester.tap(find.text('有更新'));
-    await _settle(tester);
+    await _toggleFilter(tester, '有更新');
     h.api.respond = (_, _, _) async => _page([_entry('无更新')]);
     await _refreshAndSettle(tester);
     await _settle(tester);
     expect(find.text('没有轻小说更新'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.widgetWithText(SliverFillRemaining, '没有轻小说更新'),
+        matching: find.byIcon(AppGlyph.caughtUp),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('刷新'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -674,23 +777,24 @@ void main() {
         ),
       ),
       _entry('已追平'),
+      _entry('连载小说', updated: true),
     ]);
     await h.pump(tester);
     await _settle(tester);
 
-    final updateChip = tester.widget<FilterChip>(
-      find.widgetWithText(FilterChip, '有更新'),
+    final filter = tester.widget<BookshelfFilterButton>(
+      find.byType(BookshelfFilterButton),
     );
-    final unreadChip = tester.widget<FilterChip>(
-      find.widgetWithText(FilterChip, '未读'),
-    );
-    expect(updateChip.selected, isTrue);
-    expect(updateChip.showCheckmark, isFalse);
-    expect(unreadChip.selected, isTrue);
-    expect(unreadChip.showCheckmark, isFalse);
+    expect(filter.showUpdateOnly, isTrue);
+    expect(filter.showUnread, isTrue);
     expect(find.text('新小说'), findsOneWidget);
+    expect(find.text('连载小说'), findsOneWidget);
     expect(find.text('已追平'), findsNothing);
     expect(find.byType(UnreadBadge), findsOneWidget);
+    expect(find.byType(UpdateBadge), findsOneWidget);
+
+    await _readVolume(tester, '连载小说', 'new');
+    expect(find.text('连载小说'), findsNothing);
     expect(find.byType(UpdateBadge), findsNothing);
 
     // 本机读过旧卷后（云端仍无记录），从「未读」转为「有更新」。
@@ -703,15 +807,12 @@ void main() {
     expect(find.text('没有有更新或未读的轻小说'), findsOneWidget);
 
     // 只勾「未读」显示未读空状态文案。
-    await tester.tap(find.widgetWithText(FilterChip, '有更新'));
-    await _settle(tester);
+    await _toggleFilter(tester, '有更新');
     expect(find.text('没有未读轻小说'), findsOneWidget);
 
     // 切换为只勾「有更新」后重建页面，保持只勾「有更新」。
-    await tester.tap(find.widgetWithText(FilterChip, '未读'));
-    await _settle(tester);
-    await tester.tap(find.widgetWithText(FilterChip, '有更新'));
-    await _settle(tester);
+    await _toggleFilter(tester, '未读');
+    await _toggleFilter(tester, '有更新');
     expect(find.text('没有轻小说更新'), findsOneWidget);
 
     final rebuilt = _Harness();
@@ -728,17 +829,116 @@ void main() {
     ]);
     await rebuilt.pump(tester);
     await _settle(tester);
-    expect(
-      tester
-          .widget<FilterChip>(find.widgetWithText(FilterChip, '有更新'))
-          .selected,
-      isTrue,
+    final rebuiltFilter = tester.widget<BookshelfFilterButton>(
+      find.byType(BookshelfFilterButton),
     );
-    expect(
-      tester.widget<FilterChip>(find.widgetWithText(FilterChip, '未读')).selected,
-      isFalse,
-    );
+    expect(rebuiltFilter.showUpdateOnly, isTrue);
+    expect(rebuiltFilter.showUnread, isFalse);
     expect(find.text('没有轻小说更新'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('刷新页数预取多页并在总数不足时停止', (tester) async {
+    final h = _Harness();
+    h.user.bookshelfRefreshPages = 2;
+    h.api.respond = (_, _, offset) async {
+      if (offset == 0) {
+        return _page([for (var i = 0; i < 18; i++) _entry('第一页$i')], total: 19);
+      }
+      return _page([_entry('第二页')], total: 19, offset: offset);
+    };
+    await h.pump(tester);
+    await _settle(tester);
+    expect(h.api.calls.map((call) => call.$3), [0, 18]);
+    expect(find.byType(LoadMoreFooter), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    final small = _Harness();
+    small.user.copyToken = '10042';
+    small.user.bookshelfRefreshPages = 3;
+    small.api.respond = (_, _, _) async => _page([_entry('仅一页')], total: 1);
+    await small.pump(tester);
+    await _settle(tester);
+    expect(small.api.calls.map((call) => call.$3), [0]);
+  });
+
+  testWidgets('预取按响应偏移推进，空页保留手动入口，手动分页不前进即停止', (tester) async {
+    final h = _Harness();
+    h.user.bookshelfRefreshPages = 3;
+    h.api.respond = (_, _, offset) async {
+      if (offset == 0) return _page([_entry('甲')], total: 10);
+      if (offset == 1) {
+        return _page([_entry('甲'), _entry('乙')], offset: 3, total: 9);
+      }
+      return _page([], offset: offset);
+    };
+    await h.pump(tester);
+    await _pumpFrames(tester);
+    await _settle(tester);
+    expect(h.api.calls.map((call) => call.$3), [0, 1, 5]);
+    expect(find.text('甲'), findsOneWidget);
+    expect(find.text('乙'), findsOneWidget);
+    expect(find.text('加载更多（5/9）'), findsOneWidget);
+
+    h.api.respond = (_, _, _) async =>
+        _page([_entry('丙')], offset: 4, total: 9);
+    await _more(tester);
+    await _settle(tester);
+    expect(h.api.calls.map((call) => call.$3), [0, 1, 5, 5]);
+    expect(find.text('丙'), findsOneWidget);
+    expect(find.byType(LoadMoreFooter), findsNothing);
+  });
+
+  testWidgets('仅手动刷新跳过恢复、详情返回与失效通知联网', (tester) async {
+    final h = _Harness();
+    h.user.bookshelfManualRefresh = true;
+    await AppStorage.cache.put(
+      'bookshelf_novel_v2_${h.api.cacheScope}_${ApiOrdering.datetimeModifier}',
+      NovelShelfCache(
+        items: [_entry('小说', updated: true)],
+        total: 1,
+        scope: h.api.cacheScope,
+        cacheTime: DateTime.now().subtract(const Duration(minutes: 20)),
+      ).toJson(),
+    );
+    await h.pump(tester);
+    h.active.value = true;
+    await _settle(tester);
+    expect(h.api.calls, isEmpty);
+    expect(find.text('小说'), findsOneWidget);
+
+    // 有效期降到 15 分钟后缓存已过期，但仅手动刷新不回前台联网。
+    h.user.bookshelfCacheTtlMinutes = 15;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await _settle(tester);
+    expect(h.api.calls, isEmpty);
+
+    // 详情返回只同步本地已读，不联网刷新。
+    await tester.tap(find.text('小说'));
+    await _settle(tester);
+    await _readVolume(tester, '小说', 'new');
+    h.router.pop();
+    await _settle(tester);
+    expect(h.api.calls, isEmpty);
+    expect(find.byType(UpdateBadge), findsNothing);
+
+    // 收藏失效通知不联网，保留当前列表并标记缓存过期。
+    await _complete(
+      tester,
+      h.repo.setCollected(bookUuid: '小说', collected: true),
+    );
+    await _settle(tester);
+    expect(h.api.calls, isEmpty);
+    expect(find.text('小说'), findsOneWidget);
+
+    // 关闭仅手动刷新后，回到前台按过期缓存自动刷新。
+    h.user.bookshelfManualRefresh = false;
+    h.api.respond = (_, _, _) async => _page([_entry('刷新后')]);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await _settle(tester);
+    expect(h.api.calls.length, 1);
+    expect(find.text('刷新后'), findsOneWidget);
   });
 }

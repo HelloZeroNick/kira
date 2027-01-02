@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:ui' show PointMode;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../l10n/app_localizations.dart';
@@ -10,10 +12,13 @@ import '../models/user_manager.dart';
 import '../providers/epub_providers.dart';
 import '../repositories/comic_detail_repository.dart';
 import '../repositories/epub_library.dart';
-import '../routing/app_router.dart';
+import '../routing/route_contracts.dart';
 
+import '../theme/app_glyph.dart';
+import '../theme/app_icon_sizes.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../theme/ink_theme.dart';
 import '../utils/app_logger.dart';
 import '../utils/app_update.dart';
 import '../utils/novel_chapter_display.dart';
@@ -24,9 +29,11 @@ import '../utils/screen_layout.dart';
 
 import '../widgets/account_avatar.dart';
 import '../widgets/branch_bottom_slack.dart';
+import '../widgets/ink_settings.dart';
 import '../widgets/setting_tile_group.dart';
 import '../widgets/settings_search_bar.dart';
 part 'profile/profile_cards.dart';
+part 'profile/profile_panels.dart';
 
 const _noticeCenterColor = Color(0xFFEB6F92);
 
@@ -142,6 +149,9 @@ class _ProfilePageState extends State<ProfilePage> {
     final hp = ScreenLayout.horizontalPadding(screenWidth);
     final isWide =
         ScreenLayout.contentWidth(screenWidth) >= ScreenLayout.wideBreakpoint;
+    final gap = SizedBox(
+      height: InkTheme.maybeOf(context) == null ? AppSpacing.md : AppSpacing.lg,
+    );
 
     return Scaffold(
       body: CustomScrollView(
@@ -174,7 +184,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           child: Column(
                             children: [
                               _buildGeneralSettingsCard(),
-                              const SizedBox(height: AppSpacing.md),
+                              gap,
                               _buildAboutCard(),
                             ],
                           ),
@@ -186,9 +196,9 @@ class _ProfilePageState extends State<ProfilePage> {
                   : Column(
                       children: [
                         _buildGeneralSettingsCard(),
-                        const SizedBox(height: AppSpacing.md),
+                        gap,
                         _buildDataSettingsCard(),
-                        const SizedBox(height: AppSpacing.md),
+                        gap,
                         _buildAboutCard(),
                       ],
                     ),
@@ -235,8 +245,10 @@ class _SettingIcon extends StatelessWidget {
     // 与许可证页头部图标同款：裸图标 + 主题色，不带底衬色块。
     return Icon(
       icon,
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-      size: 24,
+      color:
+          InkTheme.maybeOf(context)?.ink ??
+          Theme.of(context).colorScheme.onSurfaceVariant,
+      size: InkTheme.maybeOf(context) == null ? AppIconSize.xl : AppIconSize.lg,
     );
   }
 }

@@ -6,21 +6,6 @@ part of '../novel_reader_page.dart';
 /// 只保留「当前卷 + 相邻一卷」两卷正文。翻页模式、目录跳卷、工具栏上/下一卷
 /// 仍是整卷替换（[_NovelReaderPageState._loadVolume]），不走这里。
 extension _NovelReaderContinuousPart on _NovelReaderPageState {
-  /// 与 [NovelReaderPage._adjacentVolume] 同一套判定，但以任意卷为起点：
-  /// 优先卷自身的前后链接，回退到卷列表顺序。
-  String? _adjacentVolumeOf(String volumeId, int direction) {
-    final volume = _volumeDetails[volumeId]?.volume;
-    final linked = direction < 0 ? volume?.prev : volume?.next;
-    if (linked != null && linked.isNotEmpty && linked != volumeId) {
-      return linked;
-    }
-    final index = _volumes.indexWhere((item) => item.id == volumeId);
-    final next = index + direction;
-    return index >= 0 && next >= 0 && next < _volumes.length
-        ? _volumes[next].id
-        : null;
-  }
-
   /// 卷栈末尾之后的下一卷；栈为空时从当前卷算起。
   String? get _nextStackVolumeId => _adjacentVolumeOf(
     _stackVolumes.isEmpty ? _volumeId : _stackVolumes.last.volumeId,
@@ -215,10 +200,7 @@ extension _NovelReaderContinuousPart on _NovelReaderPageState {
         _syncContinuousDocumentToTts(_stack!);
         if (location != null) {
           // 回收改变了 item 下标：按当前位置重定位，视口不会跳。
-          _target = _document!.anchorFor(
-            _document!.itemFor(location.anchor),
-            alignment: location.anchor.alignment,
-          );
+          _target = _document!._resolveAnchor(location.anchor);
           if (recycled) ++_jumpRevision;
         }
         _pruneStackLoads();
@@ -330,10 +312,7 @@ extension _NovelReaderContinuousPart on _NovelReaderPageState {
         _syncContinuousDocumentToTts(_stack!);
         if (location != null) {
           // 卷首插入使所有已有下标后移：按当前位置重定位，视口不会跳。
-          _target = _document!.anchorFor(
-            _document!.itemFor(location.anchor),
-            alignment: location.anchor.alignment,
-          );
+          _target = _document!._resolveAnchor(location.anchor);
         }
         ++_jumpRevision;
         _pruneStackLoads();

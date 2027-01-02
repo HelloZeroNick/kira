@@ -8,7 +8,6 @@ extension _NovelCatalogView on _NovelVolumeCatalogState {
     required VoidCallback? onPressed,
     bool active = false,
   }) {
-    final cs = Theme.of(context).colorScheme;
     return Tooltip(
       message: tooltip,
       child: Semantics(
@@ -17,7 +16,7 @@ extension _NovelCatalogView on _NovelVolumeCatalogState {
         child: FilledButton.tonal(
           key: ValueKey(keyName),
           onPressed: onPressed,
-          style: chapterListActionStyle(cs, active: active),
+          style: chapterListActionStyle(context, active: active),
           child: Icon(icon, size: AppIconSize.lg),
         ),
       ),
@@ -50,17 +49,17 @@ extension _NovelCatalogView on _NovelVolumeCatalogState {
                           segments: [
                             ButtonSegment(
                               value: 'volumes',
-                              label: Text(
-                                widget.groupLabel!,
-                                style: Theme.of(
-                                  context,
-                                ).textTheme.bodyMedium?.copyWith(fontSize: 13),
-                              ),
+                              label: Text(widget.groupLabel!),
                             ),
                           ],
                           selected: const {'volumes'},
                           onSelectionChanged: (_) {},
                           style: ButtonStyle(
+                            textStyle: WidgetStatePropertyAll(
+                              Theme.of(
+                                context,
+                              ).textTheme.bodyMedium?.copyWith(fontSize: 13),
+                            ),
                             visualDensity: VisualDensity.compact,
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             side: WidgetStatePropertyAll(
@@ -77,12 +76,7 @@ extension _NovelCatalogView on _NovelVolumeCatalogState {
                   const SizedBox.square(
                     key: ValueKey('novel-catalog-refreshing'),
                     dimension: 38,
-                    child: Center(
-                      child: SizedBox.square(
-                        dimension: 22,
-                        child: ExpressiveLoadingIndicator(),
-                      ),
-                    ),
+                    child: AppLoadingIndicator(),
                   ),
                 const SizedBox(width: AppSpacing.sm),
                 _action(
@@ -90,7 +84,7 @@ extension _NovelCatalogView on _NovelVolumeCatalogState {
                   tooltip: _listLayout
                       ? l10n.novelDetailGridLayout
                       : l10n.novelDetailListLayout,
-                  icon: _listLayout ? Icons.grid_view : Icons.view_list,
+                  icon: _listLayout ? AppGlyph.gridView : AppGlyph.viewList,
                   onPressed: _saving
                       ? null
                       : () => unawaited(
@@ -104,7 +98,7 @@ extension _NovelCatalogView on _NovelVolumeCatalogState {
                 _action(
                   keyName: 'novel-catalog-sort',
                   tooltip: _reversed ? l10n.sortReverse : l10n.sortNormal,
-                  icon: _reversed ? Icons.arrow_downward : Icons.arrow_upward,
+                  icon: _reversed ? AppGlyph.descending : AppGlyph.ascending,
                   onPressed: () {
                     _setState(() => _reversed = !_reversed);
                     _scheduleLocation();
@@ -115,9 +109,7 @@ extension _NovelCatalogView on _NovelVolumeCatalogState {
                   tooltip: _autoLocate
                       ? l10n.comicDetailDisableAutoLocate
                       : l10n.comicDetailEnableAutoLocate,
-                  icon: _autoLocate
-                      ? Icons.my_location
-                      : Icons.location_searching,
+                  icon: _autoLocate ? AppGlyph.locate : AppGlyph.locateOff,
                   active: _autoLocate,
                   onPressed: _saving
                       ? null
@@ -187,7 +179,7 @@ extension _NovelCatalogView on _NovelVolumeCatalogState {
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.sm),
             child: ErrorRetryView(
-              icon: Icons.error_outline,
+              icon: AppGlyph.errorOutline,
               message:
                   widget.errorMessage?.call(error) ?? novelErrorMessage(error),
               onRetry: () => unawaited(_loadDetail(volume.id)),
@@ -197,7 +189,7 @@ extension _NovelCatalogView on _NovelVolumeCatalogState {
       }
       return Center(
         child: detail == null
-            ? const ExpressiveLoadingIndicator()
+            ? const AppLoadingIndicator()
             : Text(l10n.novelReaderEmptyVolume),
       );
     }
@@ -225,6 +217,10 @@ extension _NovelCatalogView on _NovelVolumeCatalogState {
           isIllustrations || row.number == chapterCount - 1 && !hasIllustrations
           ? const Radius.circular(AppRadius.lg)
           : Radius.zero,
+    );
+    final rowRadius = AppRadius.resolve(
+      context,
+      isVolume ? AppRadius.lgR : panelRadius,
     );
     final title = isVolume
         ? volume.name
@@ -254,7 +250,7 @@ extension _NovelCatalogView on _NovelVolumeCatalogState {
     return Padding(
       padding: EdgeInsets.symmetric(vertical: isVolume ? AppSpacing.xs : 0),
       child: ClipRRect(
-        borderRadius: isVolume ? AppRadius.lgR : panelRadius,
+        borderRadius: rowRadius,
         child: ColoredBox(
           color: isVolume ? Colors.transparent : cs.surfaceContainerLow,
           child: Semantics(
@@ -267,11 +263,9 @@ extension _NovelCatalogView on _NovelVolumeCatalogState {
                   : isVolume
                   ? cs.surfaceContainerHigh
                   : cs.surfaceContainerLow,
-              borderRadius: isVolume
-                  ? AppRadius.lgR
-                  : selected
-                  ? AppRadius.mdR
-                  : panelRadius,
+              borderRadius: !isVolume && selected
+                  ? AppRadius.resolve(context, AppRadius.mdR)
+                  : rowRadius,
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: !available
@@ -301,15 +295,15 @@ extension _NovelCatalogView on _NovelVolumeCatalogState {
                     children: [
                       if (isVolume || isIllustrations)
                         Icon(
-                          isIllustrations
-                              ? Icons.collections_outlined
+                          (isIllustrations
+                              ? AppGlyph.collectionsOutlined
                               : widget.selectionMode
                               ? volume.isSelected
-                                    ? Icons.check_circle
-                                    : Icons.radio_button_unchecked
+                                    ? AppGlyph.checkCircleFilled
+                                    : AppGlyph.circle
                               : selected
-                              ? Icons.bookmark
-                              : Icons.menu_book_outlined,
+                              ? AppGlyph.chapterMarker
+                              : AppGlyph.novel),
                           size: AppIconSize.lg,
                           color: selected
                               ? cs.onSecondaryContainer
@@ -363,19 +357,20 @@ extension _NovelCatalogView on _NovelVolumeCatalogState {
                       if (isVolume && volume.isDownloaded) ...[
                         const SizedBox(width: AppSpacing.sm),
                         Icon(
-                          Icons.download_done,
+                          AppGlyph.checkCircle,
                           size: AppIconSize.sm,
-                          color: cs.primary,
+                          color:
+                              InkTheme.maybeOf(context)?.success ?? cs.primary,
                         ),
                       ],
                       if (!widget.selectionMode &&
                           (isVolume || isIllustrations))
                         Icon(
-                          isIllustrations
-                              ? Icons.chevron_right
+                          (isIllustrations
+                              ? AppGlyph.more
                               : _expanded.contains(volume.id)
-                              ? Icons.expand_less
-                              : Icons.expand_more,
+                              ? AppGlyph.collapse
+                              : AppGlyph.expand),
                           size: AppIconSize.lg,
                           color: cs.onSurfaceVariant,
                         ),

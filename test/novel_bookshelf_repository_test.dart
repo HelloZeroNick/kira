@@ -60,8 +60,7 @@ void main() {
   test(
     'three comic-compatible orderings reach existing novel endpoint and persist no token',
     () async {
-      final user = NovelTestUser()
-        ..copyToken = 'SECRET_COPY_TOKEN_NOT_FOR_PREFS';
+      final user = NovelTestUser()..copyToken = '20009';
       final adapter = NovelTestAdapter(
         (options, _) => novelJsonResponse({
           'list': [],
@@ -325,6 +324,28 @@ void main() {
       expect(api.calls.where((call) => call.$3 == 18).length, 2);
     },
   );
+
+  test('cache expiry follows the configured ttl callback', () async {
+    final api = _Api();
+    var ttl = const Duration(minutes: 30);
+    final repo = NovelBookshelfRepository(api: api, cacheTtl: () => ttl);
+    addTearDown(repo.dispose);
+    await repo.load();
+    final prefs = await SharedPreferences.getInstance();
+    final key = prefs.getKeys().single;
+    await AppStorage.cache.put(
+      key,
+      NovelShelfCache(
+        items: [_entry('aged')],
+        total: 1,
+        scope: api.cacheScope,
+        cacheTime: DateTime.now().subtract(const Duration(minutes: 20)),
+      ).toJson(),
+    );
+    expect((await repo.loadFromCache())?.items.single.book.name, 'aged');
+    ttl = const Duration(minutes: 15);
+    expect(await repo.loadFromCache(), isNull);
+  });
 
   test('expired cache and corrupt JSON safely fall back to API', () async {
     final api = _Api();

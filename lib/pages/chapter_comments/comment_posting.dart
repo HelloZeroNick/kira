@@ -66,14 +66,18 @@ extension _ChapterCommentPosting on _ChapterCommentsSheetState {
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final ink = InkTheme.maybeOf(context);
+    final detailColor = ink?.ink ?? cs.onErrorContainer;
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: cs.errorContainer.withValues(alpha: 0.55),
-        borderRadius: AppRadius.mdR,
-        border: Border.all(color: cs.error.withValues(alpha: 0.35)),
+        borderRadius: AppRadius.resolve(context, AppRadius.mdR),
+        border: Border.all(
+          color: ink?.border ?? cs.error.withValues(alpha: 0.35),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -81,7 +85,7 @@ extension _ChapterCommentPosting on _ChapterCommentsSheetState {
         children: [
           Row(
             children: [
-              Icon(Icons.error_outline, size: 18, color: cs.error),
+              Icon(AppGlyph.errorOutline, size: 18, color: cs.error),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -94,8 +98,10 @@ extension _ChapterCommentPosting on _ChapterCommentsSheetState {
               ),
               TextButton.icon(
                 onPressed: onCopy,
-                style: TextButton.styleFrom(foregroundColor: cs.error),
-                icon: const Icon(Icons.copy, size: 16),
+                style: TextButton.styleFrom(
+                  foregroundColor: ink?.ink ?? cs.error,
+                ),
+                icon: const Icon(AppGlyph.copyText, size: 16),
                 label: Text(l10n.chapterCommentsCopyLog),
               ),
             ],
@@ -104,7 +110,7 @@ extension _ChapterCommentPosting on _ChapterCommentsSheetState {
           Text(
             message,
             style: tt.bodySmall?.copyWith(
-              color: cs.onErrorContainer,
+              color: detailColor,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -115,7 +121,7 @@ extension _ChapterCommentPosting on _ChapterCommentsSheetState {
               child: SelectableText(
                 log,
                 style: tt.bodySmall?.copyWith(
-                  color: cs.onErrorContainer.withValues(alpha: 0.9),
+                  color: detailColor.withValues(alpha: 0.9),
                   fontFamily: 'monospace',
                   height: 1.35,
                 ),
@@ -129,14 +135,7 @@ extension _ChapterCommentPosting on _ChapterCommentsSheetState {
 
   Future<void> _showPostCommentDialog() async {
     final l10n = AppLocalizations.of(context)!;
-    if (!_user.isLoggedIn) {
-      showToast(
-        context,
-        l10n.chapterCommentsLoginRequiredToPost,
-        isError: true,
-      );
-      return;
-    }
+    if (!checkCommentLogin(context, l10n, _user.isLoggedIn)) return;
 
     var submitting = false;
     String? errorText;
@@ -148,8 +147,7 @@ extension _ChapterCommentPosting on _ChapterCommentsSheetState {
       TextEditingController controller,
     ) async {
       final content = controller.text.trim();
-      final length = CommentText.lengthOf(content);
-      if (length < CommentText.minLength || length > CommentText.maxLength) {
+      if (!CommentText.isValid(content)) {
         setLocal(() {
           errorText = l10n.chapterCommentsLengthRange;
           errorLog = 'ValidationError: ${l10n.chapterCommentsLengthRange}';
@@ -181,89 +179,29 @@ extension _ChapterCommentPosting on _ChapterCommentsSheetState {
       }
     }
 
-    // 控制器交给 TextControllerScope 托管：弹窗退出动画期间子树仍会重建，
-    // 提前 dispose 会命中 “used after being disposed” 断言。
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return TextControllerScope(
-          builder: (dialogContext, controller) {
-            return StatefulBuilder(
-              builder: (dialogContext, setLocal) {
-                final length = CommentText.lengthOf(controller.text);
-                final canSubmit =
-                    !submitting &&
-                    length >= CommentText.minLength &&
-                    length <= CommentText.maxLength;
-                return AlertDialog(
-                  title: Text(l10n.chapterCommentsPostTitle),
-                  content: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        TextField(
-                          controller: controller,
-                          autofocus: true,
-                          enabled: !submitting,
-                          minLines: 3,
-                          maxLines: 6,
-                          maxLength: CommentText.maxLength,
-                          inputFormatters: [
-                            LengthLimitingTextInputFormatter(200),
-                          ],
-                          textInputAction: TextInputAction.newline,
-                          decoration: InputDecoration(
-                            hintText: l10n.chapterCommentsPostHint,
-                            helperText: l10n.chapterCommentsLengthHelper,
-                            errorText: errorText,
-                            border: const OutlineInputBorder(),
-                          ),
-                          onChanged: (_) => setLocal(() {
-                            errorText = null;
-                            errorLog = null;
-                          }),
-                        ),
-                        if (errorText != null && errorLog != null) ...[
-                          const SizedBox(height: AppSpacing.md),
-                          _buildPostCommentErrorPanel(
-                            dialogContext,
-                            message: errorText!,
-                            log: errorLog!,
-                            onCopy: () async {
-                              await Clipboard.setData(
-                                ClipboardData(text: errorLog!),
-                              );
-                              if (!mounted) return;
-                              showToast(context, l10n.chapterCommentsLogCopied);
-                            },
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: submitting
-                          ? null
-                          : () => Navigator.of(dialogContext).pop(),
-                      child: Text(l10n.cancelButton),
-                    ),
-                    FilledButton(
-                      onPressed: canSubmit
-                          ? () => submit(dialogContext, setLocal, controller)
-                          : null,
-                      child: submitting
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Text(l10n.chapterCommentsPublish),
-                    ),
-                  ],
-                );
-              },
-            );
+    await showCommentPostDialog(
+      context,
+      title: l10n.chapterCommentsPostTitle,
+      hintText: l10n.chapterCommentsPostHint,
+      submitLabel: l10n.chapterCommentsPublish,
+      readState: () => (submitting: submitting, errorText: errorText),
+      clearError: () {
+        errorText = null;
+        errorLog = null;
+      },
+      onSubmit: submit,
+      errorPanelBuilder: (dialogContext) {
+        final message = errorText;
+        final log = errorLog;
+        if (message == null || log == null) return null;
+        return _buildPostCommentErrorPanel(
+          dialogContext,
+          message: message,
+          log: log,
+          onCopy: () async {
+            await Clipboard.setData(ClipboardData(text: errorLog!));
+            if (!mounted) return;
+            showToast(context, l10n.chapterCommentsLogCopied);
           },
         );
       },
@@ -301,58 +239,50 @@ extension _ChapterCommentPosting on _ChapterCommentsSheetState {
   }
 
   Future<void> _showCommentSettings() async {
-    await showAppSheet<void>(
-      context,
-      title: AppLocalizations.of(context)!.commentSettingsTitle,
-      avoidKeyboard: true,
-      child: ExcludeSemantics(
-        child: CommentSettingsPanel(
-          useCompactLayout: _useCompactLayout,
-          showUserAvatar: _showUserAvatar,
-          showUserName: _showUserName,
-          showCommentTime: _showCommentTime,
-          commentFontScale: _commentFontScale,
-          commentPreload: _user.commentPreload,
-          commentInitialPages: _user.commentInitialPages,
-          onLayoutChanged: (compact) {
-            if (!mounted) return;
-            _setState(() => _useCompactLayout = compact);
-            _user.setCommentCompactLayout(compact);
-          },
-          onShowAvatarChanged: (enabled) {
-            if (!mounted) return;
-            _setState(() => _showUserAvatar = enabled);
-            _user.setCommentShowAvatar(enabled);
-          },
-          onShowUserNameChanged: (enabled) {
-            if (!mounted) return;
-            _setState(() => _showUserName = enabled);
-            _user.setCommentShowUserName(enabled);
-          },
-          onShowCommentTimeChanged: (enabled) {
-            if (!mounted) return;
-            _setState(() => _showCommentTime = enabled);
-            _user.setCommentShowTime(enabled);
-          },
-          onFontScaleChanged: (scale) {
-            if (!mounted) return;
-            _setState(() => _commentFontScale = scale);
-            _user.setCommentFontScale(scale);
-          },
-          onPreloadChanged: (enabled) {
-            _user.setCommentPreload(enabled);
-            if (!enabled &&
-                _aiSettings.autoSummaryTiming ==
-                    AiAutoSummaryTiming.afterPreload) {
-              _aiSettings.setAutoSummaryTiming(AiAutoSummaryTiming.onOpen);
-            }
-          },
-          onInitialPagesChanged: (pages) {
-            _user.setCommentInitialPages(pages);
-          },
-        ),
-      ),
-    );
+    await CommentSettingsPanel(
+      useCompactLayout: _useCompactLayout,
+      showUserAvatar: _showUserAvatar,
+      showUserName: _showUserName,
+      showCommentTime: _showCommentTime,
+      commentFontScale: _commentFontScale,
+      commentPreload: _user.commentPreload,
+      commentInitialPages: _user.commentInitialPages,
+      onLayoutChanged: (compact) {
+        if (!mounted) return;
+        _setState(() => _useCompactLayout = compact);
+        _user.setCommentCompactLayout(compact);
+      },
+      onShowAvatarChanged: (enabled) {
+        if (!mounted) return;
+        _setState(() => _showUserAvatar = enabled);
+        _user.setCommentShowAvatar(enabled);
+      },
+      onShowUserNameChanged: (enabled) {
+        if (!mounted) return;
+        _setState(() => _showUserName = enabled);
+        _user.setCommentShowUserName(enabled);
+      },
+      onShowCommentTimeChanged: (enabled) {
+        if (!mounted) return;
+        _setState(() => _showCommentTime = enabled);
+        _user.setCommentShowTime(enabled);
+      },
+      onFontScaleChanged: (scale) {
+        if (!mounted) return;
+        _setState(() => _commentFontScale = scale);
+        _user.setCommentFontScale(scale);
+      },
+      onPreloadChanged: (enabled) {
+        _user.setCommentPreload(enabled);
+        if (!enabled &&
+            _aiSettings.autoSummaryTiming == AiAutoSummaryTiming.afterPreload) {
+          _aiSettings.setAutoSummaryTiming(AiAutoSummaryTiming.onOpen);
+        }
+      },
+      onInitialPagesChanged: (pages) {
+        _user.setCommentInitialPages(pages);
+      },
+    ).show(context, excludeSemantics: true);
     if (!mounted) return;
     // 编辑屏蔽词/屏蔽用户后，重新过滤已加载的评论。
     _setState(_rebuildGroupedEntries);

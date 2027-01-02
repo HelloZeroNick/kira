@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material3_expressive_loading_indicator/material3_expressive_loading_indicator.dart';
 
 import '../api/novel/novel_api.dart' show novelErrorMessage;
 import '../l10n/app_localizations.dart';
@@ -11,10 +10,12 @@ import '../models/novel_reading_progress.dart';
 import '../providers/epub_providers.dart';
 import '../providers/novel_providers.dart';
 import '../repositories/epub_library.dart';
-import '../routing/app_router.dart';
+import '../routing/route_contracts.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_icon_sizes.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../theme/ink_theme.dart';
 import '../utils/app_logger.dart';
 import '../utils/group_bookmarks.dart';
 import '../utils/novel_bookmark_store.dart';
@@ -23,6 +24,7 @@ import '../utils/novel_reading_store.dart';
 import '../utils/screen_layout.dart';
 import '../utils/time_format.dart';
 import '../utils/toast.dart';
+import '../widgets/app_loading_indicator.dart';
 import '../widgets/bookmark_group_header.dart';
 import '../widgets/epub_cover.dart';
 import '../widgets/error_retry_view.dart';
@@ -235,6 +237,7 @@ class NovelBookmarksPageState extends ConsumerState<NovelBookmarksPage>
             child: Text(l10n.cancelButton),
           ),
           FilledButton(
+            style: InkTheme.maybeOf(ctx)?.dangerButtonStyle,
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(l10n.cacheClearButton),
           ),
@@ -249,46 +252,25 @@ class NovelBookmarksPageState extends ConsumerState<NovelBookmarksPage>
     List<NovelBookmarkGroup> removedGroups = const [],
   }) {
     final l10n = AppLocalizations.of(context)!;
-    final style = TextButton.styleFrom(
-      foregroundColor: Theme.of(context).colorScheme.onInverseSurface,
+    final snackBar = bookmarkUndoSnackBar(
+      context,
+      message: removed.length <= 1
+          ? l10n.bookmarkDeleted
+          : l10n.bookmarksGroupDeleted(removed.length),
+      onUndo: () {
+        _messenger?.hideCurrentSnackBar();
+        unawaited(
+          _update(() async {
+            await _store.restoreAll(removed, groups: removedGroups);
+            return const [];
+          }, undo: true),
+        );
+      },
+      onClose: () => _messenger?.hideCurrentSnackBar(),
     );
     _messenger
       ?..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.fixed,
-          duration: const Duration(seconds: 5),
-          content: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  removed.length <= 1
-                      ? l10n.bookmarkDeleted
-                      : l10n.bookmarksGroupDeleted(removed.length),
-                ),
-              ),
-              TextButton(
-                style: style,
-                onPressed: () {
-                  _messenger?.hideCurrentSnackBar();
-                  unawaited(
-                    _update(() async {
-                      await _store.restoreAll(removed, groups: removedGroups);
-                      return const [];
-                    }, undo: true),
-                  );
-                },
-                child: Text(l10n.bookmarkUndo),
-              ),
-              TextButton(
-                style: style,
-                onPressed: () => _messenger?.hideCurrentSnackBar(),
-                child: Text(l10n.closeButton),
-              ),
-            ],
-          ),
-        ),
-      );
+      ..showSnackBar(snackBar);
   }
 
   Future<void> _open(NovelBookmark bookmark) async {
@@ -464,7 +446,7 @@ class NovelBookmarksPageState extends ConsumerState<NovelBookmarksPage>
       ],
     );
 
-    if (_loading) return const Center(child: ExpressiveLoadingIndicator());
+    if (_loading) return const Center(child: AppLoadingIndicator());
     return RefreshIndicator(
       onRefresh: () => _load(refresh: true),
       child: CustomScrollView(
@@ -489,7 +471,7 @@ class NovelBookmarksPageState extends ConsumerState<NovelBookmarksPage>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        searching ? Icons.search_off : Icons.bookmark_border,
+                        (searching ? AppGlyph.noResults : AppGlyph.bookmarks),
                         size: AppIconSize.display,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -612,7 +594,8 @@ class _NovelBookmarkGroupCard extends StatelessWidget {
     return (percent > 99.99 ? 99.99 : percent).toStringAsFixed(2);
   }
 
-  Widget _dismissible({
+  Widget _dismissible(
+    BuildContext context, {
     required String id,
     required Widget child,
     required Future<void> Function() remove,
@@ -624,7 +607,7 @@ class _NovelBookmarkGroupCard extends StatelessWidget {
       alignment: Alignment.centerRight,
       padding: const EdgeInsets.only(right: AppSpacing.xl),
       color: cs.errorContainer,
-      child: Icon(Icons.delete_outline, color: cs.onErrorContainer),
+      child: Icon(AppGlyph.delete, color: cs.onErrorContainer),
     ),
     // 等待落盘后由 store 通知移除条目；失败时保留，不留下已滑走的假删除。
     confirmDismiss: (_) async {
@@ -678,6 +661,7 @@ class _NovelBookmarkGroupCard extends StatelessWidget {
             ),
             for (final bookmark in bookmarks)
               _dismissible(
+                context,
                 id: 'novel_bookmark_${bookmark.id}',
                 cs: cs,
                 remove: () => onRemove(bookmark),
@@ -689,7 +673,7 @@ class _NovelBookmarkGroupCard extends StatelessWidget {
                   horizontalTitleGap: AppSpacing.sm,
                   minLeadingWidth: AppIconSize.sm,
                   leading: Icon(
-                    Icons.bookmark,
+                    AppGlyph.chapterMarker,
                     size: AppIconSize.sm,
                     color: cs.primary,
                   ),
@@ -717,10 +701,7 @@ class _NovelBookmarkGroupCard extends StatelessWidget {
                   ),
                   onTap: () => onOpen(bookmark),
                   // 与漫画书签条目一致：尾部只放导航箭头，删除走左滑。
-                  trailing: Icon(
-                    Icons.chevron_right,
-                    color: cs.onSurfaceVariant,
-                  ),
+                  trailing: Icon(AppGlyph.more, color: cs.onSurfaceVariant),
                 ),
               ),
           ],

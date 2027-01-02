@@ -90,6 +90,14 @@ hdc hilog                             # 查看设备日志（-x 非阻塞扫一�
 run / install / hilog / clean），`.vscode/launch.json` 里有 `Debug - OHOS` 与 `Profile - OHOS`
 调试配置，需要先填设备 ID。
 
+## 应用图标
+
+应用内「我的 → 外观 → 应用图标」通过 `io.github.caolib.kira/app_icon` 通道切换，鸿蒙由
+`KiraAppIconChannel` 调用 `bundleManager.setAlternateIcon` 实现。备选图标在
+`ohos/AppScope/app.json5` 的 `alternateIcons` 中声明，顺序必须与
+`ThemeSettings.appLogoPaths` 一致（下标 0 为默认图标）。鸿蒙桌面图标须为不透明方形 PNG，
+透明圆角会导致显示不符合规范，需将边角补为纯白背景。
+
 ## 通知中心
 
 应用内「检查更新」指向 `HelloZeroNick/kira` 的 Release；「通知中心」仍走上游

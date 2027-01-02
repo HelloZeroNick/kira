@@ -1,12 +1,62 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kira/pages/comic_detail/reading_actions.dart';
+import 'package:kira/theme/app_glyph.dart';
+import 'package:kira/theme/ink_theme.dart';
 
 import '../../test_helpers.dart';
 
 void main() {
   setUp(setupSecureCredentialStoreForTest);
   tearDown(teardownSecureCredentialStoreForTest);
+
+  testWidgets('墨线续读、下一话和回顶都沿用首页纸面、描边和硬影', (tester) async {
+    for (final base in [ThemeData.light(), ThemeData.dark()]) {
+      final theme = InkTheme.apply(base);
+      final ink = theme.extension<InkTheme>()!;
+      await tester.pumpWidget(
+        wrapWithApp(
+          ComicDetailReadingActions(
+            continueLabel: '第12话',
+            onContinue: () {},
+            nextLabel: '第13话',
+            onNext: () {},
+            onBackToTop: () {},
+          ),
+          theme: theme,
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final name in ['continue', 'next', 'back_to_top']) {
+        final button = find.byKey(ValueKey('comic_${name}_action'));
+        final surface = tester.widget<Material>(
+          find.descendant(of: button, matching: find.byType(Material)),
+        );
+        expect(surface.color, ink.paper);
+        expect(
+          surface.shape,
+          RoundedRectangleBorder(side: BorderSide(color: ink.border, width: 2)),
+        );
+        final frame = tester.widget<DecoratedBox>(
+          find.ancestor(of: button, matching: find.byType(DecoratedBox)).first,
+        );
+        expect((frame.decoration as BoxDecoration).boxShadow, [
+          BoxShadow(color: ink.shadow, offset: const Offset(3, 3)),
+        ]);
+        final icon = find.descendant(of: button, matching: find.byType(Icon));
+        expect(IconTheme.of(tester.element(icon)).color, ink.ink);
+      }
+      for (final label in ['第12话', '第13话']) {
+        final style = tester
+            .renderObject<RenderParagraph>(find.text(label))
+            .text
+            .style!;
+        expect(style.color, ink.ink);
+        expect(style.fontWeight, FontWeight.w900);
+      }
+    }
+  });
 
   Future<void> pumpActions(
     WidgetTester tester, {
@@ -55,15 +105,14 @@ void main() {
         find.byKey(const ValueKey('comic_back_to_top_action')),
       );
       final row = tester.getRect(find.byType(ComicDetailReadingActions));
-      expect(backToTop.center.dy, closeTo(continuing.center.dy, 0.01));
+      expect(backToTop.bottom, lessThanOrEqualTo(continuing.top));
+      expect(backToTop.right, closeTo(continuing.right, 0.01));
       expect(next.center.dy, closeTo(continuing.center.dy, 0.01));
-      expect(backToTop.right, lessThan(next.left));
       expect(next.right, lessThan(continuing.left));
-      expect(backToTop.left, closeTo(row.left, 0.01));
       expect(continuing.right, closeTo(row.right, 0.01));
       for (final (key, icon) in [
-        (const ValueKey('comic_next_action'), Icons.skip_next),
-        (const ValueKey('comic_continue_action'), Icons.play_arrow),
+        (const ValueKey('comic_next_action'), AppGlyph.next),
+        (const ValueKey('comic_continue_action'), AppGlyph.play),
       ]) {
         final actionFinder = find.byKey(key);
         final buttonRect = tester.getRect(actionFinder);
@@ -110,15 +159,21 @@ void main() {
     final continuing = tester.widget<FloatingActionButton>(
       find.byKey(const ValueKey('comic_continue_action')),
     );
-    final backToTop = tester.widget<FloatingActionButton>(
+    final backToTop = tester.widget<FilledButton>(
       find.byKey(const ValueKey('comic_back_to_top_action')),
     );
     expect(next.backgroundColor, cs.primaryContainer);
     expect(next.foregroundColor, cs.onPrimaryContainer);
-    for (final secondary in [continuing, backToTop]) {
-      expect(secondary.backgroundColor, cs.secondaryContainer);
-      expect(secondary.foregroundColor, cs.onSecondaryContainer);
-    }
+    expect(continuing.backgroundColor, cs.secondaryContainer);
+    expect(continuing.foregroundColor, cs.onSecondaryContainer);
+    expect(
+      backToTop.style?.backgroundColor?.resolve(const <WidgetState>{}),
+      cs.secondaryContainer,
+    );
+    expect(
+      backToTop.style?.foregroundColor?.resolve(const <WidgetState>{}),
+      cs.onSecondaryContainer,
+    );
   });
 
   testWidgets('没有下一话时继续阅读使用主色', (tester) async {
@@ -151,7 +206,7 @@ void main() {
     final backToTop = find.byTooltip('回到顶部');
     expect(calls, ['continue', 'next', 'back_to_top']);
     expect(tester.getSize(backToTop).shortestSide, greaterThanOrEqualTo(48));
-    expect(find.byIcon(Icons.vertical_align_top), findsOneWidget);
+    expect(find.byIcon(AppGlyph.ascending), findsOneWidget);
   });
 
   testWidgets('回顶的显隐不改变右侧阅读按钮的位置', (tester) async {
@@ -180,11 +235,9 @@ void main() {
     );
     expect(find.byKey(const ValueKey('comic_continue_action')), findsNothing);
     expect(find.byKey(const ValueKey('comic_next_action')), findsNothing);
-    final backToTop = find.byType(FloatingActionButton);
+    final backToTop = find.byKey(const ValueKey('comic_back_to_top_action'));
     expect(backToTop, findsOneWidget);
-    expect(
-      tester.getTopLeft(backToTop).dx,
-      tester.getTopLeft(find.byType(ComicDetailReadingActions)).dx,
-    );
+    expect(tester.widget<FilledButton>(backToTop), isNotNull);
+    expect(tester.getSize(backToTop), const Size.square(52));
   });
 }

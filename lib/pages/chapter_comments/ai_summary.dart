@@ -412,7 +412,7 @@ extension _ChapterAiSummary on _ChapterCommentsSheetState {
               ),
               const SizedBox(width: 2),
               Icon(
-                Icons.keyboard_arrow_up,
+                AppGlyph.collapse,
                 size: 14,
                 color: canSwitch ? cs.primary : cs.onSurfaceVariant,
               ),
@@ -430,10 +430,11 @@ extension _ChapterAiSummary on _ChapterCommentsSheetState {
   }) {
     final isError = _summaryError != null;
     final isComplete = !_summarizing && !isError && hasContent;
-    if (_summarizing) return Colors.amber;
+    final ink = InkTheme.maybeOf(context);
+    if (_summarizing) return ink?.info ?? Colors.amber;
     if (isError) return cs.error;
-    if (isComplete) return cs.primary;
-    if (hasReasoning) return cs.tertiary;
+    if (isComplete) return ink?.success ?? cs.primary;
+    if (hasReasoning) return ink?.info ?? cs.tertiary;
     return cs.outlineVariant;
   }
 
@@ -514,7 +515,10 @@ extension _ChapterAiSummary on _ChapterCommentsSheetState {
                           dense: true,
                           selected: selected,
                           shape: RoundedRectangleBorder(
-                            borderRadius: AppRadius.mdR,
+                            borderRadius: AppRadius.resolve(
+                              context,
+                              AppRadius.mdR,
+                            ),
                           ),
                           title: Text(
                             choice.model,
@@ -522,7 +526,7 @@ extension _ChapterAiSummary on _ChapterCommentsSheetState {
                             overflow: TextOverflow.ellipsis,
                           ),
                           trailing: selected
-                              ? Icon(Icons.check, color: cs.primary)
+                              ? Icon(AppGlyph.check, color: cs.primary)
                               : null,
                           onTap: () async {
                             await _aiSettings.setActiveModel(

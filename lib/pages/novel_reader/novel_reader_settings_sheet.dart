@@ -8,10 +8,12 @@ import '../../l10n/app_localizations.dart';
 import '../../models/novel_dialogue_style.dart';
 import '../../models/novel_reader_settings.dart';
 import '../../models/novel_reader_status_settings.dart';
+import '../../theme/app_glyph.dart';
 import '../../theme/app_icon_sizes.dart';
 import '../../theme/app_radius.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_status_colors.dart';
+import '../../theme/ink_theme.dart';
 import '../../theme/novel_reader_theme.dart';
 import '../../utils/app_logger.dart';
 import '../../utils/app_platform.dart';
@@ -138,6 +140,7 @@ class _NovelReaderSettingsSheetState extends State<NovelReaderSettingsSheet> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final tt = Theme.of(context).textTheme;
+    final ink = InkTheme.maybeOf(context);
     final original = widget.showEpubLayout && _settings.epubOriginalLayout;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(
@@ -165,17 +168,17 @@ class _NovelReaderSettingsSheetState extends State<NovelReaderSettingsSheet> {
           ],
           if (!original) ...[
             SegmentedButton<NovelReaderMode>(
-              showSelectedIcon: false,
+              showSelectedIcon: ink != null,
               key: const ValueKey('novel-reader-mode'),
               segments: [
                 ButtonSegment(
                   value: NovelReaderMode.scroll,
-                  icon: const Icon(Icons.view_day),
+                  icon: const Icon(AppGlyph.viewAgendaOutlined),
                   label: Text(l10n.readerScrollMode),
                 ),
                 ButtonSegment(
                   value: NovelReaderMode.paged,
-                  icon: const Icon(Icons.auto_stories),
+                  icon: const Icon(AppGlyph.openBook),
                   label: Text(l10n.readerPageMode),
                 ),
               ],
@@ -188,11 +191,11 @@ class _NovelReaderSettingsSheetState extends State<NovelReaderSettingsSheet> {
               child: ListTile(
                 key: const ValueKey('novel-theme-settings-entry'),
                 contentPadding: EdgeInsets.zero,
-                leading: _cardIcon(Icons.palette_outlined),
+                leading: _cardIcon(AppGlyph.appearance),
                 minLeadingWidth: AppIconSize.lg,
                 horizontalTitleGap: AppSpacing.sm,
                 title: Text(l10n.novelReaderTheme),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: const Icon(AppGlyph.more),
                 onTap: _openThemeSettings,
               ),
             ),
@@ -202,11 +205,11 @@ class _NovelReaderSettingsSheetState extends State<NovelReaderSettingsSheet> {
                 child: ListTile(
                   key: const ValueKey('novel-tts-settings-entry'),
                   contentPadding: EdgeInsets.zero,
-                  leading: _cardIcon(Icons.headphones_outlined),
+                  leading: _cardIcon(AppGlyph.headphones),
                   minLeadingWidth: AppIconSize.lg,
                   horizontalTitleGap: AppSpacing.sm,
                   title: Text(l10n.novelTtsSettings),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: const Icon(AppGlyph.more),
                   onTap: () => unawaited(widget.onOpenTtsSettings!()),
                 ),
               ),
@@ -216,7 +219,7 @@ class _NovelReaderSettingsSheetState extends State<NovelReaderSettingsSheet> {
               key: const ValueKey('novel-typography-card'),
               title: l10n.novelReaderTypography,
               titleStyle: tt.bodyLarge,
-              icon: Icons.text_fields_outlined,
+              icon: AppGlyph.textFields,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -224,49 +227,35 @@ class _NovelReaderSettingsSheetState extends State<NovelReaderSettingsSheet> {
                     padding: const EdgeInsets.symmetric(
                       vertical: AppSpacing.sm,
                     ),
-                    child: Row(
+                    child: _NovelSelectRow(
                       key: const ValueKey('novel-font-family'),
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10n.novelReaderFontFamily,
-                            style: tt.bodyMedium,
+                      label: l10n.novelReaderFontFamily,
+                      select: SelectTile<String>(
+                        value: _settings.fontFamily,
+                        menuMaxCharacters: ink == null ? null : 12,
+                        items: [
+                          SelectItem('', l10n.novelReaderFontFollowApp),
+                          SelectItem(
+                            FontManager.defaultFontId,
+                            l10n.appearanceSystemDefault,
                           ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Flexible(
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: SelectTile<String>(
-                              value: _settings.fontFamily,
-                              items: [
-                                SelectItem('', l10n.novelReaderFontFollowApp),
-                                SelectItem(
-                                  FontManager.defaultFontId,
-                                  l10n.appearanceSystemDefault,
-                                ),
-                                for (final font in _fonts)
-                                  SelectItem(font, font),
-                                if (_settings.fontFamily.isNotEmpty &&
-                                    _settings.fontFamily !=
-                                        FontManager.defaultFontId &&
-                                    !_fonts.contains(_settings.fontFamily))
-                                  SelectItem(
-                                    _settings.fontFamily,
-                                    _loadingFonts
-                                        ? _settings.fontFamily
-                                        : l10n.novelReaderFontUnavailable(
-                                            _settings.fontFamily,
-                                          ),
-                                  ),
-                              ],
-                              onChanged: (value) => _change(
-                                _settings.copyWith(fontFamily: value),
-                              ),
+                          for (final font in _fonts) SelectItem(font, font),
+                          if (_settings.fontFamily.isNotEmpty &&
+                              _settings.fontFamily !=
+                                  FontManager.defaultFontId &&
+                              !_fonts.contains(_settings.fontFamily))
+                            SelectItem(
+                              _settings.fontFamily,
+                              _loadingFonts
+                                  ? _settings.fontFamily
+                                  : l10n.novelReaderFontUnavailable(
+                                      _settings.fontFamily,
+                                    ),
                             ),
-                          ),
-                        ),
-                      ],
+                        ],
+                        onChanged: (value) =>
+                            _change(_settings.copyWith(fontFamily: value)),
+                      ),
                     ),
                   ),
                   _slider(
@@ -339,7 +328,7 @@ class _NovelReaderSettingsSheetState extends State<NovelReaderSettingsSheet> {
               children: [
                 CollapsibleSwitchTile(
                   title: l10n.novelReaderFocusMode,
-                  leading: _cardIcon(Icons.center_focus_strong_outlined),
+                  leading: _cardIcon(AppGlyph.readingFocus),
                   switchKey: const ValueKey('novel-focus-mode'),
                   expandKey: const ValueKey('novel-focus-details-toggle'),
                   adaptive: true,
@@ -421,7 +410,7 @@ class _NovelReaderSettingsSheetState extends State<NovelReaderSettingsSheet> {
               key: const ValueKey('novel-page-turn-settings'),
               title: l10n.readerPageSection,
               titleStyle: tt.bodyLarge,
-              icon: Icons.auto_stories_outlined,
+              icon: AppGlyph.openBook,
               child: Column(
                 children: [
                   if (AppPlatform.supportsReaderVolumeKeys)
@@ -462,7 +451,7 @@ class _NovelReaderSettingsSheetState extends State<NovelReaderSettingsSheet> {
               child: SwitchListTile.adaptive(
                 key: const ValueKey('novel-keep-screen-on'),
                 contentPadding: EdgeInsets.zero,
-                secondary: _cardIcon(Icons.lightbulb_outline),
+                secondary: _cardIcon(AppGlyph.lightbulbOutline),
                 title: Text(l10n.novelReaderKeepScreenOn),
                 value: _settings.keepScreenOn,
                 onChanged: (value) =>
@@ -473,7 +462,7 @@ class _NovelReaderSettingsSheetState extends State<NovelReaderSettingsSheet> {
           const SizedBox(height: AppSpacing.sm),
           ReaderStatusSettingsSection(
             prefs: NovelReaderStatusSettings(),
-            leading: _cardIcon(Icons.widgets_outlined),
+            leading: _cardIcon(AppGlyph.dashboardOutlined),
             onChanged: () => widget.onChanged(_settings),
           ),
         ],
@@ -481,11 +470,23 @@ class _NovelReaderSettingsSheetState extends State<NovelReaderSettingsSheet> {
     );
   }
 
-  Widget _cardIcon(IconData icon) => Icon(
-    icon,
-    size: AppIconSize.lg,
-    color: Theme.of(context).colorScheme.primary,
-  );
+  Widget _cardIcon(IconData icon) {
+    final ink = InkTheme.maybeOf(context);
+    if (ink == null) {
+      return Icon(
+        icon,
+        size: AppIconSize.lg,
+        color: Theme.of(context).colorScheme.primary,
+      );
+    }
+    return ColoredBox(
+      color: ink.solid,
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.xs),
+        child: Icon(icon, size: AppIconSize.lg, color: ink.onSolid),
+      ),
+    );
+  }
 
   /// 专注模式比例按百分比展示（0.25 → 25%）。
   static String _focusPercent(double value) => '${(value * 100).round()}%';
@@ -525,6 +526,65 @@ class _NovelReaderSettingsSheetState extends State<NovelReaderSettingsSheet> {
       ],
     );
   }
+}
+
+/// 字体与配色选择共用。窄屏大字时上下排列，给当前选项留足四个汉字。
+class _NovelSelectRow extends StatelessWidget {
+  const _NovelSelectRow({super.key, required this.label, required this.select});
+
+  final String label;
+  final Widget select;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodyMedium;
+    final title = Text(label, style: style);
+    final control = Align(alignment: Alignment.centerRight, child: select);
+    final row = Row(
+      children: [
+        Expanded(child: title),
+        const SizedBox(width: AppSpacing.sm),
+        Flexible(child: control),
+      ],
+    );
+    if (InkTheme.maybeOf(context) == null) return row;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final em = MediaQuery.textScalerOf(
+          context,
+        ).scale(style?.fontSize ?? 14);
+        // 触发器的左右留白、箭头和间隔共 56dp。
+        if ((constraints.maxWidth - AppSpacing.sm) / 2 >= 4 * em + 56) {
+          return row;
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            title,
+            const SizedBox(height: AppSpacing.xs),
+            control,
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// 墨线只改变预览和取色样本的外框，填充始终来自实际阅读配色。
+BoxDecoration _sampleDecoration(
+  BuildContext context,
+  Color color,
+  BorderRadius radius,
+) {
+  final ink = InkTheme.maybeOf(context);
+  return BoxDecoration(
+    color: color,
+    borderRadius: ink == null ? radius : BorderRadius.zero,
+    border: Border.all(
+      color: ink?.border ?? Theme.of(context).colorScheme.outlineVariant,
+      width: ink == null ? 1 : 1.5,
+    ),
+  );
 }
 
 /// 自定义方案编辑对话框：名称 + 背景/文字色 + 实时预览。
@@ -577,8 +637,7 @@ class _ThemeEditDialogState extends State<_ThemeEditDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
+    final tt = InkTheme.originalOf(context).textTheme;
     final sentence = _previewSentence;
     final previewText = sentence == null
         ? l10n.novelReaderPreviewText
@@ -622,10 +681,10 @@ class _ThemeEditDialogState extends State<_ThemeEditDialog> {
               Container(
                 key: const ValueKey('novel-theme-edit-preview'),
                 padding: const EdgeInsets.all(AppSpacing.lg),
-                decoration: BoxDecoration(
-                  color: _background,
-                  borderRadius: AppRadius.mdR,
-                  border: Border.all(color: cs.outlineVariant),
+                decoration: _sampleDecoration(
+                  context,
+                  _background,
+                  AppRadius.mdR,
                 ),
                 child: Text(
                   previewText,
@@ -686,6 +745,7 @@ class _ColorField extends StatelessWidget {
 
   Future<void> _pick(BuildContext context) async {
     var selected = color;
+    final radius = InkTheme.maybeOf(context) == null ? AppRadius.md : 0.0;
     final didSelect =
         await ColorPicker(
           color: color,
@@ -700,16 +760,21 @@ class _ColorField extends StatelessWidget {
           },
           enableShadesSelection: false,
           showColorCode: true,
+          selectedColorIcon: AppGlyph.check,
+          copyPasteBehavior: const ColorPickerCopyPasteBehavior(
+            copyIcon: AppGlyph.copyText,
+          ),
           colorCodeHasColor: true,
           showEditIconButton: true,
+          editIcon: AppGlyph.editOutlined,
           wheelDiameter: (MediaQuery.sizeOf(context).width - AppSpacing.lg * 4)
               .clamp(120.0, 220.0)
               .toDouble(),
           wheelWidth: AppSpacing.xl,
-          wheelSquareBorderRadius: AppRadius.md,
+          wheelSquareBorderRadius: radius,
           wheelHasBorder: true,
           heading: Text(label),
-          borderRadius: AppRadius.md,
+          borderRadius: radius,
         ).showPickerDialog(
           context,
           constraints: const BoxConstraints(maxWidth: 460),
@@ -720,18 +785,13 @@ class _ColorField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Container(
         width: 32,
         height: 32,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: AppRadius.smR,
-          border: Border.all(color: cs.outlineVariant),
-        ),
+        decoration: _sampleDecoration(context, color, AppRadius.smR),
       ),
       title: Text(label, style: tt.bodyMedium),
       subtitle: Text(

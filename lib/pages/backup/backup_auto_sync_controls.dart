@@ -3,9 +3,11 @@ import 'package:flutter/services.dart';
 
 import '../../backup/backup_auto_sync_config.dart';
 import '../../l10n/app_localizations.dart';
+import '../../theme/app_glyph.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_status_colors.dart';
 import '../../theme/app_typography.dart';
+import '../../theme/ink_theme.dart';
 import '../../utils/dialog_width.dart';
 import '../../widgets/setting_search_target.dart';
 import '../../widgets/setting_tile_group.dart';
@@ -47,7 +49,7 @@ class BackupAutoSyncControls extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final warningColor = AppStatusColors.warning(cs);
+    final warningColor = AppStatusColors.warningOf(context);
 
     Widget? subtitle;
     if (hint != null) {
@@ -56,9 +58,20 @@ class BackupAutoSyncControls extends StatelessWidget {
         style: tt.bodySmall?.copyWith(color: warningColor),
       );
     } else if (lastStatus case final status?) {
+      final ink = InkTheme.maybeOf(context);
+      final color = ink == null
+          ? cs.onSurfaceVariant
+          : switch (status.outcome) {
+              BackupAutoSyncOutcome.restored ||
+              BackupAutoSyncOutcome.upToDate => ink.success,
+              BackupAutoSyncOutcome.skippedEncryptedNoPassword ||
+              BackupAutoSyncOutcome.skippedEncryptedWrongPassword =>
+                ink.warning,
+              BackupAutoSyncOutcome.failed => ink.danger,
+            };
       subtitle = Text(
         formatAutoSyncStatus(status, l10n),
-        style: AppTypography.meta(tt)?.copyWith(color: cs.onSurfaceVariant),
+        style: AppTypography.meta(tt)?.copyWith(color: color),
       );
     }
 
@@ -67,7 +80,7 @@ class BackupAutoSyncControls extends StatelessWidget {
         SettingAnchor(
           id: 'backup.backupAutoSyncTitle',
           child: SwitchListTile(
-            secondary: const Icon(Icons.sync_rounded),
+            secondary: const Icon(AppGlyph.refresh),
             title: Text(l10n.backupAutoSyncTitle),
             subtitle: subtitle,
             value: config.enabled,
@@ -82,12 +95,12 @@ class BackupAutoSyncControls extends StatelessWidget {
             child: SettingAnchor(
               id: 'backup.backupAutoSyncWindowCustom',
               child: ListTile(
-                leading: const Icon(Icons.schedule_rounded),
+                leading: const Icon(AppGlyph.recent),
                 title: Text(l10n.backupAutoSyncWindowTitle),
                 subtitle: Text(
                   formatAutoSyncWindow(config.windowMinutes, l10n),
                 ),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: const Icon(AppGlyph.more),
                 enabled: enabled,
                 onTap: () => _editWindow(context),
               ),

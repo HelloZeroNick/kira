@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material3_expressive_loading_indicator/material3_expressive_loading_indicator.dart';
 
 import '../api/novel/novel_api.dart' show novelErrorMessage;
 import '../l10n/app_localizations.dart';
@@ -12,13 +11,17 @@ import '../models/novel_reader_rich.dart';
 import '../models/novel_reading_progress.dart';
 import '../providers/novel_providers.dart';
 import '../repositories/novel_reader_source.dart';
-import '../routing/app_router.dart';
+import '../routing/route_contracts.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_icon_sizes.dart';
 import '../theme/app_spacing.dart';
+import '../theme/ink_theme.dart';
 import '../utils/app_logger.dart';
 import '../utils/cover_brightness_filter.dart';
 import '../utils/novel_download_manager.dart';
 import '../utils/toast.dart';
+import '../widgets/app_back_button.dart';
+import '../widgets/app_loading_indicator.dart';
 import '../widgets/local_content_list_page.dart';
 import '../widgets/local_novel_detail_layout.dart';
 import '../widgets/novel_volume_catalog.dart';
@@ -46,6 +49,31 @@ class _LocalNovelsPageState extends ConsumerState<LocalNovelsPage> {
     novelDownloadManagerProvider,
   );
 
+  Future<void> _deleteNovels(Set<String> pathWords) async {
+    // 单本失败不影响后续作品。首个错误连同原始堆栈交给列表记录并展示。
+    AsyncError? firstFailure;
+    for (final pathWord in pathWords) {
+      try {
+        await _downloads.deleteNovel(pathWord);
+      } catch (error, stack) {
+        if (firstFailure == null) {
+          firstFailure = AsyncError(error, stack);
+        } else {
+          unawaited(
+            AppLogger.instance.recordWarning(
+              error,
+              stackTrace: stack,
+              source: 'local_novel.delete',
+            ),
+          );
+        }
+      }
+    }
+    if (firstFailure != null) {
+      Error.throwWithStackTrace(firstFailure.error, firstFailure.stackTrace);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -71,11 +99,7 @@ class _LocalNovelsPageState extends ConsumerState<LocalNovelsPage> {
       getLocalItems: () => _downloads.localNovels
           .map((entry) => NovelLocalContentEntry(entry))
           .toList(),
-      deleteLocalItems: (pathWords) async {
-        for (final pathWord in pathWords) {
-          await _downloads.deleteNovel(pathWord);
-        }
-      },
+      deleteLocalItems: _deleteNovels,
       onOpenDetail: (context, pathWord) => context.pushNamed(
         AppRoutes.localNovelDetail,
         pathParameters: {'pathWord': pathWord},
@@ -111,7 +135,7 @@ class NovelLocalContentEntry implements LocalContentEntry {
   }
 
   @override
-  IconData get fallbackIcon => Icons.menu_book_outlined;
+  IconData get fallbackIcon => AppGlyph.novel;
 }
 
 /// 本地轻小说详情：分卷列表、续读、逐卷删除与失败重试。
@@ -133,6 +157,7 @@ class _LocalNovelDetailPageState extends ConsumerState<LocalNovelDetailPage> {
   final Set<String> _selectedVolumeIds = {};
   bool _selectionMode = false;
   bool _opening = false;
+  bool _deleting = false;
   int _progressRequest = 0;
   bool _briefExpanded = false;
   bool _didPopAfterDeletion = false;
@@ -171,26 +196,35 @@ class _LocalNovelDetailPageState extends ConsumerState<LocalNovelDetailPage> {
   }
 
   void _toggleVolumeSelection(String id) {
+    if (_deleting) return;
     setState(() {
       if (!_selectedVolumeIds.add(id)) _selectedVolumeIds.remove(id);
       if (_selectedVolumeIds.isEmpty) _selectionMode = false;
     });
   }
 
-  void _selectVolume(String id) => setState(() {
-    _selectionMode = true;
-    _selectedVolumeIds.add(id);
-  });
+  void _selectVolume(String id) {
+    if (_deleting) return;
+    setState(() {
+      _selectionMode = true;
+      _selectedVolumeIds.add(id);
+    });
+  }
 
   void _handleChanged() {
     if (!mounted) return;
-    if (_downloads.localVolumeIds(widget.pathWord).isEmpty) {
-      if (_didPopAfterDeletion) return;
+    final valid = _downloads.localVolumeIds(widget.pathWord);
+    if (valid.isEmpty) {
+      // 弹窗和清单写入期间可能暂时为空，等本批结果确定后再退出。
+      if (_deleting ||
+          _didPopAfterDeletion ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
       _didPopAfterDeletion = true;
       Navigator.pop(context);
       return;
     }
-    final valid = _downloads.localVolumeIds(widget.pathWord);
     _selectedVolumeIds.removeWhere((id) => !valid.contains(id));
     if (_selectedVolumeIds.isEmpty) _selectionMode = false;
     setState(() {});
@@ -201,7 +235,7 @@ class _LocalNovelDetailPageState extends ConsumerState<LocalNovelDetailPage> {
     NovelReaderTarget? target,
     bool resume = false,
   }) async {
-    if (_opening) return;
+    if (_opening || _deleting) return;
     setState(() => _opening = true);
     try {
       await context.pushNamed(
@@ -249,37 +283,82 @@ class _LocalNovelDetailPageState extends ConsumerState<LocalNovelDetailPage> {
   }
 
   Future<void> _deleteSelected() async {
-    if (_selectedVolumeIds.isEmpty) return;
-    final count = _selectedVolumeIds.length;
+    if (_deleting || _selectedVolumeIds.isEmpty) return;
+    final pathWord = widget.pathWord;
+    final selected = List<String>.unmodifiable(_selectedVolumeIds);
+    final count = selected.length;
     final l10n = AppLocalizations.of(context)!;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.novelDeleteLocalVolumesTitle),
-        content: Text(l10n.novelDeleteLocalVolumesContent(count)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(l10n.cancelButton),
+    setState(() => _deleting = true);
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(l10n.novelDeleteLocalVolumesTitle),
+          content: Text(l10n.novelDeleteLocalVolumesContent(count)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(l10n.cancelButton),
+            ),
+            FilledButton(
+              style: InkTheme.maybeOf(dialogContext)?.dangerButtonStyle,
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(l10n.deleteButton),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted || widget.pathWord != pathWord) return;
+
+      var removed = 0;
+      final failed = <String>{};
+      Object? firstError;
+      for (final id in selected) {
+        try {
+          if (await _downloads.deleteLocalVolume(pathWord, id)) removed++;
+        } catch (error, stack) {
+          failed.add(id);
+          firstError ??= error;
+          unawaited(
+            AppLogger.instance.recordWarning(
+              error,
+              stackTrace: stack,
+              source: 'local_novel.delete_volume',
+            ),
+          );
+        }
+      }
+      if (!mounted || widget.pathWord != pathWord) return;
+      _selectedVolumeIds
+        ..clear()
+        ..addAll(failed);
+      if (failed.isEmpty) {
+        showToast(context, l10n.novelDeletedVolumesToast(removed));
+      } else {
+        showToast(
+          context,
+          l10n.novelDeletedVolumesResult(
+            removed,
+            failed.length,
+            novelErrorMessage(firstError, fallback: l10n.downloadDeleteFailed),
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(l10n.deleteButton),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    await _downloads.deleteVolumes(
-      widget.pathWord,
-      _selectedVolumeIds.toList(growable: false),
-    );
-    if (!mounted) return;
-    setState(() {
-      _selectedVolumeIds.clear();
-      _selectionMode = false;
-    });
-    showToast(context, l10n.novelDeletedVolumesToast(count));
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        _deleting = false;
+        if (widget.pathWord == pathWord) {
+          _selectionMode = _selectedVolumeIds.isNotEmpty;
+          _handleChanged();
+        } else {
+          setState(() {
+            _selectionMode = false;
+            _selectedVolumeIds.clear();
+          });
+        }
+      }
+    }
   }
 
   String? get _resumeVolumeId {
@@ -299,7 +378,7 @@ class _LocalNovelDetailPageState extends ConsumerState<LocalNovelDetailPage> {
     final tt = Theme.of(context).textTheme;
     final local = _downloads.localInfo(widget.pathWord);
     if (local == null || _downloads.localVolumeIds(widget.pathWord).isEmpty) {
-      return const Scaffold(body: Center(child: ExpressiveLoadingIndicator()));
+      return const Scaffold(body: Center(child: AppLoadingIndicator()));
     }
     final book = local.book;
     final volumes = _downloads.localVolumes(widget.pathWord);
@@ -323,10 +402,7 @@ class _LocalNovelDetailPageState extends ConsumerState<LocalNovelDetailPage> {
                 )
               : ColoredBox(
                   color: cs.surfaceContainerHighest,
-                  child: Icon(
-                    Icons.menu_book_outlined,
-                    color: cs.onSurfaceVariant,
-                  ),
+                  child: Icon(AppGlyph.novel, color: cs.onSurfaceVariant),
                 ),
         ),
       ),
@@ -375,7 +451,7 @@ class _LocalNovelDetailPageState extends ConsumerState<LocalNovelDetailPage> {
                 ? IconButton(
                     tooltip: l10n.retryButton,
                     onPressed: () => unawaited(_retryVolume(volume.id)),
-                    icon: const Icon(Icons.refresh, size: AppIconSize.md),
+                    icon: const Icon(AppGlyph.refresh, size: AppIconSize.md),
                   )
                 : null,
           ),
@@ -417,24 +493,10 @@ class _LocalNovelDetailPageState extends ConsumerState<LocalNovelDetailPage> {
           isLastRead: _progress?.volumeId == volume.id,
           isRead: readVolumeIds.contains(volume.id),
           isDownloaded: info?.isDownloaded == true,
-          onTap: () {
-            if (_selectionMode) {
-              setState(() {
-                if (selected) {
-                  _selectedVolumeIds.remove(volume.id);
-                } else {
-                  _selectedVolumeIds.add(volume.id);
-                }
-                if (_selectedVolumeIds.isEmpty) _selectionMode = false;
-              });
-              return;
-            }
-            unawaited(_openVolume(volume.id));
-          },
-          onLongPress: () => setState(() {
-            _selectionMode = true;
-            _selectedVolumeIds.add(volume.id);
-          }),
+          onTap: () => _selectionMode
+              ? _toggleVolumeSelection(volume.id)
+              : unawaited(_openVolume(volume.id)),
+          onLongPress: () => _selectVolume(volume.id),
         );
         if (!needsRepair || _selectionMode) return card;
         // 待修复的卷不能阅读，只能重下；保留卡片角上的明确入口。
@@ -449,7 +511,7 @@ class _LocalNovelDetailPageState extends ConsumerState<LocalNovelDetailPage> {
                 tooltip: l10n.retryButton,
                 onPressed: () => unawaited(_retryVolume(volume.id)),
                 icon: Icon(
-                  Icons.refresh,
+                  AppGlyph.refresh,
                   size: AppIconSize.md,
                   color: cs.primary,
                 ),
@@ -464,6 +526,7 @@ class _LocalNovelDetailPageState extends ConsumerState<LocalNovelDetailPage> {
     final progress = _progress;
     return Scaffold(
       appBar: AppBar(
+        leading: AppBackButton.implied(context),
         title: Text(
           _selectionMode
               ? l10n.selectedCount(
@@ -481,36 +544,43 @@ class _LocalNovelDetailPageState extends ConsumerState<LocalNovelDetailPage> {
                 AppRoutes.novelDetail,
                 pathParameters: {'pathWord': widget.pathWord},
               ),
-              icon: const Icon(Icons.public),
+              icon: const Icon(AppGlyph.region),
               tooltip: l10n.viewOnlineDetail,
             ),
           if (!_selectionMode)
             IconButton(
               onPressed: () => setState(() => _selectionMode = true),
-              icon: const Icon(Icons.checklist),
+              icon: const Icon(AppGlyph.checklist),
               tooltip: l10n.novelManageVolumes,
             ),
           if (_selectionMode) ...[
             IconButton(
-              onPressed: () => setState(() {
-                _selectedVolumeIds
-                  ..clear()
-                  ..addAll(volumes.map((volume) => volume.id));
-              }),
-              icon: const Icon(Icons.select_all),
+              onPressed: _deleting
+                  ? null
+                  : () => setState(() {
+                      _selectedVolumeIds
+                        ..clear()
+                        ..addAll(volumes.map((volume) => volume.id));
+                    }),
+              icon: const Icon(AppGlyph.selectAll),
               tooltip: l10n.selectAll,
             ),
             IconButton(
-              onPressed: _selectedVolumeIds.isEmpty ? null : _deleteSelected,
-              icon: const Icon(Icons.delete_outline),
+              onPressed: _deleting || _selectedVolumeIds.isEmpty
+                  ? null
+                  : _deleteSelected,
+              icon: const Icon(AppGlyph.delete),
+              color: InkTheme.maybeOf(context)?.danger,
               tooltip: l10n.deleteButton,
             ),
             IconButton(
-              onPressed: () => setState(() {
-                _selectionMode = false;
-                _selectedVolumeIds.clear();
-              }),
-              icon: const Icon(Icons.close),
+              onPressed: _deleting
+                  ? null
+                  : () => setState(() {
+                      _selectionMode = false;
+                      _selectedVolumeIds.clear();
+                    }),
+              icon: const Icon(AppGlyph.close),
               tooltip: l10n.cancelButton,
             ),
           ],
@@ -546,7 +616,10 @@ class LocalNovelsStandalonePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.novelLocalTitle)),
+      appBar: AppBar(
+        leading: AppBackButton.implied(context),
+        title: Text(l10n.novelLocalTitle),
+      ),
       body: const LocalNovelsPage(),
     );
   }

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_localizations.dart';
 import '../providers/local_bookshelf_providers.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_icon_sizes.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
@@ -133,9 +134,9 @@ class _LocalBookshelfPageState extends ConsumerState<LocalBookshelfPage> {
       LocalBookshelfSection.imported => l10n.bookshelfLocalImportedSection,
     };
     IconData icon(LocalBookshelfSection section) => switch (section) {
-      LocalBookshelfSection.comic => Icons.menu_book_outlined,
-      LocalBookshelfSection.novel => Icons.auto_stories_outlined,
-      LocalBookshelfSection.imported => Icons.library_add_outlined,
+      LocalBookshelfSection.comic => AppGlyph.comic,
+      LocalBookshelfSection.novel => AppGlyph.novel,
+      LocalBookshelfSection.imported => AppGlyph.importBooks,
     };
 
     Widget sectionSliver(LocalBookshelfSection section, Widget imported) {
@@ -152,7 +153,7 @@ class _LocalBookshelfPageState extends ConsumerState<LocalBookshelfPage> {
               ),
               child: Material(
                 color: expanded ? Colors.transparent : cs.surfaceBright,
-                borderRadius: AppRadius.mdR,
+                borderRadius: AppRadius.resolve(context, AppRadius.mdR),
                 clipBehavior: Clip.antiAlias,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -176,7 +177,7 @@ class _LocalBookshelfPageState extends ConsumerState<LocalBookshelfPage> {
                         ),
                         curve: Curves.easeOut,
                         child: Icon(
-                          Icons.expand_more,
+                          AppGlyph.expand,
                           size: AppIconSize.xl,
                           color: cs.onSurfaceVariant,
                         ),

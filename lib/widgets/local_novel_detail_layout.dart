@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/novel_reading_progress.dart';
-import '../pages/comic_detail_page.dart'
-    show comicDetailInfoPaneWidth, comicDetailUsesTwoPane;
+import '../theme/app_glyph.dart';
 import '../theme/app_icon_sizes.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
+import 'book_detail_layout.dart';
 import 'comic_info_chips.dart';
+import 'fab_frame.dart';
 
 class LocalNovelDetailHeader extends StatelessWidget {
   const LocalNovelDetailHeader({
@@ -38,7 +39,7 @@ class LocalNovelDetailHeader extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ClipRRect(
-            borderRadius: AppRadius.mdR,
+            borderRadius: AppRadius.resolve(context, AppRadius.mdR),
             child: SizedBox(width: 120, height: 160, child: cover),
           ),
           const SizedBox(width: AppSpacing.lg),
@@ -62,7 +63,7 @@ class LocalNovelDetailHeader extends StatelessWidget {
                     children: [
                       for (final author in authors)
                         InfoChip(
-                          icon: Icons.person_outline,
+                          icon: AppGlyph.profile,
                           label: author,
                           color: cs.primaryContainer,
                           textColor: cs.onPrimaryContainer,
@@ -94,31 +95,13 @@ class LocalNovelDetailLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    final Widget content;
-    if (comicDetailUsesTwoPane(size)) {
-      final cs = Theme.of(context).colorScheme;
-      content = Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            width: comicDetailInfoPaneWidth(size),
-            child: CustomScrollView(slivers: infoSlivers),
-          ),
-          VerticalDivider(
-            width: 1,
-            thickness: 1,
-            color: cs.outlineVariant.withValues(alpha: 0.6),
-          ),
-          Expanded(child: CustomScrollView(slivers: volumeSlivers)),
-        ],
-      );
-    } else {
-      content = CustomScrollView(slivers: [...infoSlivers, ...volumeSlivers]);
-    }
     return Stack(
       children: [
-        content,
+        buildLocalDetailContent(
+          context,
+          infoSlivers: infoSlivers,
+          catalogSlivers: volumeSlivers,
+        ),
         if (resumeButton case final button?)
           Positioned(
             right: AppSpacing.lg,
@@ -168,18 +151,20 @@ class LocalNovelResumeButton extends StatelessWidget {
       locationName,
       if (_percent case final percent?) '$percent%',
     ].where((part) => part.isNotEmpty).join(' · ');
-    return FloatingActionButton.extended(
-      heroTag: heroTag,
-      onPressed: onPressed,
-      icon: const Icon(Icons.play_arrow, size: AppIconSize.lg),
-      label: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 220),
-        child: Text(
-          label.isEmpty
-              ? AppLocalizations.of(context)!.novelContinueReading
-              : label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+    return FabFrame(
+      child: FloatingActionButton.extended(
+        heroTag: heroTag,
+        onPressed: onPressed,
+        icon: const Icon(AppGlyph.play, size: AppIconSize.lg),
+        label: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 220),
+          child: Text(
+            label.isEmpty
+                ? AppLocalizations.of(context)!.novelContinueReading
+                : label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
       ),
     );

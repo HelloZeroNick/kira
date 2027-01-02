@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kira/pages/app_log_page.dart';
+import 'package:kira/theme/app_glyph.dart';
+import 'package:kira/theme/ink_theme.dart';
 import 'package:kira/utils/app_logger.dart';
 import 'package:kira/widgets/app_sheet.dart';
 import 'package:kira/widgets/select_tile.dart';
@@ -83,7 +85,9 @@ AppLogEntry _entry(AppLogLevel level, String message) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  tearDown(teardownSecureCredentialStoreForTest);
   setUp(() {
+    setupSecureCredentialStoreForTest();
     SharedPreferences.setMockInitialValues({'app_logging_enabled': true});
   });
 
@@ -92,13 +96,18 @@ void main() {
     List<AppLogEntry>? entries,
     bool unavailable = false,
     bool loggingEnabled = true,
+    ThemeData? theme,
   }) async {
     final logger = _FakeLogger(
       entries: entries ?? [_entry(AppLogLevel.error, 'boom')],
       unavailable: unavailable,
     )..loggingEnabledState = loggingEnabled;
     await tester.pumpWidget(
-      wrapWithApp(AppLogPage(logger: logger), wrapInScaffold: false),
+      wrapWithApp(
+        AppLogPage(logger: logger),
+        wrapInScaffold: false,
+        theme: theme,
+      ),
     );
     await tester.pumpAndSettle();
     return logger;
@@ -181,8 +190,42 @@ void main() {
     expect(find.textContaining('beta-failure'), findsNothing);
   });
 
+  testWidgets('等级与详情搜索取交集，清空搜索保留等级且不重读日志', (tester) async {
+    final logger = await pumpPage(
+      tester,
+      entries: [
+        AppLogEntry(
+          timestamp: DateTime(2026, 1, 2, 3, 4, 5),
+          level: AppLogLevel.warning,
+          source: 'Reader',
+          message: 'first',
+          context: const {'chapterId': 'Volume42'},
+          stackTrace: 'loadPage()',
+        ),
+        _entry(AppLogLevel.warning, 'second'),
+        _entry(AppLogLevel.error, 'Volume42'),
+      ],
+    );
+    await tester.tap(find.byType(SelectTile<AppLogLevel?>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('警告').last);
+    await tester.pumpAndSettle();
+    for (final query in ['reader', 'CHAPTERID', '  vOLume42 ', 'loadpage']) {
+      await tester.enterText(find.byType(TextField), query);
+      await tester.pumpAndSettle();
+      expect(find.text('first'), findsOneWidget, reason: query);
+      expect(find.text('second'), findsNothing, reason: query);
+      expect(find.text('Volume42'), findsNothing, reason: query);
+    }
+    await tester.tap(find.byTooltip('清空'));
+    await tester.pumpAndSettle();
+    expect(find.text('second'), findsOneWidget);
+    expect(find.text('Volume42'), findsNothing);
+    expect(logger.readCalls, 1);
+  });
+
   testWidgets('expanding an entry drops the title line clamp', (tester) async {
-    final longMessage = 'long-message-${'x' * 400}';
+    final longMessage = 'long-message-${'10164' * 400}';
     await pumpPage(tester, entries: [_entry(AppLogLevel.error, longMessage)]);
 
     Text titleWidget() =>
@@ -224,7 +267,7 @@ void main() {
     );
     await tester.tap(find.textContaining('copy-me-entry').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.copy_rounded));
+    await tester.tap(find.byIcon(AppGlyph.copyText));
     await tester.pumpAndSettle();
 
     expect(copied, hasLength(1));
@@ -241,6 +284,33 @@ void main() {
     expect(find.byTooltip('清空日志'), findsOneWidget);
     expect(find.byTooltip('复制日志'), findsNothing);
   });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('漫绘 $brightness 日志图标、清空入口和确认用状态色，正文与取消不染色', (tester) async {
+      final theme = InkTheme.apply(ThemeData(brightness: brightness));
+      final ink = theme.extension<InkTheme>()!;
+      await pumpPage(
+        tester,
+        theme: theme,
+        entries: [_entry(AppLogLevel.warning, '警告详情')],
+      );
+      final entry = tester.widget<ExpansionTile>(find.byType(ExpansionTile));
+      expect((entry.leading as Icon).color, ink.warning);
+      expect((entry.title as Text).style?.color, isNull);
+      final clear = find.widgetWithIcon(IconButton, AppGlyph.delete);
+      expect(tester.widget<IconButton>(clear).color, ink.danger);
+      await tester.tap(clear);
+      await tester.pumpAndSettle();
+      final confirm = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, '清空'),
+      );
+      expect(confirm.style!.backgroundColor!.resolve({}), ink.danger);
+      final cancel = tester.widget<TextButton>(
+        find.widgetWithText(TextButton, '取消'),
+      );
+      expect(cancel.style?.foregroundColor?.resolve({}), isNot(ink.danger));
+    });
+  }
 
   testWidgets('clearing asks for confirmation and empties the list', (
     tester,

@@ -5,7 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kira/api/api_client.dart';
 import 'package:kira/api/api_transport.dart';
-import 'package:kira/api/manga/manga_api.dart';
+import 'package:kira/api/copy_settings_remote.dart';
+import 'package:kira/api/network/hot_node_selector.dart';
 import 'package:kira/api/network/network_api.dart';
 import 'package:kira/l10n/app_localizations.dart';
 import 'package:kira/models/user_manager.dart';
@@ -16,21 +17,23 @@ import '../test_helpers.dart';
 
 class _NetworkApi implements NetworkApi {
   final connectivityCalls = <List<String>>[];
-  Completer<String>? fillHost;
+  Completer<List<String>>? fillHosts;
+  List<String> hosts = ['api.filled.test'];
+  CopyVersions? versions = (versionName: '3.1.2', versionCode: '86');
+  int versionRequests = 0;
 
   @override
-  List<String> getRouteHosts(int routeIndex) => const ['route.test'];
+  final nodes = HotNodeSelector(UserManager().network);
 
   @override
   List<String> getExtraApiHosts() => const [];
 
   @override
-  Future<Map<String, int?>> testRouteLatency(
-    int routeIndex, {
+  Future<Map<String, int?>> testNodeLatency({
     void Function(String host, int? latency)? onHostResult,
   }) async {
-    onHostResult?.call('route.test', 100);
-    return {'route.test': 100};
+    onHostResult?.call(hotApiHosts.first, 100);
+    return {hotApiHosts.first: 100};
   }
 
   @override
@@ -51,16 +54,14 @@ class _NetworkApi implements NetworkApi {
   }
 
   @override
-  Future<String> fetchCopyApiHost() async =>
-      fillHost?.future ?? Future.value('api.filled.test');
+  Future<List<String>> fetchCopyApiHosts() async =>
+      fillHosts?.future ?? Future.value(hosts);
 
   @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _MangaApi implements MangaApi {
-  @override
-  Future<String> fetchCopyLatestAppVersion() async => '4.0.0';
+  Future<CopyVersions?> fetchCopyVersions() async {
+    versionRequests++;
+    return versions;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -69,8 +70,6 @@ class _MangaApi implements MangaApi {
 class _Client implements ApiClient {
   @override
   final _NetworkApi network = _NetworkApi();
-  @override
-  final manga = _MangaApi();
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -167,10 +166,10 @@ void main() {
         expect(find.text(l10n.networkCopyLoginDomainCustom), findsNothing);
         expect(getAddField(), findsNothing);
         expect(button('添加'), findsNothing);
-        expect(find.text('copy4000.com'), findsOneWidget);
+        expect(find.text('copy4000.com'), findsNothing);
         expect(find.text('copy5000.com'), findsOneWidget);
         expect(find.text('manga2026.online'), findsOneWidget);
-        expect(UserManager().copyLoginHost, 'copy4000.com');
+        expect(UserManager().copyLoginHost, 'copy5000.com');
         expect(UserManager().hotWebHost, defaultHotWebHost);
         expect(client.network.connectivityCalls, [
           [...copyLoginHostOptions, ...hotWebHostOptions],
@@ -207,10 +206,9 @@ void main() {
           expect(widget.textDirection, TextDirection.ltr);
           expect(widget.textAlign, TextAlign.left);
         }
-        final selectedText = tester.widget<Text>(find.text('copy4000.com'));
-        final otherText = tester.widget<Text>(find.text('copy5000.com'));
-        expect(selectedText.style, otherText.style);
-        for (final host in ['copy4000.com', 'copy5000.com']) {
+        final selectedText = tester.widget<Text>(find.text('copy5000.com'));
+        expect(selectedText.style, isNotNull);
+        for (final host in ['copy5000.com']) {
           final material = find
               .ancestor(of: find.text(host), matching: find.byType(Material))
               .first;
@@ -289,7 +287,7 @@ void main() {
       expect(button('添加'), findsNothing);
       expect(find.text('new.example.test'), findsOneWidget);
       expect(find.text('自定义'), findsNothing);
-      expect(UserManager().copyLoginHost, 'copy4000.com');
+      expect(UserManager().copyLoginHost, 'copy5000.com');
       expect(tester.takeException(), isNull);
     },
   );
@@ -329,6 +327,66 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('duplicate COPY domain edit keeps the original selection', (
+    tester,
+  ) async {
+    await pumpPage(tester);
+    final user = UserManager();
+    final l10n = AppLocalizations.of(tester.element(find.byType(NetworkPage)))!;
+
+    await tap(tester, find.byTooltip('添加').first);
+    await tester.enterText(getAddField(), 'copy.custom.test');
+    await tap(tester, button('添加'));
+    await tap(tester, find.text('copy.custom.test'));
+    expect(user.copyLoginHost, 'copy.custom.test');
+
+    await tap(tester, find.byTooltip(l10n.aiConfigEdit).first);
+    await tester.pump(const Duration(milliseconds: 300));
+    final dialog = find.byType(AlertDialog);
+    await tester.enterText(
+      find.descendant(of: dialog, matching: find.byType(TextField)),
+      'copy5000.com',
+    );
+    await tap(tester, find.descendant(of: dialog, matching: button('保存')));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text(l10n.networkCopyLoginDomainDuplicate), findsOneWidget);
+    expect(user.copyLoginHost, 'copy.custom.test');
+    expect(user.customCopyLoginHosts, ['copy.custom.test']);
+    expect(find.text('copy.custom.test'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('duplicate HOT domain edit keeps the original selection', (
+    tester,
+  ) async {
+    await pumpPage(tester);
+    final user = UserManager();
+    final l10n = AppLocalizations.of(tester.element(find.byType(NetworkPage)))!;
+
+    await tap(tester, find.byTooltip('添加').last);
+    await tester.enterText(getAddField(), 'hot.custom.test');
+    await tap(tester, button('添加'));
+    await tap(tester, find.text('hot.custom.test'));
+    expect(user.hotWebHost, 'hot.custom.test');
+
+    await tap(tester, find.byTooltip(l10n.aiConfigEdit).last);
+    await tester.pump(const Duration(milliseconds: 300));
+    final dialog = find.byType(AlertDialog);
+    await tester.enterText(
+      find.descendant(of: dialog, matching: find.byType(TextField)),
+      'manga2026.online',
+    );
+    await tap(tester, find.descendant(of: dialog, matching: button('保存')));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text(l10n.networkCopyLoginDomainDuplicate), findsOneWidget);
+    expect(user.hotWebHost, 'hot.custom.test');
+    expect(user.customHotWebHosts, ['hot.custom.test']);
+    expect(find.text('hot.custom.test'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('save/reset preserve immediate domain and auto-update behavior', (
     tester,
   ) async {
@@ -349,11 +407,27 @@ void main() {
     await tester.enterText(field('versionCode'), '99');
     expect(user.copyApiHost, defaultCopyApiHost);
     expect(user.copyAppVersion, defaultCopyAppVersion);
+    final changes = <(String, String, String)>[];
+    void recordChange() => changes.add((
+      user.copyApiHost,
+      user.copyAppVersion,
+      user.copyVersionCode,
+    ));
+    user.addListener(recordChange);
+    addTearDown(() => user.removeListener(recordChange));
     await tap(tester, button('保存'));
     expect(user.copyApiHost, 'api.edited.test');
     expect(user.copyAppVersion, '5.0.0');
     expect(user.copyVersionCode, '99');
     await tap(tester, button('重置'));
+    expect(changes, [
+      ('api.edited.test', defaultCopyAppVersion, defaultCopyVersionCode),
+      ('api.edited.test', '5.0.0', defaultCopyVersionCode),
+      ('api.edited.test', '5.0.0', '99'),
+      (defaultCopyApiHost, '5.0.0', '99'),
+      (defaultCopyApiHost, defaultCopyAppVersion, '99'),
+      (defaultCopyApiHost, defaultCopyAppVersion, defaultCopyVersionCode),
+    ]);
     expect(user.copyApiHost, defaultCopyApiHost);
     expect(user.copyAppVersion, defaultCopyAppVersion);
     expect(user.copyVersionCode, defaultCopyVersionCode);
@@ -404,26 +478,92 @@ void main() {
     tester,
   ) async {
     await pumpPage(tester);
-    client.network.fillHost = Completer<String>();
+    client.network.fillHosts = Completer<List<String>>();
     await tap(tester, button('填充'));
     expect(tester.widget<TextButton>(button('填充')).onPressed, isNull);
     expect(tester.widget<TextButton>(button('重置')).onPressed, isNull);
     expect(tester.widget<FilledButton>(button('保存')).onPressed, isNotNull);
-    client.network.fillHost!.complete('api.filled.test');
+    client.network.fillHosts!.complete(['api.filled.test']);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(
       tester.widget<TextField>(field('API URL')).controller!.text,
       'api.filled.test',
     );
+    expect(tester.widget<TextField>(field('请求版本号')).controller!.text, '3.1.2');
+    expect(
+      tester.widget<TextField>(field('versionCode')).controller!.text,
+      '86',
+    );
+    expect(client.network.versionRequests, 1);
+    expect(find.byType(RadioListTile<String>), findsNothing);
+    expect(UserManager().copyApiHost, defaultCopyApiHost);
+    expect(UserManager().copyAppVersion, defaultCopyAppVersion);
+    expect(UserManager().copyVersionCode, defaultCopyVersionCode);
+    expect(tester.widget<TextButton>(button('填充')).onPressed, isNotNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('multiple hosts can be selected or edited before saving', (
+    tester,
+  ) async {
+    client.network.hosts = ['first.test', 'second.test'];
+    await pumpPage(tester);
+    await tap(tester, button('填充'));
+    expect(find.byType(RadioListTile<String>), findsNWidgets(2));
+    final api = tester.widget<TextField>(field('API URL')).controller!;
+    expect(api.text, 'first.test');
+    await tap(tester, find.text('second.test'));
+    expect(api.text, 'second.test');
+    expect(UserManager().copyApiHost, defaultCopyApiHost);
+    await tap(tester, button('保存'));
+    expect(UserManager().copyApiHost, 'second.test');
+    expect(UserManager().copyAppVersion, '3.1.2');
+    expect(UserManager().copyVersionCode, '86');
+    await tap(tester, button('填充'));
+    expect(api.text, 'second.test');
+    await tester.enterText(field('API URL'), 'custom.test');
+    await tap(tester, button('保存'));
+    expect(UserManager().copyApiHost, 'custom.test');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('partial remote versions preserve the other draft field', (
+    tester,
+  ) async {
+    await pumpPage(tester);
+    await tester.enterText(field('请求版本号'), '3.0.9');
+    client.network.versions = (versionName: null, versionCode: '87');
+    await tap(tester, button('填充'));
+    expect(tester.widget<TextField>(field('请求版本号')).controller!.text, '3.0.9');
+    expect(
+      tester.widget<TextField>(field('versionCode')).controller!.text,
+      '87',
+    );
+    expect(UserManager().copyVersionCode, defaultCopyVersionCode);
+  });
+
+  testWidgets('startup refresh updates untouched fields and preserves edits', (
+    tester,
+  ) async {
+    await pumpPage(tester, width: 320);
+    await tester.enterText(field('请求版本号'), '4.0.0');
+    final user = UserManager();
+    await user.cacheCopyApiHosts(['first.test', 'second.test']);
+    await user.setCopyApiHost('second.test');
+    await user.setCopyAppVersion('3.1.2');
+    await user.setCopyVersionCode('86');
+    await tester.pump();
+    expect(find.byType(RadioListTile<String>), findsNWidgets(2));
+    expect(
+      tester.widget<TextField>(field('API URL')).controller!.text,
+      'second.test',
+    );
     expect(tester.widget<TextField>(field('请求版本号')).controller!.text, '4.0.0');
     expect(
       tester.widget<TextField>(field('versionCode')).controller!.text,
-      defaultCopyVersionCode,
+      '86',
     );
-    expect(UserManager().copyApiHost, defaultCopyApiHost);
-    expect(UserManager().copyAppVersion, defaultCopyAppVersion);
-    expect(tester.widget<TextButton>(button('填充')).onPressed, isNotNull);
     expect(tester.takeException(), isNull);
   });
 }

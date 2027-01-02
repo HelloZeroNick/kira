@@ -56,80 +56,13 @@ extension _NovelCommentsActionsPart on _NovelCommentsSheetState {
   Future<void> _showCommentActionMenu(
     NovelComment comment, {
     NovelCommentDisplayEntry? entry,
-  }) async {
-    final l10n = AppLocalizations.of(context)!;
-    final content = (entry?.content ?? comment.comment).trim();
-    if (content.isEmpty) return;
-
-    final action = await showAppSheet<String>(
-      context,
-      title: l10n.chapterCommentsActionTitle,
-      child: Builder(
-        builder: (sheetContext) {
-          final cs = Theme.of(sheetContext).colorScheme;
-          final tt = Theme.of(sheetContext).textTheme;
-          return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: cs.surfaceContainerHighest,
-                    borderRadius: AppRadius.mdR,
-                    border: Border.all(color: cs.outlineVariant),
-                  ),
-                  child: Text(
-                    content,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: tt.bodyMedium,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                ListTile(
-                  leading: const Icon(Icons.copy_outlined),
-                  title: Text(l10n.copyButton),
-                  onTap: () => Navigator.of(sheetContext).pop('copy'),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.add_comment_outlined),
-                  title: const Text('+1'),
-                  subtitle: Text(l10n.chapterCommentsPlusOneSubtitle),
-                  onTap: () => Navigator.of(sheetContext).pop('plus_one'),
-                ),
-                if (entry?.isMerged != true)
-                  ListTile(
-                    leading: const Icon(Icons.block_outlined),
-                    title: Text(l10n.chapterCommentsBlockUser),
-                    subtitle: Text(
-                      l10n.chapterCommentsHideUserComments(comment.userName),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    onTap: () => Navigator.of(sheetContext).pop('block'),
-                  ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-
-    if (!mounted || action == null) return;
-    if (action == 'copy') {
-      await Clipboard.setData(ClipboardData(text: content));
-      if (!mounted) return;
-      showToast(context, l10n.comicCommentCopied);
-    } else if (action == 'plus_one') {
-      await _plusOneComment(content);
-    } else if (action == 'block') {
-      await _blockCommentUser(comment);
-    }
-  }
+  }) => showCommentActionMenu(
+    context,
+    content: entry?.content ?? comment.comment,
+    userName: comment.userName,
+    onPlusOne: _plusOneComment,
+    onBlock: entry?.isMerged == true ? null : () => _blockCommentUser(comment),
+  );
 
   Future<void> _plusOneComment(String content) async {
     final l10n = AppLocalizations.of(context)!;
@@ -137,15 +70,7 @@ extension _NovelCommentsActionsPart on _NovelCommentsSheetState {
       await _login();
       return;
     }
-    final length = CommentText.lengthOf(content);
-    if (length < CommentText.minLength || length > CommentText.maxLength) {
-      showToast(
-        context,
-        l10n.chapterCommentsPlusOneLengthInvalid,
-        isError: true,
-      );
-      return;
-    }
+    if (!checkPlusOneLength(context, l10n, content)) return;
     try {
       await ref
           .read(novelApiProvider)
@@ -174,68 +99,16 @@ extension _NovelCommentsActionsPart on _NovelCommentsSheetState {
   Future<void> _blockCommentUser(NovelComment comment) async {
     final l10n = AppLocalizations.of(context)!;
     final name = comment.userName.trim();
-    if (_user.commentBlockNoRemind) {
-      await _user.blockCommentUser(comment.userId, name);
-      if (!mounted) return;
-      showToast(context, l10n.chapterCommentsUserBlocked);
-      return;
+    if (!_user.commentBlockNoRemind) {
+      final choice = await showCommentBlockDialog(
+        context,
+        content: name.isEmpty
+            ? l10n.chapterCommentsBlockUnnamedConfirm
+            : l10n.comicCommentBlockNamedConfirm(name),
+      );
+      if (choice == null || !mounted) return;
+      if (choice.noRemind) await _user.setCommentBlockNoRemind(true);
     }
-
-    var noRemind = false;
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: Text(l10n.chapterCommentsBlockUser),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                name.isEmpty
-                    ? l10n.chapterCommentsBlockUnnamedConfirm
-                    : l10n.comicCommentBlockNamedConfirm(name),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              GestureDetector(
-                onTap: () => setLocal(() => noRemind = !noRemind),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: Checkbox(
-                        value: noRemind,
-                        onChanged: (v) => setLocal(() => noRemind = v ?? false),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      l10n.chapterCommentsNoRemindAgain,
-                      style: Theme.of(ctx).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(l10n.cancelButton),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(l10n.chapterCommentsBlock),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (confirm != true || !mounted) return;
-    if (noRemind) await _user.setCommentBlockNoRemind(true);
     await _user.blockCommentUser(comment.userId, name);
     if (!mounted) return;
     // UserManager 的变更通知会触发 _rebuild，按新黑名单重过滤。

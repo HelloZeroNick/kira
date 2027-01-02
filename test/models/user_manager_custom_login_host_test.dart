@@ -18,10 +18,28 @@ void main() {
     await user.init();
   });
 
-  test('内置域名包含 copy4000 和 copy5000，默认仍为 copy4000', () {
-    expect(copyLoginHostOptions, ['copy4000.com', 'copy5000.com']);
-    expect(user.copyLoginHostChoices, ['copy4000.com', 'copy5000.com']);
-    expect(user.copyLoginHost, 'copy4000.com');
+  test('内置域名仅保留 copy5000，且默认使用它', () {
+    expect(copyLoginHostOptions, ['copy5000.com']);
+    expect(user.copyLoginHostChoices, ['copy5000.com']);
+    expect(user.copyLoginHost, 'copy5000.com');
+  });
+
+  test('初始化时清理已移除的 copy4000 域名', () async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('copy_login_host', 'copy4000.com');
+    await prefs.setStringList('copy_login_custom_hosts', [
+      'copy4000.com',
+      'custom.example.test',
+    ]);
+
+    await user.init();
+
+    expect(user.copyLoginHost, 'copy5000.com');
+    expect(user.copyLoginHostChoices, ['copy5000.com', 'custom.example.test']);
+    expect(prefs.getString('copy_login_host'), 'copy5000.com');
+    expect(prefs.getStringList('copy_login_custom_hosts'), [
+      'custom.example.test',
+    ]);
   });
 
   group('addCustomCopyLoginHost', () {
@@ -170,6 +188,17 @@ void main() {
       await user.init();
       expect(user.customCopyLoginHosts, isEmpty);
       expect(user.copyLoginHost, defaultCopyLoginHost);
+    });
+
+    test('废弃项迁移写盘不包含仅内存补入的当前域名', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('copy_login_host', 'www.mangacopy.com');
+      await prefs.setStringList('copy_login_custom_hosts', ['copy4000.com']);
+
+      await user.init();
+
+      expect(user.customCopyLoginHosts, ['www.mangacopy.com']);
+      expect(prefs.getStringList('copy_login_custom_hosts'), isEmpty);
     });
   });
 

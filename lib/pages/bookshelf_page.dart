@@ -4,44 +4,46 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/api_client.dart';
 import '../l10n/app_localizations.dart';
-import '../models/api_ordering.dart';
 import '../models/comic.dart' hide Theme;
 import '../models/user_manager.dart';
 import '../providers/app_providers.dart';
 import '../providers/local_bookshelf_providers.dart';
 import '../providers/repository_providers.dart';
 import '../repositories/bookshelf_repository.dart';
-import '../routing/app_router.dart';
 import '../routing/branch_activation.dart';
-import '../theme/app_icon_sizes.dart';
+import '../routing/route_contracts.dart';
 import '../theme/app_spacing.dart';
+import '../theme/ink_theme.dart';
 import '../utils/app_logger.dart';
 import '../utils/bookshelf_read_state.dart';
+import '../utils/bookshelf_refresh.dart';
 import '../utils/network_error.dart';
 import '../utils/reading_history.dart';
 import '../utils/screen_layout.dart';
 import '../utils/time_format.dart';
 import '../utils/toast.dart';
-import '../widgets/app_sheet.dart';
 import '../widgets/back_to_top_button.dart';
+import '../widgets/bookshelf_filter_button.dart';
+import '../widgets/bookshelf_refresh_sheet.dart';
 import '../widgets/branch_bottom_slack.dart';
 import '../widgets/comic_card_skeleton.dart';
 import '../widgets/comic_hero_tags.dart';
 import '../widgets/error_retry_view.dart';
+import '../widgets/ink_heading.dart';
 import '../widgets/load_more_footer.dart';
 import '../widgets/login_expired_dialog.dart';
-import '../widgets/ordering_tile.dart';
 import '../widgets/update_badge.dart';
+import 'bookshelf/bookshelf_empty_state.dart';
+import 'bookshelf/bookshelf_filter_prefs.dart';
+import 'bookshelf/bookshelf_toolbar.dart';
 import 'home_page.dart';
 import 'local_bookshelf_page.dart';
 import 'novel_bookshelf_page.dart';
 
 part 'bookshelf/bookshelf_grids.dart';
-part 'bookshelf/bookshelf_toolbar.dart';
 
 enum BookshelfTab { comic, novel, local }
 
@@ -152,6 +154,7 @@ class _BookshelfTabsState extends ConsumerState<_BookshelfTabs>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final ink = InkTheme.maybeOf(context);
     final available = _available;
     // Count all offline sources without mounting unvisited lists or starting
     // disk I/O for the preloaded, inactive branch.
@@ -176,7 +179,13 @@ class _BookshelfTabsState extends ConsumerState<_BookshelfTabs>
         toolbarHeight: 0,
         bottom: TabBar(
           controller: _tabs,
-          labelPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+          labelPadding: EdgeInsets.symmetric(
+            horizontal: ink == null ? AppSpacing.sm : AppSpacing.xs,
+          ),
+          indicator: ink == null ? null : const BoxDecoration(),
+          dividerHeight: ink == null ? null : 2,
+          dividerColor: ink?.border,
+          unselectedLabelColor: ink?.ink,
           onTap: (index) => setState(() {
             _selected = available[index];
             _visited.add(_selected);
@@ -184,11 +193,16 @@ class _BookshelfTabsState extends ConsumerState<_BookshelfTabs>
           tabs: [
             for (final tab in available)
               Tab(
-                child: Text(
-                  label(tab),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                child: ink != null && tab == _selected
+                    ? InkStamp(
+                        title: label(tab),
+                        titleStyle: Theme.of(context).textTheme.titleSmall,
+                      )
+                    : Text(
+                        label(tab),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
               ),
           ],
         ),
@@ -232,9 +246,10 @@ class _ComicBookshelfPage extends ConsumerStatefulWidget {
   ConsumerState<_ComicBookshelfPage> createState() => _BookshelfPageState();
 }
 
+typedef _ComicIdentity = ({bool loggedIn, String? scope, String? token});
+
 class _BookshelfPageState extends ConsumerState<_ComicBookshelfPage>
-    with WidgetsBindingObserver, BranchDeferredInit {
-  static const _cacheTtl = Duration(minutes: 30);
+    with WidgetsBindingObserver, BranchDeferredInit, BookshelfFilterPrefs {
   ApiClient get _api => ref.read(apiClientProvider);
   ComicBookshelfRepository get _comicRepo =>
       ref.read(comicBookshelfRepoProvider);
@@ -244,6 +259,7 @@ class _BookshelfPageState extends ConsumerState<_ComicBookshelfPage>
   List<BookshelfItem> _items = [];
   Map<String, Set<String>> _readChapters = {};
   int _historyGeneration = 0;
+  int _loadGeneration = 0;
   bool _loading = true;
 
   /// 首屏加载失败的原因。失败时若只把列表留空，用户看到的是「书架是空的」，
@@ -256,21 +272,26 @@ class _BookshelfPageState extends ConsumerState<_ComicBookshelfPage>
   String? _loadMoreError;
   bool _refreshing = false;
   bool _showingLoginPrompt = false;
-  late bool _lastIsLoggedIn;
-  late String? _lastToken;
-  late String _ordering = _user.bookshelfOrdering;
-  bool _showUpdateOnly = false;
-  bool _showUnread = false;
-  bool _filterEditedByUser = false;
+  late _ComicIdentity _identity;
+  _ComicIdentity get _currentIdentity => (
+    loggedIn: _user.isLoggedIn,
+    scope: ComicBookshelfRepository.scopeOf(_user),
+    token: _user.token,
+  );
+  late String _ordering;
   bool _showBackToTop = false;
 
-  static const _showUpdateOnlyKey = 'local_bookshelf_show_update_only';
-  static const _legacyShowUpdateOnlyKey = 'bookshelf_show_update_only';
-  static const _showUnreadKey = 'local_bookshelf_show_unread';
+  @override
+  bool get isNovelShelf => false;
 
-  /// extension part 文件里的成员不是 State 子类成员，不能直接调用受保护的
-  /// [setState]，统一经由这个转发方法。
-  void _setState(VoidCallback fn) => setState(fn);
+  @override
+  void onShelfFilterChanged() => _notifyTotalChanged();
+
+  bool _isCurrent(int generation) =>
+      mounted &&
+      generation == _loadGeneration &&
+      _identity == _currentIdentity &&
+      _ordering == _user.bookshelfOrdering;
 
   void _startCacheTimeTimer() {
     _cacheTimeTimer?.cancel();
@@ -282,8 +303,8 @@ class _BookshelfPageState extends ConsumerState<_ComicBookshelfPage>
   @override
   void initState() {
     super.initState();
-    _lastIsLoggedIn = _user.isLoggedIn;
-    _lastToken = _user.token;
+    _identity = _currentIdentity;
+    _ordering = _user.bookshelfOrdering;
     WidgetsBinding.instance.addObserver(this);
     _user.addListener(_onUserChanged);
     ReadingHistory.changes.addListener(_onReadingHistoryChanged);
@@ -293,11 +314,9 @@ class _BookshelfPageState extends ConsumerState<_ComicBookshelfPage>
 
   @override
   void onBranchFirstActivated() {
-    _loadFilterPrefs();
+    unawaited(loadFilterPrefs());
     if (_user.isLoggedIn) {
-      _tryLoadCache().then((_) {
-        if (mounted && _currentItemsEmpty) _load(silent: true);
-      });
+      unawaited(_loadInitial());
     } else {
       _loading = false;
     }
@@ -327,10 +346,7 @@ class _BookshelfPageState extends ConsumerState<_ComicBookshelfPage>
     }
   }
 
-  BookshelfTabCount get _tabCount => (
-    total: _total,
-    filtered: _isFiltering ? _items.where(_matchesFilter).length : null,
-  );
+  BookshelfTabCount get _tabCount => _filter.count(_items, total: _total);
 
   void _notifyTotalChanged() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -345,13 +361,18 @@ class _BookshelfPageState extends ConsumerState<_ComicBookshelfPage>
         localReadIds: _readChapters[item.comic.pathWord],
       );
 
-  bool get _isFiltering => _showUpdateOnly || _showUnread;
+  BookshelfFilter<BookshelfItem> get _filter => BookshelfFilter(
+    showUpdateOnly: showUpdateOnly,
+    showUnread: showUnread,
+    readState: _readState,
+  );
 
-  bool _matchesFilter(BookshelfItem item) {
-    if (!_isFiltering) return true;
-    final state = _readState(item);
-    return (_showUpdateOnly && state == BookshelfReadState.hasUpdate) ||
-        (_showUnread && state == BookshelfReadState.unread);
+  List<BookshelfItem> _unique(Iterable<BookshelfItem> items) {
+    final seen = <String>{};
+    return [
+      for (final item in items)
+        if (seen.add(item.comic.pathWord)) item,
+    ];
   }
 
   Future<Map<String, Set<String>>> _readLocalChapters(
@@ -362,15 +383,19 @@ class _BookshelfPageState extends ConsumerState<_ComicBookshelfPage>
         items.map((item) => item.comic.pathWord),
       );
     } catch (error, stack) {
-      unawaited(
-        AppLogger.instance.recordWarning(
-          error,
-          stackTrace: stack,
-          source: 'bookshelf_page.local_read_chapters',
-        ),
-      );
+      _log(error, stack, 'local_read_chapters');
       return {};
     }
+  }
+
+  void _log(Object error, StackTrace stack, String operation) {
+    unawaited(
+      AppLogger.instance.recordWarning(
+        error,
+        stackTrace: stack,
+        source: 'bookshelf_page.$operation',
+      ),
+    );
   }
 
   void _onReadingHistoryChanged() {
@@ -385,11 +410,14 @@ class _BookshelfPageState extends ConsumerState<_ComicBookshelfPage>
     _notifyTotalChanged();
   }
 
+  bool _isFresh(DateTime? cacheTime) =>
+      cacheTime != null &&
+      DateTime.now().difference(cacheTime) < _user.bookshelfCacheTtl;
+
   /// 缓存新鲜时只重读本地已读状态，过期（或缺失）时静默重拉。
   void _ensureFresh() {
     if (!_user.isLoggedIn || _refreshing || _loading) return;
-    final cacheTime = _comicCacheTime;
-    if (cacheTime != null && DateTime.now().difference(cacheTime) < _cacheTtl) {
+    if (_user.bookshelfManualRefresh || _isFresh(_comicCacheTime)) {
       unawaited(_reloadLocalChapters());
       return;
     }
@@ -408,118 +436,66 @@ class _BookshelfPageState extends ConsumerState<_ComicBookshelfPage>
   void _onUserChanged() {
     if (!mounted) return;
 
-    final isLoggedIn = _user.isLoggedIn;
-    final token = _user.token;
-    final loginChanged = isLoggedIn != _lastIsLoggedIn || token != _lastToken;
+    final next = _currentIdentity;
     final nextOrdering = _user.bookshelfOrdering;
     final orderingChanged = _ordering != nextOrdering;
+    if (next == _identity && !orderingChanged) return;
 
-    _lastIsLoggedIn = isLoggedIn;
-    _lastToken = token;
-
-    if (!isLoggedIn) {
-      if (loginChanged) {
-        setState(() {
-          _items = [];
-          _readChapters = {};
-          ++_historyGeneration;
-          _total = 0;
-          _offset = 0;
-          _loading = false;
-          _loadingMore = false;
-          _loadMoreError = null;
-          _loadError = null;
-          _refreshing = false;
-          _ordering = nextOrdering;
-        });
-        _notifyTotalChanged();
-      } else if (orderingChanged) {
-        setState(() {
-          _ordering = nextOrdering;
-        });
-      }
-      return;
-    }
-
-    if (orderingChanged) {
-      setState(() {
-        _ordering = nextOrdering;
-      });
-    }
-
-    if (loginChanged) {
-      _load(silent: true, force: true);
-    }
-  }
-
-  Future<void> _loadFilterPrefs() async {
-    final prefs = await SharedPreferences.getInstance();
-    var showUpdate = prefs.getBool(_showUpdateOnlyKey);
-    final legacyValue = prefs.getBool(_legacyShowUpdateOnlyKey);
-
-    if (showUpdate == null && legacyValue != null) {
-      showUpdate = legacyValue;
-      await prefs.setBool(_showUpdateOnlyKey, legacyValue);
-    }
-    if (legacyValue != null) {
-      await prefs.remove(_legacyShowUpdateOnlyKey);
-    }
-
-    var showUnread = prefs.getBool(_showUnreadKey);
-    if (showUnread == null && showUpdate == true) {
-      showUnread = true;
-      await prefs.setBool(_showUnreadKey, true);
-    }
-
-    if (!mounted || _filterEditedByUser) return;
-    final nextUpdate = showUpdate ?? false;
-    final nextUnread = showUnread ?? false;
-    if (_showUpdateOnly == nextUpdate && _showUnread == nextUnread) return;
+    // 退出、直接换号及排序切换都可能与缓存读取、预取或分页交错。
     setState(() {
-      _showUpdateOnly = nextUpdate;
-      _showUnread = nextUnread;
+      ++_loadGeneration;
+      ++_historyGeneration;
+      _identity = next;
+      _ordering = nextOrdering;
+      _items = [];
+      _readChapters = {};
+      _total = _offset = 0;
+      _comicCacheTime = null;
+      _loading = next.loggedIn;
+      _loadingMore = _refreshing = _showBackToTop = false;
+      _loadMoreError = _loadError = null;
     });
-    _notifyTotalChanged();
+    widget.onCountChanged?.call(_tabCount);
+    if (!next.loggedIn || !branchInitialLoadStarted) return;
+    if (orderingChanged) {
+      unawaited(_load(silent: true, force: true));
+    } else {
+      unawaited(_loadInitial());
+    }
   }
 
-  void _setShowUpdateOnly(bool value) {
-    if (_showUpdateOnly == value) return;
-    _filterEditedByUser = true;
-    setState(() => _showUpdateOnly = value);
-    _notifyTotalChanged();
-    unawaited(_saveFilterPrefs(_showUpdateOnly, _showUnread));
+  // 在同一次 setState 中替换书架和本地已读，使旧列表的历史查询失效。
+  void _applyItems(
+    List<BookshelfItem> items,
+    Map<String, Set<String>> chapters,
+    int total, {
+    required int offset,
+  }) {
+    _items = items;
+    _readChapters = chapters;
+    ++_historyGeneration;
+    _total = total;
+    _offset = offset;
   }
 
-  void _setShowUnread(bool value) {
-    if (_showUnread == value) return;
-    _filterEditedByUser = true;
-    setState(() => _showUnread = value);
-    _notifyTotalChanged();
-    unawaited(_saveFilterPrefs(_showUpdateOnly, _showUnread));
-  }
-
-  Future<void> _saveFilterPrefs(bool showUpdate, bool showUnread) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_showUpdateOnlyKey, showUpdate);
-    await prefs.setBool(_showUnreadKey, showUnread);
-    await prefs.remove(_legacyShowUpdateOnlyKey);
-  }
-
-  Future<void> _tryLoadCache() async {
-    final comicCached = await _comicRepo.loadFromCache();
-    if (comicCached != null && comicCached.items.isNotEmpty) {
-      final chapters = await _readLocalChapters(comicCached.items);
-      if (!mounted) return;
+  Future<void> _loadInitial() async {
+    final generation = ++_loadGeneration;
+    final cached = await _comicRepo.loadFromCache();
+    if (!_isCurrent(generation)) return;
+    if (cached != null &&
+        cached.items.isNotEmpty &&
+        _isFresh(cached.cacheTime)) {
+      final items = cached.items;
+      final chapters = await _readLocalChapters(items);
+      if (!_isCurrent(generation)) return;
       setState(() {
-        _items = comicCached.items;
-        _readChapters = chapters;
-        ++_historyGeneration;
-        _total = comicCached.total;
-        _offset = comicCached.items.length;
-        _comicCacheTime = comicCached.cacheTime;
+        _applyItems(items, chapters, cached.total, offset: items.length);
+        _comicCacheTime = cached.cacheTime;
         _loading = false;
       });
       _notifyTotalChanged();
+    } else {
+      await _load(silent: true);
     }
   }
 
@@ -528,59 +504,82 @@ class _BookshelfPageState extends ConsumerState<_ComicBookshelfPage>
     int total,
     DateTime cacheTime,
   ) async {
-    await _comicRepo.saveToCache(
-      ComicBookshelfData(items: items, total: total, cacheTime: cacheTime),
-    );
+    try {
+      await _comicRepo.saveToCache(
+        ComicBookshelfData(
+          items: items,
+          total: total,
+          cacheTime: cacheTime,
+          scope: _identity.scope,
+          ordering: _ordering,
+        ),
+      );
+    } catch (error, stack) {
+      _log(error, stack, 'save_cache');
+    }
   }
 
   Future<void> _load({bool silent = false, bool force = false}) async {
-    if (!force && !_currentItemsEmpty) {
-      final cacheTime = _comicCacheTime;
-      if (cacheTime != null &&
-          DateTime.now().difference(cacheTime) < const Duration(minutes: 30)) {
-        return;
-      }
-    }
+    if (!_user.isLoggedIn || !_isCurrent(_loadGeneration)) return;
+    if (!force && !_currentItemsEmpty && _isFresh(_comicCacheTime)) return;
     if (_refreshing && !force) return;
-    _refreshing = true;
+    final generation = ++_loadGeneration;
     final isInitial = _currentItemsEmpty;
-    if (isInitial) {
-      setState(() {
-        _loading = true;
-        _loadError = null;
-      });
-    } else {
-      setState(() => _loadError = null);
-    }
-    _offset = 0;
+    setState(() {
+      _refreshing = true;
+      _loadingMore = false;
+      _loadMoreError = _loadError = null;
+      _loading = isInitial;
+    });
     try {
-      final data = await _api.manga.getBookshelf(ordering: _ordering);
-      final chapters = await _readLocalChapters(data.list);
-      if (!mounted) return;
+      final ordering = _ordering;
+      final first = await _api.manga.getBookshelf(ordering: ordering);
+      if (!_isCurrent(generation)) return;
+      var items = _unique(first.list);
+      var total = first.total;
+      var offset = first.list.isEmpty ? total : first.list.length;
+      final pages = _user.bookshelfRefreshPages;
+      for (var page = 1; page < pages && offset < total; page++) {
+        await Future<void>.delayed(bookshelfPageRequestInterval);
+        if (!_isCurrent(generation)) return;
+        try {
+          final next = await _api.manga.getBookshelf(
+            offset: offset,
+            ordering: ordering,
+          );
+          if (!_isCurrent(generation)) return;
+          total = next.total;
+          if (next.list.isEmpty) {
+            // 空页表示服务端没有更多可读记录，避免反复请求同一偏移。
+            offset = total;
+            break;
+          }
+          items = _unique([...items, ...next.list]);
+          // 去重只影响展示，分页偏移必须按服务端原始条数推进。
+          offset += next.list.length;
+        } catch (e, stack) {
+          _log(e, stack, 'prefetch');
+          break;
+        }
+      }
+      if (!_isCurrent(generation)) return;
+      final chapters = await _readLocalChapters(items);
+      if (!_isCurrent(generation)) return;
       final now = DateTime.now();
       setState(() {
-        _items = data.list;
-        _readChapters = chapters;
-        ++_historyGeneration;
-        _total = data.total;
-        _offset = data.list.length;
+        _applyItems(items, chapters, total, offset: offset);
         _comicCacheTime = now;
         _loading = false;
         _loadError = null;
       });
       _notifyTotalChanged();
-      unawaited(_saveComicCache(data.list, data.total, now));
+      unawaited(_saveComicCache(items, total, now));
       if (!silent && mounted) {
         showToast(context, AppLocalizations.of(context)!.refreshSuccess);
       }
     } catch (e, stack) {
-      unawaited(
-        AppLogger.instance.recordWarning(
-          e,
-          stackTrace: stack,
-          source: 'bookshelf_page.load',
-        ),
-      );
+      _log(e, stack, 'load');
+      if (!_isCurrent(generation)) return;
       if (isInitial && mounted) {
         setState(() {
           _loading = false;
@@ -598,60 +597,57 @@ class _BookshelfPageState extends ConsumerState<_ComicBookshelfPage>
         );
       }
     } finally {
-      _refreshing = false;
-      if (mounted) {
-        setState(() {});
-        if (_scrollController.hasClients) {
-          _scrollController.jumpTo(0);
-        }
+      if (_isCurrent(generation)) {
+        setState(() => _refreshing = false);
+        if (_scrollController.hasClients) _scrollController.jumpTo(0);
       }
     }
   }
 
   Future<void> _refreshLoaded() async {
-    if (_refreshing) return;
-    _refreshing = true;
-    setState(() {});
+    if (_refreshing || _items.isEmpty || !_isCurrent(_loadGeneration)) return;
+    final generation = ++_loadGeneration;
+    setState(() {
+      _refreshing = true;
+      _loadingMore = false;
+      _loadMoreError = null;
+    });
     try {
-      final currentCount = _items.length;
-      if (currentCount == 0) {
-        _refreshing = false;
-        if (mounted) setState(() {});
-        return;
-      }
       final data = await _api.manga.getBookshelf(
-        limit: currentCount,
+        limit: _items.length,
         ordering: _ordering,
       );
-      final chapters = await _readLocalChapters(data.list);
-      if (!mounted) return;
+      if (!_isCurrent(generation)) return;
+      final items = _unique(data.list);
+      final chapters = await _readLocalChapters(items);
+      if (!_isCurrent(generation)) return;
+      final now = DateTime.now();
       setState(() {
-        _items = data.list;
-        _readChapters = chapters;
-        ++_historyGeneration;
-        _total = data.total;
-        _offset = data.list.length;
+        final offset = data.list.isEmpty ? data.total : data.list.length;
+        _applyItems(items, chapters, data.total, offset: offset);
+        _comicCacheTime = now;
       });
       _notifyTotalChanged();
+      // 详情返回只对展示去重，仍缓存本次响应的原始列表。
+      unawaited(_saveComicCache(data.list, data.total, now));
     } catch (e, stack) {
-      unawaited(
-        AppLogger.instance.recordWarning(
-          e,
-          stackTrace: stack,
-          source: 'bookshelf_page.refresh_loaded',
-        ),
-      );
-      if (_isUnauthorized(e)) {
+      _log(e, stack, 'refresh_loaded');
+      if (_isCurrent(generation) && _isUnauthorized(e)) {
         await _handleUnauthorized();
       }
     } finally {
-      _refreshing = false;
-      if (mounted) setState(() {});
+      if (_isCurrent(generation)) setState(() => _refreshing = false);
     }
   }
 
   Future<void> _loadMore() async {
-    if (_loadingMore || _refreshing || _offset >= _total) return;
+    final generation = _loadGeneration;
+    if (_loadingMore ||
+        _refreshing ||
+        _offset >= _total ||
+        !_isCurrent(generation)) {
+      return;
+    }
     setState(() {
       _loadingMore = true;
       _loadMoreError = null;
@@ -661,36 +657,24 @@ class _BookshelfPageState extends ConsumerState<_ComicBookshelfPage>
         offset: _offset,
         ordering: _ordering,
       );
-      final items = [..._items, ...data.list];
+      if (!_isCurrent(generation)) return;
+      final items = _unique([..._items, ...data.list]);
       final chapters = await _readLocalChapters(items);
-      if (!mounted) return;
-      setState(() {
-        _items = items;
-        _readChapters = chapters;
-        ++_historyGeneration;
-        _total = data.total;
-        _offset = _items.length;
-      });
+      if (!_isCurrent(generation)) return;
+      final total = data.list.isEmpty ? _total : data.total;
+      final offset = data.list.isEmpty ? total : _offset + data.list.length;
+      setState(() => _applyItems(items, chapters, total, offset: offset));
       _notifyTotalChanged();
     } catch (e, stack) {
-      unawaited(
-        AppLogger.instance.recordWarning(
-          e,
-          stackTrace: stack,
-          source: 'bookshelf_page.load_more',
-        ),
-      );
+      _log(e, stack, 'load_more');
+      if (!_isCurrent(generation)) return;
       if (_isUnauthorized(e)) {
         await _handleUnauthorized();
-      } else if (mounted) {
+      } else {
         setState(() => _loadMoreError = NetworkError.message(e));
       }
     } finally {
-      if (mounted) {
-        setState(() => _loadingMore = false);
-      } else {
-        _loadingMore = false;
-      }
+      if (_isCurrent(generation)) setState(() => _loadingMore = false);
     }
   }
 
@@ -729,17 +713,13 @@ class _BookshelfPageState extends ConsumerState<_ComicBookshelfPage>
     _showingLoginPrompt = false;
   }
 
-  static String _orderingLabel(AppLocalizations l10n, String ordering) {
-    switch (ordering) {
-      case ApiOrdering.datetimeUpdated:
-        return l10n.sortByUpdate;
-      case ApiOrdering.datetimeModifier:
-        return l10n.sortByFavorite;
-      case ApiOrdering.datetimeBrowse:
-        return l10n.sortByRead;
-      default:
-        return l10n.sortLabel;
+  void _setOrdering(String ordering) {
+    if (ordering == _ordering) {
+      unawaited(_load(silent: true, force: true));
+      return;
     }
+    // 排序和换号统一由 _onUserChanged 淘汰旧请求。
+    unawaited(_user.setBookshelfOrdering(ordering));
   }
 
   bool get _currentItemsEmpty => _items.isEmpty;
@@ -790,11 +770,21 @@ class _BookshelfPageState extends ConsumerState<_ComicBookshelfPage>
                 snap: true,
                 automaticallyImplyLeading: false,
                 toolbarHeight: 0,
-                bottom: PreferredSize(
-                  preferredSize: Size.fromHeight(
-                    _toolbarContentHeight(context),
+                bottom: BookshelfToolbar(
+                  context: context,
+                  horizontalPadding: hp,
+                  filter: BookshelfFilterButton(
+                    showUpdateOnly: showUpdateOnly,
+                    showUnread: showUnread,
+                    onUpdateOnlyChanged: setShowUpdateOnly,
+                    onUnreadChanged: setShowUnread,
+                    onOpenRefreshSettings: () =>
+                        showBookshelfRefreshSheet(context, _user),
                   ),
-                  child: _buildToolbar(context, hp),
+                  cacheLabel: _cacheTimeLabel,
+                  ordering: _ordering,
+                  onOrderingChanged: _setOrdering,
+                  novel: false,
                 ),
               ),
               if (_loading)
@@ -823,9 +813,7 @@ class _BookshelfPageState extends ConsumerState<_ComicBookshelfPage>
                   ),
                 )
               else if (_currentItemsEmpty)
-                SliverFillRemaining(child: _buildEmptyState(context))
-              else if (_isFiltering && !_items.any(_matchesFilter))
-                SliverFillRemaining(child: _buildNoUpdates(context))
+                SliverBookshelfEmptyState(novel: isNovelShelf, onRefresh: _load)
               else
                 _buildComicGrid(context, hp),
               if (!_loading && !_currentItemsEmpty && _offset < _total)

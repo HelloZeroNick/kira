@@ -8,11 +8,15 @@ import '../l10n/app_localizations.dart';
 import '../models/novel.dart';
 import '../providers/epub_providers.dart';
 import '../repositories/epub_library.dart';
-import '../routing/app_router.dart';
+import '../routing/route_contracts.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_spacing.dart';
+import '../theme/ink_theme.dart';
 import '../utils/app_logger.dart';
 import '../utils/screen_layout.dart';
 import '../utils/toast.dart';
+import '../widgets/app_back_button.dart';
+import '../widgets/app_loading_indicator.dart';
 import '../widgets/branch_bottom_slack.dart';
 import '../widgets/epub_cover.dart';
 import '../widgets/epub_import_fab.dart';
@@ -121,48 +125,14 @@ class _EpubLibraryPageState extends ConsumerState<EpubLibraryPage> {
       if (mounted) setState(() => _activity = null);
     }
     if (mounted && failures.isNotEmpty) {
-      await _showBatchFailures(
+      await showEpubBatchFailures(
+        context,
         AppLocalizations.of(
           context,
         )!.epubImportBatchFailure(picked.length, failures.length),
         failures,
       );
     }
-  }
-
-  Future<void> _showBatchFailures(
-    String title,
-    List<(String, String)> failures,
-  ) {
-    final l10n = AppLocalizations.of(context)!;
-    if (!TickerMode.valuesOf(context).enabled ||
-        ModalRoute.isCurrentOf(context) != true) {
-      showToast(context, '$title\n${failures.first.$2}', isError: true);
-      return Future.value();
-    }
-    return showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text(title),
-        content: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final (name, reason) in failures)
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: Text('$name\n$reason'),
-              ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(l10n.closeButton),
-          ),
-        ],
-      ),
-    );
   }
 
   Future<void> _openGroup(EpubBookGroup group) async {
@@ -265,7 +235,8 @@ class _EpubLibraryPageState extends ConsumerState<EpubLibraryPage> {
     if (!mounted) return;
     final currentL10n = AppLocalizations.of(context)!;
     if (failures.isNotEmpty) {
-      await _showBatchFailures(
+      await showEpubBatchFailures(
+        context,
         currentL10n.epubDeleteBatchFailure(books.length, failures.length),
         failures,
       );
@@ -352,26 +323,27 @@ class _EpubLibraryPageState extends ConsumerState<EpubLibraryPage> {
           onPressed: busy || state.hasError || groups.isEmpty
               ? null
               : () => _toggleSelectAll(groups, allSelected),
-          icon: Icon(allSelected ? Icons.deselect : Icons.select_all),
+          icon: Icon(allSelected ? AppGlyph.deselect : AppGlyph.selectAll),
         ),
         IconButton(
           tooltip: l10n.epubMergeWorks,
           onPressed: busy || state.hasError || selectedWorks.length < 2
               ? null
               : () => unawaited(_mergeWorks(selectedWorks)),
-          icon: const Icon(Icons.merge_outlined),
+          icon: const Icon(AppGlyph.mergeOutlined),
         ),
         IconButton(
           tooltip: l10n.deleteButton,
+          color: InkTheme.maybeOf(context)?.danger,
           onPressed: busy || state.hasError || selectedWorks.isEmpty
               ? null
               : () => unawaited(_deleteWorks(selectedWorks)),
-          icon: const Icon(Icons.delete_outline),
+          icon: const Icon(AppGlyph.delete),
         ),
         IconButton(
           tooltip: l10n.cancelButton,
           onPressed: _activity != null ? null : () => setState(_clearSelection),
-          icon: const Icon(Icons.close),
+          icon: const Icon(AppGlyph.close),
         ),
       ],
     ];
@@ -421,13 +393,13 @@ class _EpubLibraryPageState extends ConsumerState<EpubLibraryPage> {
           ),
         ),
       if (state.isLoading && groups.isEmpty && progressLabel == null)
-        statusSliver(const Center(child: CircularProgressIndicator()))
+        statusSliver(const Center(child: AppLoadingIndicator()))
       else if (state.error case final error?)
         statusSliver(
           Padding(
             padding: EdgeInsets.symmetric(horizontal: hp),
             child: ErrorRetryView(
-              icon: Icons.error_outline,
+              icon: AppGlyph.errorOutline,
               message: epubErrorMessage(
                 error,
                 l10n: l10n,
@@ -443,7 +415,7 @@ class _EpubLibraryPageState extends ConsumerState<EpubLibraryPage> {
         statusSliver(
           NovelEmptyView(
             message: l10n.epubEmptyLibrary,
-            icon: Icons.library_books_outlined,
+            icon: AppGlyph.libraryBooksOutlined,
           ),
         )
       else ...[
@@ -492,6 +464,7 @@ class _EpubLibraryPageState extends ConsumerState<EpubLibraryPage> {
     return guard(
       Scaffold(
         appBar: AppBar(
+          leading: AppBackButton.implied(context),
           title: Text(
             _selectionMode ? selectedLabel : l10n.epubLibraryTitle,
             maxLines: 1,

@@ -3,19 +3,20 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
-import '../theme/app_icon_sizes.dart';
-import '../theme/app_radius.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_spacing.dart';
-import '../theme/app_status_colors.dart';
+import '../utils/app_logger.dart';
 import '../utils/app_platform.dart';
 import '../utils/download_directory.dart';
 import '../utils/download_manager.dart';
+import '../utils/download_root.dart';
 import '../utils/novel_download_manager.dart';
 import '../utils/ohos_download_directory.dart';
 import '../utils/toast.dart';
 import 'app_sheet.dart';
 import 'setting_search_target.dart';
 import 'settings_section.dart';
+import 'warning_banner.dart';
 
 /// 弹出下载设置面板（并发数量、章节评论、保存位置等），
 /// 供漫画详情页、轻小说详情页与下载中心共用。
@@ -68,7 +69,6 @@ class _DownloadSettingsSheetState extends State<DownloadSettingsSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.lg),
@@ -77,39 +77,13 @@ class _DownloadSettingsSheetState extends State<DownloadSettingsSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // 并发警告只提示一次：两区的并发滑杆共用这条风险说明。
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(AppSpacing.md),
-            decoration: BoxDecoration(
-              color: AppStatusColors.warning(cs).withValues(alpha: 0.12),
-              borderRadius: AppRadius.mdR,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.warning_amber_outlined,
-                  size: AppIconSize.lg,
-                  color: AppStatusColors.warning(cs),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Text(
-                    l10n.downloadImageConcurrencyDesc,
-                    style: tt.bodySmall?.copyWith(
-                      color: AppStatusColors.warning(cs),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          WarningBanner(message: l10n.downloadImageConcurrencyDesc),
           if (widget.downloads case final downloads?) ...[
             const SizedBox(height: AppSpacing.sm),
             SettingsSection(
               key: const ValueKey('comic-download-settings-card'),
               title: l10n.comicDownloadSection,
-              icon: Icons.menu_book_outlined,
+              icon: AppGlyph.comic,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -150,7 +124,7 @@ class _DownloadSettingsSheetState extends State<DownloadSettingsSheet> {
                     child: ListTile(
                       contentPadding: EdgeInsets.zero,
                       dense: true,
-                      leading: const Icon(Icons.folder_open_outlined),
+                      leading: const Icon(AppGlyph.folderOpen),
                       title: Text(
                         _saveLocationLabel(downloads.customSaveDirectory, l10n),
                         maxLines: 1,
@@ -159,11 +133,12 @@ class _DownloadSettingsSheetState extends State<DownloadSettingsSheet> {
                       trailing: !AppPlatform.supportsCustomDownloadDirectory
                           ? null
                           : downloads.customSaveDirectory == null
-                          ? const Icon(Icons.chevron_right)
+                          ? const Icon(AppGlyph.more)
                           : PopupMenuButton<String>(
+                              icon: const Icon(AppGlyph.moreHorizRounded),
                               onSelected: (value) {
                                 if (value == 'reset') {
-                                  unawaited(_resetSaveLocation(l10n));
+                                  unawaited(_changeSaveLocation(reset: true));
                                 }
                               },
                               itemBuilder: (ctx) => [
@@ -200,7 +175,7 @@ class _DownloadSettingsSheetState extends State<DownloadSettingsSheet> {
             SettingsSection(
               key: const ValueKey('novel-download-settings-card'),
               title: l10n.novelDownloadSection,
-              icon: Icons.auto_stories_outlined,
+              icon: AppGlyph.novel,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -240,7 +215,7 @@ class _DownloadSettingsSheetState extends State<DownloadSettingsSheet> {
                     child: ListTile(
                       contentPadding: EdgeInsets.zero,
                       dense: true,
-                      leading: const Icon(Icons.folder_open_outlined),
+                      leading: const Icon(AppGlyph.folderOpen),
                       title: Text(
                         _saveLocationLabel(novels.customSaveDirectory, l10n),
                         maxLines: 1,
@@ -249,12 +224,16 @@ class _DownloadSettingsSheetState extends State<DownloadSettingsSheet> {
                       trailing: !AppPlatform.supportsCustomDownloadDirectory
                           ? null
                           : novels.customSaveDirectory == null
-                          ? const Icon(Icons.chevron_right)
+                          ? const Icon(AppGlyph.more)
                           : PopupMenuButton<String>(
+                              icon: const Icon(AppGlyph.moreHorizRounded),
                               onSelected: (value) {
                                 if (value == 'reset') {
                                   unawaited(
-                                    _resetNovelSaveLocation(l10n, novels),
+                                    _changeSaveLocation(
+                                      novels: novels,
+                                      reset: true,
+                                    ),
                                   );
                                 }
                               },
@@ -266,7 +245,7 @@ class _DownloadSettingsSheetState extends State<DownloadSettingsSheet> {
                               ],
                             ),
                       onTap: AppPlatform.supportsCustomDownloadDirectory
-                          ? () => _changeNovelSaveLocation(novels)
+                          ? () => _changeSaveLocation(novels: novels)
                           : null,
                     ),
                   ),
@@ -279,67 +258,106 @@ class _DownloadSettingsSheetState extends State<DownloadSettingsSheet> {
     );
   }
 
-  /// 小说保存位置：与漫画同款确认迁移流程，但检查小说队列空闲。
-  Future<void> _changeNovelSaveLocation(NovelDownloadManager novels) async {
+  Future<void> _changeSaveLocation({
+    NovelDownloadManager? novels,
+    bool reset = false,
+  }) async {
     final l10n = AppLocalizations.of(context)!;
     try {
-      if (AppPlatform.isOhos) {
+      String? path;
+      if (reset) {
+        path = null;
+      } else if (AppPlatform.isOhos) {
         final choice = await pickOhosDownloadDirectory(
           context,
-          suffix: 'novel_downloads',
+          suffix: novels == null ? 'comic_downloads' : 'novel_downloads',
         );
         if (choice == null || !mounted) return;
-        await _applyNovelSaveDirectory(novels, choice.path, l10n);
-        return;
+        path = choice.path;
+      } else {
+        path = await pickDownloadDirectory(
+          dialogTitle: l10n.downloadSaveLocationPickerTitle,
+        );
+        if (path == null || !mounted) return;
       }
-      final path = await pickDownloadDirectory(
-        dialogTitle: l10n.downloadSaveLocationPickerTitle,
-      );
-      if (path == null || !mounted) return;
-      await _applyNovelSaveDirectory(novels, path, l10n);
-    } on DownloadDirectoryException catch (e) {
       if (!mounted) return;
-      showToast(context, switch (e.reason) {
-        DownloadDirectoryError.permissionDenied =>
-          l10n.downloadSaveLocationPermissionDenied,
-        DownloadDirectoryError.notWritable =>
-          l10n.downloadSaveLocationNotWritable,
-      }, isError: true);
-    } on ArgumentError {
-      // 小说目录与漫画目录相同或互相包含时由管理器拒绝。
+      if (novels == null) {
+        await _applySaveDirectory(path, l10n);
+      } else {
+        await _applyNovelSaveDirectory(novels, path, l10n);
+      }
+    } catch (error, stack) {
+      unawaited(AppLogger.instance.recordWarning(error, stackTrace: stack));
       if (!mounted) return;
-      showToast(context, l10n.novelDownloadDirectoryOverlap, isError: true);
-    } on StateError {
-      if (!mounted) return;
-      showToast(context, l10n.downloadQueueBusy, isError: true);
-    } catch (e) {
-      if (!mounted) return;
-      showToast(
-        context,
-        l10n.downloadSaveLocationFailed(e.toString()),
-        isError: true,
-      );
+      final message = switch (error) {
+        DownloadDirectoryException(:final reason) => switch (reason) {
+          DownloadDirectoryError.permissionDenied =>
+            l10n.downloadSaveLocationPermissionDenied,
+          DownloadDirectoryError.notWritable =>
+            l10n.downloadSaveLocationNotWritable,
+        },
+        DownloadRootOverlap(:final crossLibrary) =>
+          crossLibrary
+              ? l10n.novelDownloadDirectoryOverlap
+              : l10n.downloadRootOverlap,
+        DownloadTargetNotEmpty() => l10n.downloadTargetNotEmpty,
+        DownloadDirectoryWriteFailed() => l10n.downloadDirectoryWriteFailed,
+        DownloadDirectoryBusy() => l10n.downloadQueueBusy,
+        _ => l10n.downloadSaveLocationFailed(error.toString()),
+      };
+      showToast(context, message, isError: true);
     }
   }
 
-  Future<void> _resetNovelSaveLocation(
+  Future<bool?> _showMigrationConfirmation(
     AppLocalizations l10n,
-    NovelDownloadManager novels,
-  ) async {
-    try {
-      await _applyNovelSaveDirectory(novels, null, l10n);
-    } on StateError {
-      if (!mounted) return;
-      showToast(context, l10n.downloadQueueBusy, isError: true);
-    } catch (e) {
-      if (!mounted) return;
-      showToast(
-        context,
-        l10n.downloadSaveLocationFailed(e.toString()),
-        isError: true,
-      );
-    }
-  }
+    String Function() content,
+  ) => showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(l10n.downloadMigrateConfirmTitle),
+      content: Text(content()),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: Text(l10n.cancelButton),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: Text(l10n.confirmButton),
+        ),
+      ],
+    ),
+  );
+
+  Future<void> _showMigrationProgress<T extends Object>(
+    AppLocalizations l10n,
+    ValueNotifier<T?> progress,
+    (int current, int total) Function(T) counts,
+  ) => showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => ValueListenableBuilder<T?>(
+      valueListenable: progress,
+      builder: (ctx, value, _) {
+        final (current, total) = value == null ? (0, 0) : counts(value);
+        return AlertDialog(
+          title: Text(l10n.downloadMigratingTitle),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              LinearProgressIndicator(
+                value: total > 0 ? current / total : null,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(l10n.downloadMigratingProgress(current, total)),
+            ],
+          ),
+        );
+      },
+    ),
+  );
 
   Future<void> _applyNovelSaveDirectory(
     NovelDownloadManager novels,
@@ -349,22 +367,9 @@ class _DownloadSettingsSheetState extends State<DownloadSettingsSheet> {
     await novels.init();
     final existingCount = novels.localNovels.length;
     if (existingCount > 0 && mounted) {
-      final migrate = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(l10n.downloadMigrateConfirmTitle),
-          content: Text(l10n.novelDownloadMigrateConfirmContent(existingCount)),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.cancelButton),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(l10n.confirmButton),
-            ),
-          ],
-        ),
+      final migrate = await _showMigrationConfirmation(
+        l10n,
+        () => l10n.novelDownloadMigrateConfirmContent(existingCount),
       );
       if (migrate != true) return;
     }
@@ -373,31 +378,10 @@ class _DownloadSettingsSheetState extends State<DownloadSettingsSheet> {
     final progress = ValueNotifier<NovelDownloadMigrationProgress?>(null);
     var dialogPopped = false;
     unawaited(
-      showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) =>
-            ValueListenableBuilder<NovelDownloadMigrationProgress?>(
-              valueListenable: progress,
-              builder: (dialogContext, value, _) {
-                final total = value?.total ?? 0;
-                final current = value?.completed ?? 0;
-                return AlertDialog(
-                  title: Text(l10n.downloadMigratingTitle),
-                  content: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      LinearProgressIndicator(
-                        value: total > 0 ? current / total : null,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(l10n.downloadMigratingProgress(current, total)),
-                    ],
-                  ),
-                );
-              },
-            ),
+      _showMigrationProgress(
+        l10n,
+        progress,
+        (value) => (value.completed, value.total),
       ).then((_) => dialogPopped = true),
     );
     try {
@@ -416,62 +400,6 @@ class _DownloadSettingsSheetState extends State<DownloadSettingsSheet> {
     showToast(context, l10n.downloadSaveLocationChanged);
   }
 
-  /// 保存位置条目点击：选目录 →（有下载时）确认迁移 → 进度弹窗 → 结果提示。
-  Future<void> _changeSaveLocation() async {
-    final l10n = AppLocalizations.of(context)!;
-    try {
-      if (AppPlatform.isOhos) {
-        final choice = await pickOhosDownloadDirectory(
-          context,
-          suffix: 'comic_downloads',
-        );
-        if (choice == null || !mounted) return;
-        await _applySaveDirectory(choice.path, l10n);
-        return;
-      }
-      final path = await pickDownloadDirectory(
-        dialogTitle: l10n.downloadSaveLocationPickerTitle,
-      );
-      if (path == null || !mounted) return;
-      await _applySaveDirectory(path, l10n);
-    } on DownloadDirectoryException catch (e) {
-      if (!mounted) return;
-      showToast(context, switch (e.reason) {
-        DownloadDirectoryError.permissionDenied =>
-          l10n.downloadSaveLocationPermissionDenied,
-        DownloadDirectoryError.notWritable =>
-          l10n.downloadSaveLocationNotWritable,
-      }, isError: true);
-    } on StateError {
-      if (!mounted) return;
-      showToast(context, l10n.downloadQueueBusy, isError: true);
-    } catch (e) {
-      if (!mounted) return;
-      showToast(
-        context,
-        l10n.downloadSaveLocationFailed(e.toString()),
-        isError: true,
-      );
-    }
-  }
-
-  /// 恢复默认内部目录（trailing 菜单触发），同样走确认迁移流程。
-  Future<void> _resetSaveLocation(AppLocalizations l10n) async {
-    try {
-      await _applySaveDirectory(null, l10n);
-    } on StateError {
-      if (!mounted) return;
-      showToast(context, l10n.downloadQueueBusy, isError: true);
-    } catch (e) {
-      if (!mounted) return;
-      showToast(
-        context,
-        l10n.downloadSaveLocationFailed(e.toString()),
-        isError: true,
-      );
-    }
-  }
-
   /// 切换保存目录的共用流程：（有下载时）确认迁移 → 进度弹窗 → 结果提示。
   Future<void> _applySaveDirectory(String? path, AppLocalizations l10n) async {
     final downloads = widget.downloads;
@@ -479,22 +407,9 @@ class _DownloadSettingsSheetState extends State<DownloadSettingsSheet> {
     await downloads.init();
     final existingCount = downloads.localComics().length;
     if (existingCount > 0 && mounted) {
-      final migrate = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(l10n.downloadMigrateConfirmTitle),
-          content: Text(l10n.downloadMigrateConfirmContent(existingCount)),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(l10n.cancelButton),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: Text(l10n.confirmButton),
-            ),
-          ],
-        ),
+      final migrate = await _showMigrationConfirmation(
+        l10n,
+        () => l10n.downloadMigrateConfirmContent(existingCount),
       );
       if (migrate != true) return;
     }
@@ -503,30 +418,10 @@ class _DownloadSettingsSheetState extends State<DownloadSettingsSheet> {
     final progress = ValueNotifier<DownloadMigrationProgress?>(null);
     var dialogPopped = false;
     unawaited(
-      showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (ctx) => ValueListenableBuilder<DownloadMigrationProgress?>(
-          valueListenable: progress,
-          builder: (ctx, value, _) {
-            final total = value?.total ?? 0;
-            final current = value?.current ?? 0;
-            return AlertDialog(
-              title: Text(l10n.downloadMigratingTitle),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  LinearProgressIndicator(
-                    value: total > 0 ? current / total : null,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(l10n.downloadMigratingProgress(current, total)),
-                ],
-              ),
-            );
-          },
-        ),
+      _showMigrationProgress(
+        l10n,
+        progress,
+        (value) => (value.current, value.total),
       ).then((_) => dialogPopped = true),
     );
     try {

@@ -4,6 +4,8 @@ import 'package:kira/api/ai_api.dart';
 import 'package:kira/l10n/app_localizations.dart';
 import 'package:kira/models/user_manager.dart';
 import 'package:kira/pages/chapter_comments_sheet.dart';
+import 'package:kira/theme/app_glyph.dart';
+import 'package:kira/theme/ink_theme.dart';
 import 'package:kira/widgets/collapsible_content.dart';
 import 'package:kira/widgets/reader_settings_fold.dart';
 import 'package:kira/widgets/section_header.dart';
@@ -233,7 +235,7 @@ void main() {
 
   testWidgets('AI 主开关与依赖项同卡，普通开关即时保存并保持条件显示', (tester) async {
     final settings = AiSettings();
-    await settings.setApiKey('test-only-key');
+    await settings.setApiKey('20091');
     await settings.setSummaryEnabled(true);
     await settings.setAutoSummary(true);
     await settings.setSpoilerAnalysis(true);
@@ -310,7 +312,7 @@ void main() {
 
   testWidgets('AI 卡片默认收起，折叠不写偏好、不清空未提交输入或 AI 配置', (tester) async {
     final settings = AiSettings();
-    await settings.setApiKey('test-only-key');
+    await settings.setApiKey('20091');
     await settings.setSummaryEnabled(true);
     await settings.setAutoSummary(true);
     await settings.setSpoilerAnalysis(true);
@@ -364,7 +366,7 @@ void main() {
 
   testWidgets('减少动画时 AI 分组一帧展开或收起，不改变主开关', (tester) async {
     final settings = AiSettings();
-    await settings.setApiKey('test-only-key');
+    await settings.setApiKey('20091');
     await settings.setSummaryEnabled(true);
     await _pumpPanel(tester, reducedMotion: true);
     final content = find.byType(CollapsibleContent);
@@ -395,7 +397,7 @@ void main() {
 
   testWidgets('章节设置入口关闭重开后 AI 卡片仍默认收起，但保留启用状态', (tester) async {
     final settings = AiSettings();
-    await settings.setApiKey('test-only-key');
+    await settings.setApiKey('20091');
     await settings.setSummaryEnabled(true);
     await tester.pumpWidget(
       wrapWithApp(
@@ -424,9 +426,64 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final brightness in Brightness.values) {
+    for (final ink in [false, true]) {
+      testWidgets('屏蔽词添加按钮使用主色配对前景（${ink ? '漫绘' : '默认'}，$brightness）', (
+        tester,
+      ) async {
+        final scheme = ColorScheme.fromSeed(
+          seedColor: Colors.teal,
+          brightness: brightness,
+        );
+        final base = ThemeData(
+          colorScheme: scheme,
+          iconTheme: brightness == Brightness.dark
+              ? IconThemeData(color: scheme.onSurface)
+              : null,
+        );
+        final theme = ink ? InkTheme.apply(base) : base;
+        await tester.pumpWidget(
+          wrapWithApp(_panel(isChapterComments: false), theme: theme),
+        );
+        await tester.enterText(find.byType(TextField), '测试');
+        await tester.pumpAndSettle();
+
+        final field = tester.widget<InputDecorator>(
+          find.descendant(
+            of: find.byType(TextField),
+            matching: find.byType(InputDecorator),
+          ),
+        );
+        expect(
+          field.decoration.border,
+          ink
+              ? const OutlineInputBorder(borderRadius: BorderRadius.zero)
+              : const OutlineInputBorder(),
+        );
+        final button = find.widgetWithIcon(IconButton, AppGlyph.add);
+        final background = find.descendant(
+          of: button,
+          matching: find.byType(Material),
+        );
+        final icon = find.descendant(
+          of: button,
+          matching: find.byIcon(AppGlyph.add),
+        );
+        expect(
+          tester.widget<Material>(background).color,
+          theme.colorScheme.primary,
+        );
+        expect(
+          IconTheme.of(tester.element(icon)).color,
+          theme.colorScheme.onPrimary,
+        );
+      });
+    }
+  }
+
   for (final filtering in [false, true]) {
     testWidgets('非章节隐藏布局、加载和 AI，屏蔽可见性遵循 $filtering', (tester) async {
-      await AiSettings().setApiKey('test-only-key');
+      await AiSettings().setApiKey('20091');
       await AiSettings().setSummaryEnabled(true);
       await _pumpPanel(
         tester,
@@ -481,7 +538,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       // 展开全部现有 AI 条件，避免只检查默认折叠态。
-      await AiSettings().setApiKey('test-only-key');
+      await AiSettings().setApiKey('20091');
       await AiSettings().setSummaryEnabled(true);
       await AiSettings().setAutoSummary(true);
       await AiSettings().setSpoilerAnalysis(true);

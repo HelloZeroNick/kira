@@ -2,31 +2,37 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:material3_expressive_loading_indicator/material3_expressive_loading_indicator.dart';
 
 import '../api/api_client.dart';
 import '../l10n/app_localizations.dart';
 import '../models/comic_comment.dart';
 import '../models/user_manager.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_radius.dart';
-import '../theme/app_shadows.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_status_colors.dart';
+import '../theme/ink_theme.dart';
 import '../utils/comment_text.dart';
 import '../utils/network_error.dart';
 import '../utils/time_format.dart';
 import '../utils/toast.dart';
+import '../widgets/app_loading_indicator.dart';
 import '../widgets/app_sheet.dart';
+import '../widgets/comment_action_menu.dart';
+import '../widgets/comment_block_dialog.dart';
+import '../widgets/comment_post_checks.dart';
+import '../widgets/comment_post_dialog.dart';
+import '../widgets/comment_replies.dart';
+import '../widgets/comment_settings_panel.dart';
 import '../widgets/comment_skeleton.dart';
+import '../widgets/comment_text_style.dart';
 import '../widgets/expandable_comment_text.dart';
+import '../widgets/fab_frame.dart';
 import '../widgets/load_more_footer.dart';
 import '../widgets/merged_comment_content.dart';
-import '../widgets/text_controller_scope.dart';
+import '../widgets/merged_comment_members.dart';
 import 'chapter_comments/comment_paging.dart';
 import 'chapter_comments/comment_scroll_behavior.dart';
-import 'chapter_comments_sheet.dart'
-    show CommentFontScaler, CommentSettingsPanel, buildCommentBodyStyle;
 import 'comic_comment_display.dart';
 part 'comic_comments/comic_actions.dart';
 part 'comic_comments/comic_data.dart';
@@ -131,8 +137,13 @@ class _ComicCommentsSheetState extends State<ComicCommentsSheet>
               children: [
                 DecoratedBox(
                   decoration: BoxDecoration(
-                    color: AppSheet.backgroundColor(cs),
-                    borderRadius: AppSheet.borderRadius,
+                    color:
+                        InkTheme.maybeOf(context)?.paper ??
+                        AppSheet.backgroundColor(cs),
+                    borderRadius: AppRadius.resolve(
+                      context,
+                      AppSheet.borderRadius,
+                    ),
                   ),
                   child: SafeArea(
                     top: false,
@@ -145,7 +156,7 @@ class _ComicCommentsSheetState extends State<ComicCommentsSheet>
                             IconButton(
                               onPressed: _showCommentSettings,
                               tooltip: l10n.comicCommentSettingsTooltip,
-                              icon: const Icon(Icons.tune),
+                              icon: const Icon(AppGlyph.settings),
                               visualDensity: VisualDensity.compact,
                             ),
                           ],
@@ -196,21 +207,6 @@ class _ComicCommentsSheetState extends State<ComicCommentsSheet>
                   child: ValueListenableBuilder<bool>(
                     valueListenable: showFloatingButtons,
                     builder: (context, showFloatingButtons, child) {
-                      final buttonStyle = FilledButton.styleFrom(
-                        backgroundColor: cs.secondaryContainer,
-                        foregroundColor: cs.onSecondaryContainer,
-                        elevation: 6,
-                        shadowColor: AppShadows.floatingTint(0.22),
-                        minimumSize: const Size(0, 52),
-                        maximumSize: const Size.fromHeight(52),
-                        fixedSize: const Size.fromHeight(52),
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: AppRadius.smR,
-                        ),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      );
-
                       return AnimatedSlide(
                         offset: showFloatingButtons
                             ? Offset.zero
@@ -227,72 +223,31 @@ class _ComicCommentsSheetState extends State<ComicCommentsSheet>
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
-                                FilledButton.icon(
-                                  style: buttonStyle.copyWith(
-                                    backgroundColor: WidgetStatePropertyAll(
-                                      cs.primary,
-                                    ),
-                                    foregroundColor: WidgetStatePropertyAll(
-                                      cs.onPrimary,
-                                    ),
-                                  ),
+                                floatingToolbarButton(
+                                  context,
+                                  backgroundColor: cs.primary,
+                                  foregroundColor: cs.onPrimary,
                                   onPressed: _showPostCommentDialog,
-                                  icon: const Icon(Icons.comment_outlined),
+                                  icon: const Icon(AppGlyph.commentOutlined),
                                   label: Text(l10n.chapterCommentsComment),
                                 ),
                                 const SizedBox(width: AppSpacing.sm),
                                 Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    SizedBox.square(
-                                      dimension: 52,
-                                      child: FilledButton(
-                                        style: buttonStyle.copyWith(
-                                          padding: const WidgetStatePropertyAll(
-                                            EdgeInsets.zero,
-                                          ),
-                                          minimumSize:
-                                              const WidgetStatePropertyAll(
-                                                Size.square(52),
-                                              ),
-                                          maximumSize:
-                                              const WidgetStatePropertyAll(
-                                                Size.square(52),
-                                              ),
-                                        ),
-                                        onPressed: _scrollToTop,
-                                        child: const Center(
-                                          child: Icon(
-                                            Icons.arrow_upward_rounded,
-                                          ),
-                                        ),
-                                      ),
+                                    floatingToolbarButton(
+                                      context,
+                                      tooltip: l10n.backToTop,
+                                      onPressed: _scrollToTop,
+                                      icon: const Icon(AppGlyph.ascending),
                                     ),
                                     const SizedBox(height: AppSpacing.sm),
-                                    SizedBox.square(
-                                      dimension: 52,
-                                      child: FilledButton(
-                                        style: buttonStyle.copyWith(
-                                          padding: const WidgetStatePropertyAll(
-                                            EdgeInsets.zero,
-                                          ),
-                                          minimumSize:
-                                              const WidgetStatePropertyAll(
-                                                Size.square(52),
-                                              ),
-                                          maximumSize:
-                                              const WidgetStatePropertyAll(
-                                                Size.square(52),
-                                              ),
-                                        ),
-                                        onPressed: () =>
-                                            Navigator.of(context).maybePop(),
-                                        child: const Center(
-                                          child: Icon(
-                                            Icons.keyboard_arrow_down_rounded,
-                                          ),
-                                        ),
-                                      ),
+                                    floatingToolbarButton(
+                                      context,
+                                      tooltip: l10n.closeButton,
+                                      onPressed: () =>
+                                          Navigator.of(context).maybePop(),
+                                      icon: const Icon(AppGlyph.expand),
                                     ),
                                   ],
                                 ),
@@ -348,7 +303,7 @@ class _ComicCommentsSheetState extends State<ComicCommentsSheet>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.forum_outlined, size: 40, color: cs.onSurfaceVariant),
+              Icon(AppGlyph.comments, size: 40, color: cs.onSurfaceVariant),
               const SizedBox(height: AppSpacing.md),
               Text(
                 l10n.comicCommentLoadFailed,
@@ -378,7 +333,7 @@ class _ComicCommentsSheetState extends State<ComicCommentsSheet>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.forum_outlined, size: 40, color: cs.onSurfaceVariant),
+            Icon(AppGlyph.comments, size: 40, color: cs.onSurfaceVariant),
             const SizedBox(height: AppSpacing.md),
             Text(
               l10n.chapterCommentsEmptyTitle,
@@ -409,7 +364,7 @@ class _ComicCommentsSheetState extends State<ComicCommentsSheet>
             if (_loadingMore) {
               return const Padding(
                 padding: EdgeInsets.symmetric(vertical: 12),
-                child: Center(child: ExpressiveLoadingIndicator()),
+                child: Center(child: AppLoadingIndicator()),
               );
             }
             // 翻页失败：保留已加载评论，同时把真实原因和重试入口放到列表底部。
@@ -433,6 +388,7 @@ class _ComicCommentsSheetState extends State<ComicCommentsSheet>
     TextTheme tt,
     ComicCommentDisplayEntry entry,
   ) {
+    final l10n = AppLocalizations.of(context)!;
     final comment = entry.primaryComment;
     final replyState = _replyStateOf(comment.id);
     final canExpandReplies = !entry.isMerged && _knownReplyCount(comment) > 0;
@@ -443,153 +399,101 @@ class _ComicCommentsSheetState extends State<ComicCommentsSheet>
     final bodyStyle = buildCommentBodyStyle(
       tt,
       compact: false,
-    )?.copyWith(color: isHotMerged ? _hotMergedCommentColor : null);
-    final userStyle = _buildMergedCommentUserStyle(tt, cs, compact: false);
-    final timeStyle = tt.labelSmall?.copyWith(
-      color: cs.onSurfaceVariant.withValues(alpha: 0.72),
-      fontWeight: FontWeight.w400,
-    );
+    )?.copyWith(color: isHotMerged ? AppStatusColors.hotOf(context) : null);
+    final userStyle = buildCommentUserStyle(tt, cs, compact: false);
+    final timeStyle = buildCommentTimeStyle(tt, cs);
 
     return GestureDetector(
       key: ValueKey('comic-comment-${comment.id}'),
       onTap: entry.isMerged
           ? () => _showMergedCommentUsersDialog(entry)
           : () => _showPostCommentDialog(replyTo: comment),
-      onLongPress: () => _showCommentActionMenuForEntry(entry),
+      onLongPress: () => _showCommentActionMenu(comment, entry: entry),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(_mergedCardCornerRadius),
+        borderRadius: InkTheme.maybeOf(context) == null
+            ? BorderRadius.circular(_mergedCardCornerRadius)
+            : BorderRadius.zero,
+        clipBehavior: InkTheme.maybeOf(context) == null
+            ? Clip.antiAlias
+            : Clip.none,
         child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-          decoration: _buildMergedCommentCardDecoration(
-            cs,
+          decoration: commentCardDecoration(
+            context,
             highlightAsHot: isHotMerged,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (entry.isMerged)
-                _ComicMergedCommentContent(
-                  entry: entry,
-                  compact: false,
-                  contentSpacing: 8.0,
-                  bodyStyle: bodyStyle,
-                  userStyle: userStyle,
-                  showAvatar: showAvatar,
-                  showUserName: user.commentShowUserName,
-                  backgroundColor: _comicCommentCardColor(cs),
-                )
-              else ...[
-                Row(
-                  children: [
-                    if (showAvatar) ...[
-                      _ComicCommentAvatar(
-                        imageUrl: comment.userAvatar,
-                        size: 28,
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                    ],
-                    Expanded(
-                      child: Text(
-                        comment.userName.trim().isEmpty
-                            ? AppLocalizations.of(
-                                context,
-                              )!.commentSettingsAnonymousUser
-                            : comment.userName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: userStyle,
-                      ),
-                    ),
-                    if (showCommentTime) ...[
-                      const SizedBox(width: AppSpacing.sm),
-                      Text(
-                        TimeFormat.relativeOf(
-                          comment.createAt,
-                          AppLocalizations.of(context)!,
+          child: CommentCardPadding(
+            hot: isHotMerged,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (entry.isMerged)
+                  _ComicMergedCommentContent(
+                    entry: entry,
+                    compact: false,
+                    contentSpacing: 8.0,
+                    bodyStyle: bodyStyle,
+                    userStyle: userStyle,
+                    showAvatar: showAvatar,
+                    showUserName: user.commentShowUserName,
+                    backgroundColor: _comicCommentCardColor(cs),
+                  )
+                else ...[
+                  Row(
+                    children: [
+                      if (showAvatar) ...[
+                        _ComicCommentAvatar(
+                          imageUrl: comment.userAvatar,
+                          size: 28,
                         ),
-                        style: timeStyle,
+                        const SizedBox(width: AppSpacing.sm),
+                      ],
+                      Expanded(
+                        child: Text(
+                          comment.userName.trim().isEmpty
+                              ? l10n.commentSettingsAnonymousUser
+                              : comment.userName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: userStyle,
+                        ),
                       ),
+                      if (showCommentTime) ...[
+                        const SizedBox(width: AppSpacing.sm),
+                        Text(
+                          TimeFormat.relativeOf(comment.createAt, l10n),
+                          style: timeStyle,
+                        ),
+                      ],
                     ],
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                _buildCommentText(
-                  comment,
-                  bodyStyle: bodyStyle,
-                  backgroundColor: _comicCommentCardColor(cs),
-                ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  ExpandableCommentText(
+                    key: ValueKey('comic-comment-text-${comment.id}'),
+                    text: comment.comment,
+                    style: bodyStyle,
+                    backgroundColor: _comicCommentCardColor(cs),
+                  ),
+                ],
+                if (canExpandReplies) ...[
+                  const SizedBox(height: 10),
+                  buildCommentReplyToggle(
+                    context,
+                    expanded: replyState.expanded,
+                    label: replyState.expanded
+                        ? l10n.comicCommentCollapseReplies
+                        : l10n.comicCommentExpandReplies(
+                            _knownReplyCount(comment),
+                          ),
+                    onTap: () => _toggleReplies(comment),
+                  ),
+                ],
+                if (canExpandReplies && replyState.expanded)
+                  _buildReplySection(comment, replyState),
               ],
-              if (canExpandReplies) ...[
-                const SizedBox(height: 10),
-                _buildCommentActions(cs, tt, comment, replyState),
-              ],
-              if (canExpandReplies && replyState.expanded)
-                _buildReplySection(cs, tt, comment, replyState),
-            ],
+            ),
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildCommentActions(
-    ColorScheme cs,
-    TextTheme tt,
-    ComicComment comment,
-    _ComicReplyState replyState,
-  ) {
-    final l10n = AppLocalizations.of(context)!;
-    final actionStyle = tt.bodyMedium?.copyWith(
-      color: cs.onSurfaceVariant,
-      fontWeight: FontWeight.w500,
-    );
-
-    return InkWell(
-      borderRadius: AppRadius.fullR,
-      onTap: () => _toggleReplies(comment),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              replyState.expanded
-                  ? Icons.keyboard_arrow_up_rounded
-                  : Icons.keyboard_arrow_down_rounded,
-              size: 18,
-              color: cs.onSurfaceVariant,
-            ),
-            const SizedBox(width: 2),
-            Text(
-              replyState.expanded
-                  ? l10n.comicCommentCollapseReplies
-                  : l10n.comicCommentExpandReplies(_knownReplyCount(comment)),
-              style: actionStyle,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  static const _commentRowSpacing = 8.0;
-
-  /// 解析评论时间字符串，失败返回 null。
-  static DateTime? _parseCommentTime(String dateStr) {
-    if (dateStr.isEmpty) return null;
-    return DateTime.tryParse(dateStr.replaceFirst(' ', 'T'));
-  }
-
-  Widget _buildCommentText(
-    ComicComment comment, {
-    required TextStyle? bodyStyle,
-    required Color backgroundColor,
-  }) {
-    return ExpandableCommentText(
-      key: ValueKey('comic-comment-text-${comment.id}'),
-      text: comment.comment,
-      style: bodyStyle,
-      backgroundColor: backgroundColor,
     );
   }
 }

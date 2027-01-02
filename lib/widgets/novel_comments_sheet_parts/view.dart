@@ -38,7 +38,7 @@ extension _NovelCommentsViewPart on _NovelCommentsSheetState {
                 hasScrollBody: false,
                 child: NovelEmptyView(
                   message: l10n.novelNoComments,
-                  icon: Icons.chat_bubble_outline,
+                  icon: AppGlyph.chatBubbleOutline,
                 ),
               )
             else
@@ -83,7 +83,7 @@ extension _NovelCommentsViewPart on _NovelCommentsSheetState {
                     : _comments.loading
                     ? const Padding(
                         padding: EdgeInsets.symmetric(vertical: 12),
-                        child: Center(child: ExpressiveLoadingIndicator()),
+                        child: Center(child: AppLoadingIndicator()),
                       )
                     : const SizedBox(height: 32),
               ),
@@ -98,18 +98,6 @@ extension _NovelCommentsViewPart on _NovelCommentsSheetState {
   Widget _buildFloatingButtons(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
-    final squareStyle = FilledButton.styleFrom(
-      backgroundColor: cs.secondaryContainer,
-      foregroundColor: cs.onSecondaryContainer,
-      elevation: 6,
-      shadowColor: AppShadows.floatingTint(0.22),
-      minimumSize: const Size.square(52),
-      maximumSize: const Size.square(52),
-      fixedSize: const Size.square(52),
-      padding: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(borderRadius: AppRadius.smR),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    );
     return Positioned(
       right: AppSpacing.lg,
       bottom: AppSpacing.lg,
@@ -150,54 +138,38 @@ extension _NovelCommentsViewPart on _NovelCommentsSheetState {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              FilledButton.icon(
+              floatingToolbarButton(
+                context,
                 key: const ValueKey('novel-comment-post-action'),
-                style: squareStyle.copyWith(
-                  backgroundColor: WidgetStatePropertyAll(cs.primary),
-                  foregroundColor: WidgetStatePropertyAll(cs.onPrimary),
-                  fixedSize: const WidgetStatePropertyAll(Size.fromHeight(52)),
-                  minimumSize: const WidgetStatePropertyAll(Size(0, 52)),
-                  maximumSize: const WidgetStatePropertyAll(
-                    Size.fromHeight(52),
-                  ),
-                  padding: const WidgetStatePropertyAll(
-                    EdgeInsets.symmetric(horizontal: 14),
-                  ),
-                ),
+                backgroundColor: cs.primary,
+                foregroundColor: cs.onPrimary,
                 onPressed: _posting || !widget.allowPosting
                     ? null
                     : () => _showPostDialog(),
-                icon: const Icon(Icons.comment_outlined, size: AppIconSize.lg),
+                icon: const Icon(
+                  AppGlyph.commentOutlined,
+                  size: AppIconSize.lg,
+                ),
                 label: Text(l10n.chapterCommentsComment),
               ),
               const SizedBox(width: AppSpacing.sm),
               Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  SizedBox.square(
-                    dimension: 52,
-                    child: Tooltip(
-                      message: l10n.backToTop,
-                      child: FilledButton(
-                        key: const ValueKey('novel-comment-scroll-top-action'),
-                        style: squareStyle,
-                        onPressed: _scrollToTop,
-                        child: const Icon(Icons.arrow_upward_rounded),
-                      ),
-                    ),
+                  floatingToolbarButton(
+                    context,
+                    key: const ValueKey('novel-comment-scroll-top-action'),
+                    tooltip: l10n.backToTop,
+                    onPressed: _scrollToTop,
+                    icon: const Icon(AppGlyph.ascending),
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  SizedBox.square(
-                    dimension: 52,
-                    child: Tooltip(
-                      message: l10n.closeButton,
-                      child: FilledButton(
-                        key: const ValueKey('novel-comment-close-action'),
-                        style: squareStyle,
-                        onPressed: () => Navigator.of(context).maybePop(),
-                        child: const Icon(Icons.keyboard_arrow_down_rounded),
-                      ),
-                    ),
+                  floatingToolbarButton(
+                    context,
+                    key: const ValueKey('novel-comment-close-action'),
+                    tooltip: l10n.closeButton,
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const Icon(AppGlyph.expand),
                   ),
                 ],
               ),
@@ -228,7 +200,7 @@ extension _NovelCommentsViewPart on _NovelCommentsSheetState {
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: cs.surfaceContainerHigh,
-        borderRadius: AppRadius.lgR,
+        borderRadius: AppRadius.resolve(context, AppRadius.lgR),
         border: Border.all(
           color: cs.outlineVariant.withValues(alpha: 0.6),
           width: 0.8,
@@ -259,11 +231,10 @@ extension _NovelCommentsViewPart on _NovelCommentsSheetState {
                                 displayName,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: tt.labelMedium?.copyWith(
-                                  color: cs.onSurfaceVariant.withValues(
-                                    alpha: 0.78,
-                                  ),
-                                  fontWeight: FontWeight.w500,
+                                style: buildCommentUserStyle(
+                                  tt,
+                                  cs,
+                                  compact: false,
                                 ),
                               )
                             : const SizedBox.shrink(),
@@ -276,12 +247,7 @@ extension _NovelCommentsViewPart on _NovelCommentsSheetState {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.end,
-                            style: tt.labelSmall?.copyWith(
-                              color: cs.onSurfaceVariant.withValues(
-                                alpha: 0.72,
-                              ),
-                              fontWeight: FontWeight.w400,
-                            ),
+                            style: buildCommentTimeStyle(tt, cs),
                           ),
                         ),
                       ],
@@ -300,54 +266,20 @@ extension _NovelCommentsViewPart on _NovelCommentsSheetState {
           ),
           if (canExpandReplies) ...[
             const SizedBox(height: 10),
-            _buildExpandControl(context, comment, replyState),
-          ],
-          if (canExpandReplies && replyState.expanded)
-            _buildReplySection(context, comment, replyState),
-        ],
-      ),
-    );
-  }
-
-  /// 展开/收起控制，样式与漫画评论区一致。
-  Widget _buildExpandControl(
-    BuildContext context,
-    NovelComment comment,
-    _NovelReplyState replyState,
-  ) {
-    final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final actionStyle = theme.textTheme.bodyMedium?.copyWith(
-      color: cs.onSurfaceVariant,
-      fontWeight: FontWeight.w500,
-    );
-    return InkWell(
-      borderRadius: AppRadius.fullR,
-      onTap: () => _toggleReplies(comment),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              replyState.expanded
-                  ? Icons.keyboard_arrow_up_rounded
-                  : Icons.keyboard_arrow_down_rounded,
-              size: 18,
-              color: cs.onSurfaceVariant,
-            ),
-            const SizedBox(width: 2),
-            Text(
-              replyState.expanded
+            buildCommentReplyToggle(
+              context,
+              expanded: replyState.expanded,
+              label: replyState.expanded
                   ? l10n.novelCommentCollapseReplies
                   : l10n.novelCommentExpandReplies(
                       _replyCount(comment, replyState),
                     ),
-              style: actionStyle,
+              onTap: () => _toggleReplies(comment),
             ),
           ],
-        ),
+          if (canExpandReplies && replyState.expanded)
+            _buildReplySection(context, comment, replyState),
+        ],
       ),
     );
   }
@@ -358,256 +290,70 @@ extension _NovelCommentsViewPart on _NovelCommentsSheetState {
     _NovelReplyState replyState,
   ) {
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final tt = theme.textTheme;
     final replies = replyState.replies;
-    final totalReplies = _replyCount(comment, replyState);
-    final skeletonCount = totalReplies.clamp(
-      1,
-      _NovelCommentsSheetState._replyPageSize,
-    );
-    return Container(
-      margin: const EdgeInsets.only(top: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (replyState.loading && replies.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-              child: Column(
-                children: [
-                  for (var index = 0; index < skeletonCount; index++) ...[
-                    if (index > 0) const SizedBox(height: AppSpacing.md),
-                    const CommentReplySkeleton(),
-                  ],
-                ],
-              ),
-            ),
-          if (replyState.error != null && replies.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _errorMessage(
-                        replyState.error,
-                        l10n.novelCommentReplyLoadFailed,
-                      ),
-                      style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => _loadReplies(comment),
-                    child: Text(l10n.retryButton),
-                  ),
-                ],
-              ),
-            ),
-          if (!replyState.loading &&
-              replies.isEmpty &&
-              replyState.error == null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                l10n.novelCommentEmptyReplies,
-                style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-              ),
-            ),
-          for (var i = 0; i < replies.length; i++)
-            Padding(
-              padding: const EdgeInsets.only(left: 12),
-              child: Column(
-                children: [
-                  _buildReplyItem(context, replies[i], comment),
-                  if (i < replies.length - 1)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 12),
-                      child: Divider(
-                        height: 24,
-                        thickness: 0.5,
-                        color: cs.outlineVariant.withValues(alpha: 0.4),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          if (replyState.error != null && replies.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: TextButton.icon(
-                onPressed: replyState.loadingMore
-                    ? null
-                    : () => _loadReplies(comment, loadMore: true),
-                icon: const Icon(Icons.refresh, size: 16),
-                label: Text(l10n.novelCommentRetryLoadMoreReplies),
-                style: TextButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  minimumSize: const Size(0, 0),
-                ),
-              ),
-            ),
-          if (replyState.error == null &&
-              replies.isNotEmpty &&
-              replies.length < totalReplies)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: TextButton.icon(
-                onPressed: replyState.loadingMore
-                    ? null
-                    : () => _loadReplies(comment, loadMore: true),
-                icon: replyState.loadingMore
-                    ? SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: cs.primary,
-                        ),
-                      )
-                    : const Icon(Icons.expand_more_rounded, size: 18),
-                label: Text(
-                  l10n.novelCommentLoadMoreReplies(
-                    replies.length,
-                    totalReplies,
-                  ),
-                ),
-                style: TextButton.styleFrom(
-                  foregroundColor: cs.primary,
-                  padding: EdgeInsets.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  minimumSize: const Size(0, 0),
-                ),
-              ),
-            ),
-        ],
-      ),
+    final total = _replyCount(comment, replyState);
+    return buildCommentReplySection(
+      context,
+      total: total,
+      skeletonCount: replyState.loading
+          ? total.clamp(1, _NovelCommentsSheetState._replyPageSize)
+          : 0,
+      emptyLabel: l10n.novelCommentEmptyReplies,
+      errorLabel: replyState.error == null
+          ? null
+          : replies.isEmpty
+          ? _errorMessage(replyState.error, l10n.novelCommentReplyLoadFailed)
+          : l10n.novelCommentRetryLoadMoreReplies,
+      loadMoreLabel: l10n.novelCommentLoadMoreReplies,
+      loadingMore: replyState.loadingMore,
+      onRetry: () => _loadReplies(comment),
+      onLoadMore: () => _loadReplies(comment, loadMore: true),
+      dividerIndent: AppSpacing.xxl,
+      replies: [
+        for (final reply in replies) _buildReplyItem(context, reply, comment),
+      ],
     );
   }
 
   Widget _buildReplyItem(
     BuildContext context,
     NovelComment reply,
-    NovelComment parentComment,
+    NovelComment root,
   ) {
-    final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final tt = theme.textTheme;
-    // 楼中楼回复目标：与漫画侧一致，回复楼主（OP）时不显示「→ 楼主」。
-    final isReplyToOp = _isReplyToOp(reply, parentComment);
-    final parentUserName = reply.parentUserName?.trim() ?? '';
-    final showReplyTarget = !isReplyToOp && parentUserName.isNotEmpty;
-    final showTime = _settings.showTime && reply.createAt.isNotEmpty;
-    final displayName = reply.userName.trim().isEmpty
-        ? l10n.commentSettingsAnonymousUser
-        : reply.userName;
-    final userStyle = tt.labelSmall?.copyWith(
-      color: cs.onSurfaceVariant.withValues(alpha: 0.78),
-      fontWeight: FontWeight.w500,
-    );
-    final replyTargetStyle = userStyle?.copyWith(
-      color: cs.primary.withValues(alpha: 0.9),
-      fontWeight: FontWeight.w600,
-    );
-    final timeStyle = tt.labelSmall?.copyWith(
-      color: cs.onSurfaceVariant.withValues(alpha: 0.72),
-      fontWeight: FontWeight.w400,
-    );
-    final bodyStyle = buildCommentBodyStyle(
-      tt,
-      compact: true,
-    )?.copyWith(height: 1.45);
-
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => _showPostDialog(replyTo: reply),
       onLongPress: () => _showCommentActionMenu(reply),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (_settings.showAvatar) ...[
-            AccountAvatar(avatar: reply.userAvatar, radius: 11),
-            const SizedBox(width: AppSpacing.sm),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              displayName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: userStyle,
-                            ),
-                          ),
-                          if (showReplyTarget) ...[
-                            const SizedBox(width: AppSpacing.xs),
-                            Icon(
-                              Icons.arrow_right_alt_rounded,
-                              size: 14,
-                              color: cs.onSurfaceVariant.withValues(
-                                alpha: 0.78,
-                              ),
-                            ),
-                            const SizedBox(width: AppSpacing.xs),
-                            Flexible(
-                              child: Text(
-                                parentUserName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: replyTargetStyle,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    if (showTime) ...[
-                      const SizedBox(width: AppSpacing.sm),
-                      Text(
-                        TimeFormat.relativeOf(reply.createAt, l10n),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: timeStyle,
-                      ),
-                    ],
-                  ],
+      child: buildCommentReplyRow(
+        context,
+        avatar: _settings.showAvatar
+            ? AccountAvatar(avatar: reply.userAvatar, radius: 11)
+            : null,
+        userName: reply.userName,
+        target: commentReplyTarget(
+          parentUserId: reply.parentUserId,
+          parentUserName: reply.parentUserName,
+          rootUserId: root.userId,
+          rootUserName: root.userName,
+        ),
+        time: _settings.showTime && reply.createAt.isNotEmpty
+            ? Text(
+                TimeFormat.relativeOf(
+                  reply.createAt,
+                  AppLocalizations.of(context)!,
                 ),
-                const SizedBox(height: AppSpacing.xs),
-                ExpandableCommentText(
-                  key: ValueKey('novel-comment-text-${reply.id}'),
-                  text: reply.comment,
-                  style: bodyStyle,
-                  backgroundColor: cs.surfaceContainerHigh,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: buildCommentTimeStyle(
+                  theme.textTheme,
+                  theme.colorScheme,
                 ),
-              ],
-            ),
-          ),
-        ],
+              )
+            : null,
+        textKey: ValueKey('novel-comment-text-${reply.id}'),
+        text: reply.comment,
       ),
     );
-  }
-
-  bool _isReplyToOp(NovelComment reply, NovelComment parentComment) {
-    final replyParentUserId = reply.parentUserId?.trim() ?? '';
-    final opUserId = parentComment.userId.trim();
-    if (replyParentUserId.isNotEmpty && opUserId.isNotEmpty) {
-      return replyParentUserId == opUserId;
-    }
-    final replyParentUserName = reply.parentUserName?.trim() ?? '';
-    final opUserName = parentComment.userName.trim();
-    if (replyParentUserName.isNotEmpty && opUserName.isNotEmpty) {
-      return replyParentUserName == opUserName;
-    }
-    return false;
   }
 }

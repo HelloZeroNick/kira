@@ -1,70 +1,16 @@
 part of '../bookshelf_page.dart';
 
 extension _BookshelfGrids on _BookshelfPageState {
-  Widget _buildEmptyState(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.favorite_border, size: 64, color: cs.onSurfaceVariant),
-          const SizedBox(height: AppSpacing.lg),
-          Text(
-            l10n.bookshelfEmpty,
-            style: tt.titleMedium?.copyWith(color: cs.onSurfaceVariant),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            l10n.goFindSomething(l10n.comicLabel),
-            style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          FilledButton.tonalIcon(
-            onPressed: _load,
-            icon: const Icon(Icons.refresh),
-            label: Text(l10n.refreshButton),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _noFilteredMessage(AppLocalizations l10n) {
-    if (_showUpdateOnly && _showUnread) {
-      return l10n.noComicUpdatesOrUnread;
-    }
-    return _showUnread ? l10n.noUnreadComics : l10n.noComicUpdates;
-  }
-
-  Widget _buildNoUpdates(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.check_circle_outline,
-            size: 48,
-            color: cs.onSurfaceVariant,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            _noFilteredMessage(l10n),
-            style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildComicGrid(BuildContext context, double hp) {
-    final filtered = _isFiltering
-        ? _items.where(_matchesFilter).toList()
-        : _items;
+    final filter = _filter;
+    final filtered = filter.apply(_items);
+    if (filtered.isEmpty) {
+      return SliverBookshelfEmptyState.filtered(
+        novel: isNovelShelf,
+        showUpdateOnly: filter.showUpdateOnly,
+        showUnread: filter.showUnread,
+      );
+    }
     final skeletonCount = _loadingMore ? 6 : 0;
     final totalCount = filtered.length + skeletonCount;
     return SliverPadding(
@@ -77,7 +23,7 @@ extension _BookshelfGrids on _BookshelfPageState {
           final item = filtered[i];
           final state = _readState(item);
           final heroTagBase = ComicHeroTags.base(
-            scope: _isFiltering ? 'bookshelf-updates' : 'bookshelf',
+            scope: filter.isActive ? 'bookshelf-updates' : 'bookshelf',
             pathWord: item.comic.pathWord,
             index: i,
           );
@@ -108,6 +54,7 @@ extension _BookshelfGrids on _BookshelfPageState {
   }
 
   Future<void> _openComicDetail(BookshelfItem item, String heroTagBase) async {
+    final generation = _loadGeneration;
     final pathWord = item.comic.pathWord;
     await context.pushNamed(
       AppRoutes.comicDetail,
@@ -119,7 +66,11 @@ extension _BookshelfGrids on _BookshelfPageState {
         lastBrowseName: item.lastBrowseName,
       ),
     );
-    if (!mounted) return;
+    if (!_isCurrent(generation)) return;
+    if (_user.bookshelfManualRefresh) {
+      await _reloadLocalChapters();
+      return;
+    }
 
     await _refreshLoaded();
     if (!mounted) return;

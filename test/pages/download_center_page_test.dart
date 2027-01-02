@@ -1,17 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kira/l10n/app_localizations.dart';
 import 'package:kira/models/novel.dart';
 import 'package:kira/models/user_manager.dart';
 import 'package:kira/pages/download_center_page.dart';
 import 'package:kira/pages/local_comics_page.dart';
 import 'package:kira/pages/local_novels_page.dart';
 import 'package:kira/providers/novel_providers.dart';
+import 'package:kira/theme/app_glyph.dart';
 import 'package:kira/utils/download_manager.dart';
 import 'package:kira/utils/novel_download_manager.dart';
 import 'package:kira/widgets/select_tile.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../test_helpers.dart';
 
 /// 只保存内存状态，不创建真实管理器、不读写磁盘或发起下载。
 class _FakeComicDownloads extends ChangeNotifier implements DownloadManager {
@@ -26,12 +30,14 @@ class _FakeComicDownloads extends ChangeNotifier implements DownloadManager {
   int pauseCalls = 0;
   int resumeCalls = 0;
   final deleted = <String>[];
+  final failures = <String>{};
 
   @override
   List<ComicDownloadTaskInfo> get tasks => [
     for (final task in _tasks)
       if (_paused)
         ComicDownloadTaskInfo(
+          queueIdentity: task.queueIdentity,
           pathWord: task.pathWord,
           chapterUuid: task.chapterUuid,
           chapterName: task.chapterName,
@@ -64,21 +70,20 @@ class _FakeComicDownloads extends ChangeNotifier implements DownloadManager {
   }
 
   @override
-  Future<void> deleteQueuedChapters(
-    Iterable<({String pathWord, String chapterUuid})> keys, {
-    void Function(int completed, int total)? onProgress,
-  }) async {
-    final entries = keys.toList();
-    for (final (index, key) in entries.indexed) {
-      deleted.add(key.chapterUuid);
-      _tasks.removeWhere(
-        (task) =>
-            task.pathWord == key.pathWord &&
-            task.chapterUuid == key.chapterUuid,
-      );
-      onProgress?.call(index + 1, entries.length);
-    }
+  Future<bool> deleteQueueTask(ComicDownloadTaskInfo task) async {
+    final index = _tasks.indexWhere(
+      (t) => t.queueIdentity == task.queueIdentity,
+    );
+    if (index == -1) return false;
+    deleted.add(task.chapterUuid);
+    final removed = _tasks.removeAt(index);
     notifyListeners();
+    if (failures.contains(task.chapterUuid)) {
+      _tasks.add(removed);
+      notifyListeners();
+      throw StateError('漫画删除失败');
+    }
+    return true;
   }
 
   @override
@@ -106,6 +111,7 @@ class _FakeNovelDownloads extends ChangeNotifier
   int pauseCalls = 0;
   int resumeCalls = 0;
   final deleted = <String>[];
+  final failures = <String>{};
 
   @override
   List<NovelDownloadTask> get tasks => List.unmodifiable(_tasks);
@@ -147,13 +153,29 @@ class _FakeNovelDownloads extends ChangeNotifier
     notifyListeners();
   }
 
-  @override
-  Future<void> deleteVolume(String pathWord, String volumeId) async {
-    deleted.add(volumeId);
-    _tasks.removeWhere(
-      (task) => task.pathWord == pathWord && task.volumeId == volumeId,
-    );
+  Completer<void>? gate;
+
+  void replaceTasks(List<NovelDownloadTask> tasks) {
+    _tasks
+      ..clear()
+      ..addAll(tasks);
     notifyListeners();
+  }
+
+  @override
+  Future<bool> deleteQueueTask(NovelDownloadTask task) async {
+    if (!_tasks.contains(task)) return false;
+    deleted.add(task.volumeId);
+    await gate?.future;
+    _tasks.remove(task);
+    notifyListeners();
+    if (failures.contains(task.volumeId)) {
+      task.status = NovelDownloadStatus.paused;
+      _tasks.add(task);
+      notifyListeners();
+      throw StateError('小说文件被占用');
+    }
+    return true;
   }
 
   @override
@@ -234,20 +256,18 @@ Future<void> _pumpPage(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [novelDownloadManagerProvider.overrideWithValue(novels)],
-      child: MaterialApp(
-        locale: const Locale('zh'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
+      child: wrapWithApp(
+        DownloadCenterPage(
+          initialTab: initialTab,
+          comicDownloads: comics,
+          novelDownloads: novels,
+        ),
+        wrapInScaffold: false,
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(
             context,
           ).copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
-        ),
-        home: DownloadCenterPage(
-          initialTab: initialTab,
-          comicDownloads: comics,
-          novelDownloads: novels,
         ),
       ),
     ),
@@ -273,7 +293,117 @@ void _expectToolbarInOneRow(WidgetTester tester) {
   expect(pauseCenter.dx, lessThan(selectCenter.dx));
 }
 
+Future<void> _confirmBatch(WidgetTester tester, int count) async {
+  await tester.tap(find.byTooltip('删除所选'));
+  await _pumpFrames(tester);
+  expect(find.text('删除 $count 个下载任务'), findsOneWidget);
+  await tester.tap(find.widgetWithText(FilledButton, '删除'));
+  await _pumpFrames(tester);
+}
+
 void main() {
+  setUp(() {
+    setupSecureCredentialStoreForTest();
+    SharedPreferences.setMockInitialValues({});
+  });
+  tearDown(teardownSecureCredentialStoreForTest);
+
+  testWidgets('队列批删单项失败继续处理，显示实际数量，仅重试失败任务', (tester) async {
+    final comics = _mixedComics()..failures.add('waiting');
+    final novels = _mixedNovels()..failures.add('active');
+    await _pumpPage(tester, comics: comics, novels: novels);
+    await tester.tap(_selectAll);
+    await _pumpFrames(tester);
+    await _confirmBatch(tester, 6);
+    expect(novels.deleted, ['active', 'waiting', 'paused']);
+    expect(comics.deleted, ['active', 'waiting', 'paused']);
+    expect(find.text('多选: 2'), findsOneWidget);
+    expect(find.byIcon(AppGlyph.checkCircleFilled), findsNWidgets(2));
+    expect(find.textContaining('已删除 4 个下载任务，2 个未删除'), findsOneWidget);
+    expect(find.textContaining('小说文件被占用'), findsOneWidget);
+    novels.failures.clear();
+    comics.failures.clear();
+    await _confirmBatch(tester, 2);
+    expect(novels.deleted, ['active', 'waiting', 'paused', 'active']);
+    expect(comics.deleted, ['active', 'waiting', 'paused', 'waiting']);
+    expect(find.text('下载队列为空'), findsOneWidget);
+  });
+
+  testWidgets('队列批删执行中禁止重复提交，已完成或同键重建的任务不再删除', (tester) async {
+    final gate = Completer<void>();
+    final novels = _mixedNovels()..gate = gate;
+    final comics = _FakeComicDownloads();
+    await _pumpPage(tester, comics: comics, novels: novels);
+    await tester.tap(_selectAll);
+    await _pumpFrames(tester);
+    final delete = find.widgetWithIcon(IconButton, AppGlyph.delete);
+    final submit = tester.widget<IconButton>(delete).onPressed!;
+    await _confirmBatch(tester, 3);
+    expect(novels.deleted, ['active']);
+    expect(tester.widget<IconButton>(delete).onPressed, isNull);
+    submit();
+    await _pumpFrames(tester);
+    expect(find.byType(AlertDialog), findsNothing);
+    novels.replaceTasks([
+      novels.tasks.first,
+      _novelTask('waiting', NovelDownloadStatus.queued),
+      _novelTask('new', NovelDownloadStatus.paused),
+    ]);
+    gate.complete();
+    await _pumpFrames(tester);
+    expect(novels.deleted, ['active']);
+    expect(novels.tasks.map((task) => task.volumeId), ['waiting', 'new']);
+    expect(find.textContaining('多选:'), findsNothing);
+    expect(find.textContaining('已删除 1 个下载任务，2 个未删除'), findsOneWidget);
+  });
+
+  testWidgets('单卷确认期间已完成，跳过删除并保留同卷的新任务', (tester) async {
+    final novels = _FakeNovelDownloads(
+      tasks: [_novelTask('v1', NovelDownloadStatus.paused)],
+    );
+    await _pumpPage(tester, comics: _FakeComicDownloads(), novels: novels);
+    await tester.tap(find.byTooltip('删除'));
+    await _pumpFrames(tester);
+    expect(find.textContaining('小说-v1'), findsNWidgets(2));
+    final replacement = _novelTask('v1', NovelDownloadStatus.queued);
+    novels.replaceTasks([replacement]);
+    await tester.tap(find.widgetWithText(FilledButton, '删除'));
+    await _pumpFrames(tester);
+    expect(novels.deleted, isEmpty);
+    expect(novels.tasks.single, same(replacement));
+    expect(find.textContaining('任务已完成或已变更'), findsOneWidget);
+  });
+
+  testWidgets('队列批删失败任务转为暂停时仍然可见并可重试', (tester) async {
+    final novels = _mixedNovels()..failures.add('active');
+    await _pumpPage(tester, comics: _mixedComics(), novels: novels);
+    await _chooseFilter(tester, '下载中 2');
+    await tester.tap(_selectAll);
+    await _pumpFrames(tester);
+    await _confirmBatch(tester, 2);
+    expect(find.text('小说-active'), findsOneWidget);
+    expect(find.text('多选: 1'), findsOneWidget);
+    novels.failures.clear();
+    await _confirmBatch(tester, 1);
+    expect(novels.deleted, ['active', 'active']);
+    expect(find.text('小说-active'), findsNothing);
+  });
+
+  testWidgets('队列批删不会带上状态变化后已被筛选隐藏的任务', (tester) async {
+    final comics = _mixedComics();
+    final novels = _mixedNovels();
+    await _pumpPage(tester, comics: comics, novels: novels);
+    await _chooseFilter(tester, '下载中 2');
+    await tester.tap(_selectAll);
+    await _pumpFrames(tester);
+    await novels.pauseDownloads();
+    await _pumpFrames(tester);
+    expect(find.text('多选: 1'), findsOneWidget);
+    await _confirmBatch(tester, 1);
+    expect(novels.deleted, isEmpty);
+    expect(comics.deleted, ['active']);
+  });
+
   testWidgets('窄屏中筛选、暂停、全选同行，AppBar 不再显示暂停按钮', (tester) async {
     await _pumpPage(
       tester,
@@ -304,14 +434,14 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(AppBar),
-        matching: find.byIcon(Icons.pause_rounded),
+        matching: find.byIcon(AppGlyph.pauseRounded),
       ),
       findsNothing,
     );
     expect(
       find.descendant(
         of: find.byType(AppBar),
-        matching: find.byIcon(Icons.play_arrow_rounded),
+        matching: find.byIcon(AppGlyph.play),
       ),
       findsNothing,
     );
@@ -349,6 +479,71 @@ void main() {
     expect(find.text('小说-waiting'), findsOneWidget);
   });
 
+  testWidgets('混合队列卡头保留作品与章节顺序、状态和操作，多选时只隐藏单项操作', (tester) async {
+    await _pumpPage(
+      tester,
+      comics: _FakeComicDownloads(
+        tasks: [_comicTask('c', ComicDownloadTaskStatus.paused)],
+      ),
+      novels: _FakeNovelDownloads(
+        tasks: [_novelTask('v', NovelDownloadStatus.failed)],
+      ),
+    );
+
+    Finder inCard(String title, Finder target) =>
+        find.descendant(of: find.widgetWithText(Card, title), matching: target);
+    for (final (title, part, status) in [
+      ('测试漫画', '漫画-c', '已暂停'),
+      ('测试小说', '小说-v', '下载失败'),
+    ]) {
+      final name = inCard(title, find.text(part));
+      expect(
+        tester.getTopLeft(find.text(title)).dy,
+        lessThan(tester.getTopLeft(name).dy),
+      );
+      expect(
+        tester.getTopLeft(name).dy,
+        lessThan(tester.getTopLeft(inCard(title, find.text(status))).dy),
+      );
+      for (final label in [find.text(title), name]) {
+        final text = tester.widget<Text>(label);
+        expect(text.maxLines, 1);
+        expect(text.overflow, TextOverflow.ellipsis);
+      }
+    }
+    expect(
+      inCard('测试漫画', find.byIcon(AppGlyph.pauseCircleOutline)),
+      findsOneWidget,
+    );
+    expect(inCard('测试漫画', find.byTooltip('继续下载')), findsOneWidget);
+    expect(inCard('测试漫画', find.byTooltip('删除')), findsOneWidget);
+    final cover = inCard('测试小说', find.byIcon(AppGlyph.novel));
+    expect(cover, findsOneWidget);
+    expect(inCard('测试小说', find.byTooltip('重试')), findsOneWidget);
+    final pause = inCard(
+      '测试小说',
+      find.widgetWithIcon(IconButton, AppGlyph.pauseRounded),
+    );
+    expect(tester.widget<IconButton>(pause).onPressed, isNull);
+
+    await tester.longPress(find.text('小说-v'));
+    await _pumpFrames(tester);
+    expect(cover, findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(Card), matching: find.byType(IconButton)),
+      findsNothing,
+    );
+    final checked = find.byIcon(AppGlyph.checkCircleFilled);
+    expect(tester.widget<Icon>(inCard('测试小说', checked)).size, isNull);
+    expect(
+      tester.widget<Icon>(inCard('测试漫画', find.byIcon(AppGlyph.circle))).size,
+      22,
+    );
+    await tester.tap(find.text('漫画-c'));
+    await _pumpFrames(tester);
+    expect(checked, findsNWidgets(2));
+  });
+
   testWidgets('全选可取消，切换筛选清空两类任务的选择', (tester) async {
     await _pumpPage(tester, comics: _mixedComics(), novels: _mixedNovels());
     await _chooseFilter(tester, '下载中 2');
@@ -357,7 +552,7 @@ void main() {
     await _pumpFrames(tester);
     expect(find.text('多选: 2'), findsOneWidget);
     expect(find.text('取消全选'), findsOneWidget);
-    expect(find.byIcon(Icons.check_circle), findsNWidgets(2));
+    expect(find.byIcon(AppGlyph.checkCircleFilled), findsNWidgets(2));
     _expectToolbarInOneRow(tester);
 
     await tester.tap(_selectAll);
@@ -369,7 +564,7 @@ void main() {
     await _pumpFrames(tester);
     await _chooseFilter(tester, '已暂停 2');
     expect(find.text('多选: 2'), findsNothing);
-    expect(find.byIcon(Icons.check_circle), findsNothing);
+    expect(find.byIcon(AppGlyph.checkCircleFilled), findsNothing);
     expect(find.text('全选'), findsOneWidget);
   });
 
@@ -509,10 +704,10 @@ void main() {
 
     expect(find.text('取消全选'), findsOneWidget);
     for (final (tooltip, icon) in [
-      ('暂停下载', Icons.pause_rounded),
-      ('继续下载', Icons.play_arrow_rounded),
-      ('删除所选', Icons.delete_outline),
-      ('取消', Icons.close),
+      ('暂停下载', AppGlyph.pauseRounded),
+      ('继续下载', AppGlyph.play),
+      ('删除所选', AppGlyph.delete),
+      ('取消', AppGlyph.close),
     ]) {
       expect(
         find.descendant(

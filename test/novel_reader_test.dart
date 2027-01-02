@@ -27,18 +27,20 @@ import 'package:kira/pages/novel_reader_page.dart';
 import 'package:kira/providers/novel_providers.dart';
 import 'package:kira/repositories/novel_reader_source.dart';
 import 'package:kira/repositories/novel_repository.dart';
+import 'package:kira/theme/app_glyph.dart';
 import 'package:kira/theme/novel_reader_theme.dart';
 import 'package:kira/theme/reader_chrome.dart';
+import 'package:kira/utils/app_logger.dart';
 import 'package:kira/utils/cutout_safe_area.dart';
 import 'package:kira/utils/novel_bookmark_store.dart';
 import 'package:kira/utils/novel_download_store.dart';
 import 'package:kira/utils/novel_illustration_cache.dart';
 import 'package:kira/utils/novel_reading_store.dart';
+import 'package:kira/widgets/app_loading_indicator.dart';
 import 'package:kira/widgets/app_sheet.dart';
 import 'package:kira/widgets/error_retry_view.dart';
 import 'package:kira/widgets/reader_status_overlay.dart';
 import 'package:kira/widgets/select_tile.dart';
-import 'package:material3_expressive_loading_indicator/material3_expressive_loading_indicator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'test_helpers.dart';
@@ -246,6 +248,20 @@ NovelReadingProgress _progress({
   paragraphAlignment: alignment,
 );
 
+class _PendingBookmarks extends NovelBookmarkStore {
+  _PendingBookmarks(SharedPreferences prefs)
+    : super.forTesting(prefs: Future.value(prefs));
+
+  final requests = <({String book, Completer<bool> result})>[];
+
+  @override
+  Future<bool> toggle({required NovelReadingProgress progress}) {
+    final result = Completer<bool>();
+    requests.add((book: progress.pathWord, result: result));
+    return result.future;
+  }
+}
+
 late NovelBookmarkStore _bookmarks;
 
 Future<void> _mount(
@@ -436,9 +452,10 @@ Future<void> _longPress(WidgetTester tester, Finder finder) async {
 Future<void> _showToolbar(WidgetTester tester) async {
   final back = find.byKey(const ValueKey('novel-reader-back')).hitTestable();
   if (back.evaluate().isNotEmpty) return;
-  await tester.tapAt(
-    tester.getRect(find.byKey(const ValueKey('novel-reader-surface'))).center,
-  );
+  final surface = find.byType(NovelReaderPageView).evaluate().isNotEmpty
+      ? find.byKey(const ValueKey('novel-reader-pages'))
+      : find.byKey(const ValueKey('novel-reader-surface'));
+  await tester.tapAt(tester.getCenter(surface));
   await _settle(tester);
   expect(back, findsOneWidget);
 }
@@ -468,6 +485,21 @@ void main() {
   late _Store store;
   late _Repository repository;
   late HttpOverrides? previousOverrides;
+
+  setUpAll(() async {
+    final logs = await Directory.systemTemp.createTemp('novel_reader_logs_');
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    addTearDown(() => logs.delete(recursive: true));
+    messenger.setMockMethodCallHandler(paths, (_) async => logs.path);
+    try {
+      SharedPreferences.setMockInitialValues({'app_logging_enabled': false});
+      await AppLogger.instance.init();
+    } finally {
+      messenger.setMockMethodCallHandler(paths, null);
+    }
+  });
 
   setUp(() async {
     setupSecureCredentialStoreForTest();
@@ -593,7 +625,7 @@ void main() {
       NovelReaderEntry(
         entryIndex: 0,
         entry: NovelContentEntry(name: 'a', contentType: 1),
-        paragraphs: ['x', '', '  ', 'y', ''],
+        paragraphs: ['10164', '', '  ', 'y', ''],
       ),
       NovelReaderEntry(
         entryIndex: 1,
@@ -628,7 +660,8 @@ void main() {
       ),
       1,
     );
-    // 章首前的空行锚点退回该章最后一个可见段。
+    expect(document.itemFor(const NovelReaderAnchor(entryIndex: 1)), 2);
+    expect(document.paragraphAt(2).hasTitle, isTrue);
     expect(document.itemFor(const NovelReaderAnchor(entryIndex: 0)), 0);
     expect(document.itemFor(const NovelReaderAnchor(entryIndex: 2)), 3);
     // 关闭过滤时行为与旧版本完全一致。
@@ -636,6 +669,79 @@ void main() {
     expect(legacy.itemCount, 8);
     expect(legacy.paragraphAt(1).text, '');
   });
+
+  test('章首空行映射到首个可见段，切换过滤不改书签下标和标题设置', () {
+    final original = NovelReaderDocument(const [
+      NovelReaderEntry(
+        entryIndex: 3,
+        entry: NovelContentEntry(name: '有标题', contentType: 1),
+        paragraphs: ['  ', '', '第一段', '第二段', '第三段'],
+      ),
+      NovelReaderEntry(
+        entryIndex: 4,
+        entry: NovelContentEntry(name: '隐藏标题', contentType: 1),
+        paragraphs: ['', '正文'],
+        showTitle: false,
+      ),
+    ]);
+    final filtered = original.rebuild(ignoreBlankParagraphs: true);
+    for (final index in [0, 1, 2]) {
+      final item = filtered.itemFor(original.anchorFor(index));
+      expect(filtered.paragraphAt(item).text, '第一段');
+      expect(filtered.paragraphAt(item).hasTitle, isTrue);
+      expect(filtered.anchorFor(item).paragraphIndex, 2);
+    }
+    expect(filtered.paragraphAt(1).hasTitle, isFalse);
+    expect(filtered.paragraphAt(3).hasTitle, isFalse);
+    final bookmark = original.anchorFor(3, alignment: -0.2);
+    expect(filtered.itemFor(bookmark), 1);
+    final restored = filtered.rebuild(ignoreBlankParagraphs: false);
+    expect(restored.itemFor(filtered.anchorFor(1)), 3);
+    expect(restored.paragraphAt(0).hasTitle, isTrue);
+    expect(restored.paragraphAt(2).hasTitle, isFalse);
+  });
+
+  for (final mode in NovelReaderMode.values) {
+    testWidgets('隐藏空行后$mode从目录跳章显示标题和首段', (tester) async {
+      await tester.runAsync(
+        () =>
+            NovelReaderSettings(mode: mode, ignoreBlankParagraphs: true).save(),
+      );
+      repository = _Repository({
+        'v1': _volume(blanks: {0, 1}),
+      });
+      await _mount(tester, repository, store);
+      await _tapToolbar(tester, 'novel-reader-contents');
+      await _settle(tester);
+      await tester.tap(find.byKey(const ValueKey('novel-toc-entry-1')));
+      await _settle(tester);
+      expect(find.byType(NovelReaderContentsSheet), findsNothing);
+      final body = mode == NovelReaderMode.paged
+          ? find.byType(NovelReaderPageView)
+          : find.byType(NovelReaderViewport);
+      final title = find.descendant(
+        of: body,
+        matching: find.text('v1 chapter 1'),
+      );
+      final first = paragraphText('v1 entry 1 paragraph 2');
+      expect(title, findsOneWidget);
+      expect(first, findsOneWidget);
+      final viewport = tester.getRect(body);
+      expect(viewport.contains(tester.getCenter(title)), isTrue);
+      expect(viewport.contains(tester.getCenter(first)), isTrue);
+      final document = mode == NovelReaderMode.paged
+          ? tester
+                .widget<NovelReaderPageView>(find.byType(NovelReaderPageView))
+                .document
+          : tester
+                .widget<NovelReaderViewport>(find.byType(NovelReaderViewport))
+                .document;
+      final item = document.itemFor(const NovelReaderAnchor(entryIndex: 1));
+      expect(document.paragraphAt(item).hasTitle, isTrue);
+      expect(document.paragraphAt(item).text, 'v1 entry 1 paragraph 2');
+      await _remove(tester);
+    });
+  }
 
   testWidgets(
     'resume restores exact paragraph and negative alignment, not chapter start',
@@ -729,7 +835,7 @@ void main() {
         findsNothing,
       );
       await tester.pump(const Duration(milliseconds: 250));
-      expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
+      expect(find.byType(AppLoadingIndicator), findsOneWidget);
       expect(
         find.byKey(const ValueKey('novel-reader-back')).hitTestable(),
         findsNothing,
@@ -813,7 +919,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 250));
-      expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
+      expect(find.byType(AppLoadingIndicator), findsOneWidget);
       expect(back, findsNothing);
       expect(settings, findsNothing);
       pending.complete(_volume());
@@ -901,7 +1007,7 @@ void main() {
       expectSystemBarBackgrounds();
       await _tapToolbar(tester, 'novel-reader-next');
       await tester.pump(const Duration(milliseconds: 250));
-      expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
+      expect(find.byType(AppLoadingIndicator), findsOneWidget);
       expectSystemBarBackgrounds();
       if (fail) {
         pending.completeError(const NovelApiException('network unavailable'));
@@ -923,11 +1029,11 @@ void main() {
     repository.pending['v1'] = pending;
     await _mount(tester, repository, store, settle: false);
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
+    expect(find.byType(AppLoadingIndicator), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
     pending.complete(_volume());
     await _settle(tester);
-    expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
+    expect(find.byType(AppLoadingIndicator), findsNothing);
     expect(find.byType(NovelReaderViewport), findsOneWidget);
     expect(tester.takeException(), isNull);
     await _remove(tester);
@@ -1438,7 +1544,7 @@ void main() {
           final icon = tester.widget<Icon>(iconFinder);
           expect(
             icon.icon,
-            bookmarked ? Icons.bookmark : Icons.bookmark_border,
+            bookmarked ? AppGlyph.bookmarkFilled : AppGlyph.bookmarks,
           );
           expect(
             icon.color ?? IconTheme.of(tester.element(iconFinder)).color,
@@ -1471,6 +1577,79 @@ void main() {
       },
     );
   }
+
+  for (final oldFromMenu in [false, true]) {
+    testWidgets('切书后旧${oldFromMenu ? '长按书签失败' : '工具栏书签成功'}不阻塞新书或提前解锁新操作', (
+      tester,
+    ) async {
+      final pending = _PendingBookmarks(store.preferences);
+      _bookmarks = pending;
+      final button = find.byKey(const ValueKey('novel-reader-bookmark'));
+      IconButton bookmarkButton() => tester.widget<IconButton>(button);
+      Future<void> toggle({required bool fromMenu}) async {
+        if (fromMenu) {
+          await _longPress(tester, find.text('v1 entry 0 paragraph 3'));
+          await tester.tap(find.text('书签'));
+        } else {
+          await _tapToolbar(tester, 'novel-reader-bookmark');
+        }
+        await _settle(tester);
+      }
+
+      await _mount(tester, repository, store);
+      final reader = tester.state(find.byType(NovelReaderPage));
+      await toggle(fromMenu: oldFromMenu);
+      expect(pending.requests.single.book, 'book');
+
+      // 两本书使用相同的卷和段落索引，旧书的闪光也不能出现在新书。
+      repository.content['v1'] = _volume(book: 'another');
+      await _mount(tester, repository, store, book: 'another');
+      expect(tester.state(find.byType(NovelReaderPage)), same(reader));
+      await _showToolbar(tester);
+      expect(bookmarkButton().onPressed, isNotNull);
+      await toggle(fromMenu: !oldFromMenu);
+      expect(pending.requests.map((r) => r.book), ['book', 'another']);
+      expect(bookmarkButton().onPressed, isNull);
+
+      if (oldFromMenu) {
+        pending.requests.first.result.completeError(StateError('旧书写入失败'));
+      } else {
+        pending.requests.first.result.complete(true);
+      }
+      await _settle(tester);
+      expect(find.textContaining('书签保存失败'), findsNothing);
+      expect(highlightBand(), findsNothing);
+      expect(bookmarkButton().onPressed, isNull);
+      await toggle(fromMenu: oldFromMenu);
+      expect(pending.requests, hasLength(2));
+
+      if (!oldFromMenu) {
+        pending.requests.last.result.completeError(StateError('新书写入失败'));
+        await _settle(tester);
+        expect(find.textContaining('新书写入失败'), findsOneWidget);
+        expect(bookmarkButton().onPressed, isNotNull);
+        await toggle(fromMenu: true);
+        expect(pending.requests, hasLength(3));
+      }
+      pending.requests.last.result.complete(true);
+      await _settle(tester);
+      expect(bookmarkButton().onPressed, isNotNull);
+      expect(highlightBand(), findsOneWidget);
+      await _remove(tester);
+    });
+  }
+
+  testWidgets('切书后不执行旧段落菜单的书签操作', (tester) async {
+    await _mount(tester, repository, store);
+    await _longPress(tester, find.text('v1 entry 0 paragraph 3'));
+    repository.content['v1'] = _volume(book: 'another');
+    await _mount(tester, repository, store, book: 'another');
+    await tester.tap(find.text('书签'));
+    await _settle(tester);
+    expect(_bookmarks.bookmarks, isEmpty);
+    expect(highlightBand(), findsNothing);
+    await _remove(tester);
+  });
 
   testWidgets(
     'bookmark anchor is explicit and never replaced by last reading',
@@ -1515,6 +1694,16 @@ void main() {
     await _longPress(tester, find.text('v1 entry 0 paragraph 0'));
     expect(find.text('复制'), findsOneWidget);
     expect(find.text('书签'), findsOneWidget);
+    // 菜单选中态由关闭动作清除，不沿用书签闪光的 2.5 秒超时。
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(
+      find.ancestor(
+        of: paragraphText('v1 entry 0 paragraph 0'),
+        matching: highlightBand(),
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('复制'));
     await _settle(tester);
@@ -1689,6 +1878,26 @@ void main() {
       await _remove(tester);
     },
   );
+
+  testWidgets('续读改写落点时不居中或高亮同章的原书签段落', (tester) async {
+    await _seed(tester, store, _progress());
+    await _mount(
+      tester,
+      repository,
+      store,
+      initialEntry: 1,
+      initialParagraph: 41,
+      highlightOnEntry: true,
+      resume: true,
+    );
+    final anchor = _location(tester).anchor;
+    expect(anchor.entryIndex, 1);
+    expect(anchor.paragraphIndex, 40);
+    expect(anchor.alignment, closeTo(-0.04, 0.005));
+    expect(paragraphText('v1 entry 1 paragraph 41'), findsOneWidget);
+    expect(highlightBand(), findsNothing);
+    await _remove(tester);
+  });
 
   testWidgets(
     'entering from a bookmark flashes the target paragraph until the user scrolls',
@@ -2501,6 +2710,21 @@ void main() {
     await _remove(tester);
   });
 
+  testWidgets('切书后旧目录选章不跳转新书的同名卷', (tester) async {
+    await _mount(tester, repository, store);
+    await _tapToolbar(tester, 'novel-reader-contents');
+    await _settle(tester);
+    repository.content['v1'] = _volume(book: 'another');
+    await _mount(tester, repository, store, book: 'another', initialEntry: 1);
+    await tester.tap(find.byKey(const ValueKey('novel-toc-entry-2')));
+    await _settle(tester);
+    expect(find.byType(NovelReaderContentsSheet), findsNothing);
+    expect(_location(tester).anchor.entryIndex, 1);
+    expect(repository.calls, ['book/v1/false', 'another/v1/false']);
+    expect(repository.volumeCalls, ['book', 'another']);
+    await _remove(tester);
+  });
+
   testWidgets('reopening contents reuses session volumes and chapter details', (
     tester,
   ) async {
@@ -2598,11 +2822,29 @@ void main() {
             ),
           )
           .icon,
-      Icons.settings_outlined,
+      AppGlyph.gear,
     );
     await _slideTo(tester, 100);
     expect(_location(tester).anchor.entryIndex, 1);
     expect(_location(tester).anchor.paragraphIndex, 0);
+    await _remove(tester);
+  });
+
+  testWidgets('拖动时滑块不吸附，标签按取整后的卷内下标预览；松手才定位', (tester) async {
+    await _mount(tester, repository, store);
+    await _showToolbar(tester);
+    final sliderFinder = find.byKey(const ValueKey('novel-reader-progress'));
+    tester.widget<Slider>(sliderFinder).onChanged!(99.6);
+    await tester.pump();
+    final preview = tester.widget<Slider>(sliderFinder);
+    expect(preview.value, 99.6);
+    expect(preview.label, '33.44%');
+    expect(_location(tester).anchor.entryIndex, 0);
+    preview.onChangeEnd!(99.6);
+    await _settle(tester);
+    expect(_location(tester).anchor.entryIndex, 1);
+    expect(_location(tester).anchor.paragraphIndex, 0);
+    expect(tester.widget<Slider>(sliderFinder).value, 100);
     await _remove(tester);
   });
 
@@ -3407,7 +3649,7 @@ void main() {
   for (final preferDownloads in [false, true]) {
     for (final paged in [false, true]) {
       testWidgets(
-        '${preferDownloads ? '本地' : '在线'}入口${paged ? '翻页' : '滚动'}从已下载第一卷自动加载未下载第二卷',
+        '${preferDownloads ? '本地' : '在线'}入口${paged ? '翻页' : '滚动'}按对应目录从已下载卷进入未下载卷',
         (tester) async {
           final root = await tester.runAsync(
             () => Directory.systemTemp.createTemp('mixed_novel_reader_'),
@@ -3421,9 +3663,13 @@ void main() {
                   const NovelReaderSettings(mode: NovelReaderMode.paged).save(),
             );
           }
+          final nextId = preferDownloads ? 'v2' : 'v3';
           repository = _Repository({
-            'v2': _volume(id: 'v2', entries: 1, paragraphs: 4),
+            nextId: _volume(id: nextId, entries: 1, paragraphs: 4),
           });
+          // 下载时目录为 v1、v2，v1 正文没有 next；在线目录更新为 v1、v3。
+          final pending = Completer<List<NovelVolume>>();
+          repository.volumesPending = pending;
           await _mount(
             tester,
             repository,
@@ -3449,7 +3695,21 @@ void main() {
             repository.calls.where((call) => call == 'book/v1/false'),
             isEmpty,
           );
-          expect(repository.volumeCalls, isEmpty);
+          expect(repository.volumeCalls, preferDownloads ? isEmpty : ['book']);
+          if (!preferDownloads && !paged) {
+            // 分卷请求尚未返回时就滑到卷尾，不能耗掉唯一一次拼接机会。
+            await tester.drag(
+              find.byKey(const ValueKey('novel-reader-surface')),
+              const Offset(0, -300),
+            );
+            await _settle(tester);
+            expect(repository.calls, isEmpty);
+          }
+          pending.complete(const [
+            NovelVolume(id: 'v1', name: '第一卷'),
+            NovelVolume(id: 'v3', name: '新卷'),
+          ]);
+          await _settle(tester);
           if (paged) {
             tester
                 .widget<NovelReaderPageView>(find.byType(NovelReaderPageView))
@@ -3460,7 +3720,7 @@ void main() {
                   .widget<NovelReaderPageView>(find.byType(NovelReaderPageView))
                   .document
                   .volumeIdForItem(0),
-              'v2',
+              nextId,
             );
           } else {
             for (var attempt = 0; attempt < 8; attempt++) {
@@ -3487,7 +3747,7 @@ void main() {
               8,
             );
           }
-          expect(repository.calls, contains('book/v2/false'));
+          expect(repository.calls, contains('book/$nextId/false'));
           expect(find.textContaining('该卷未下载'), findsNothing);
           expect(downloads.downloadedVolumes('book'), {'v1'});
           expect(tester.takeException(), isNull);

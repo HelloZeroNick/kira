@@ -15,7 +15,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material3_expressive_loading_indicator/material3_expressive_loading_indicator.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -28,8 +27,11 @@ import '../models/reader_settings.dart';
 import '../models/reader_tap_layout.dart';
 import '../models/user_manager.dart';
 import '../repositories/comic_detail_repository.dart';
-import '../routing/app_router.dart';
+import '../routing/route_contracts.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_spacing.dart';
+import '../theme/app_typography.dart';
+import '../theme/ink_theme.dart';
 import '../theme/reader_chrome.dart';
 import '../utils/adaptive_motion.dart';
 import '../utils/app_logger.dart';
@@ -45,6 +47,7 @@ import '../utils/reader_system_ui.dart';
 import '../utils/reading_history.dart';
 import '../utils/reading_stats.dart';
 import '../utils/toast.dart';
+import '../widgets/app_loading_indicator.dart';
 import '../widgets/app_sheet.dart';
 import '../widgets/collapsible_content.dart';
 import '../widgets/collapsible_switch_tile.dart';
@@ -54,12 +57,15 @@ import '../widgets/reader_settings_fold.dart';
 import '../widgets/reader_status_overlay.dart';
 import '../widgets/reader_status_settings.dart';
 import '../widgets/reader_tap_region_editor.dart';
+import '../widgets/reader_toolbar.dart';
 import '../widgets/settings_section.dart';
 import 'chapter_comment_display.dart';
 import 'chapter_comments_sheet.dart';
 import 'reader/chain_scroll_layout.dart';
+import 'reader/reader_image_preload.dart';
 import 'reader/reader_image_viewer.dart';
 import 'reader/reader_long_press_zoom.dart';
+import 'reader/reader_settings_controls.dart';
 
 part 'reader/reader_auto_scroll.dart';
 part 'reader/reader_bottom_bar.dart';
@@ -162,6 +168,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   ChapterDetail? _detail;
   bool _loading = true;
   bool _refreshingChapter = false;
+  int _chapterRequest = 0;
+  int _chainGeneration = 0;
   bool _showToolbar = false;
   bool _editingTapRegions = false;
   final _readingViewportKey = GlobalKey();
@@ -545,7 +553,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _setAutoScroll(false);
     }
     // 关闭连续阅读时丢弃已拼接的后续章节，仅保留当前章。
-    if (!_continuousReading && _chain.length > 1) {
+    if (!_continuousReading && _chain.length > 1 && _detail != null) {
+      _invalidateChainLoads();
       _chain
         ..clear()
         ..add(_detail!);
@@ -637,19 +646,26 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final bar = ReaderToolbarStyle.of(context);
 
     final content = AnnotatedRegion<SystemUiOverlayStyle>(
-      value: _showToolbar
+      value: !_showToolbar
+          ? ReaderChrome.systemUiImmersive
+          : _editingTapRegions
           ? ReaderChrome.systemUiToolbar
-          : ReaderChrome.systemUiImmersive,
+          : bar.systemUi(hasBottomBar: _detail != null),
       child: Scaffold(
         backgroundColor: ReaderChrome.surface,
         body: Stack(
           key: _readingViewportKey,
           children: [
             if (_loading)
-              const Center(child: ExpressiveLoadingIndicator())
+              const Center(
+                child: AppLoadingIndicator(
+                  color: ReaderChrome.onSurface,
+                  backgroundColor: ReaderChrome.surface,
+                ),
+              )
             else if (_detail != null)
               _buildDesktopReadingSurface(
                 _isPageMode ? _buildPageMode() : _buildScrollMode(),
@@ -662,7 +678,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Icon(
-                        Icons.cloud_off,
+                        AppGlyph.cloudOff,
                         size: 64,
                         color: ReaderChrome.onSurfaceMuted,
                       ),
@@ -715,6 +731,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       ),
               ),
             _ReaderTopBar(
+              bar: bar,
               showToolbar: _showToolbar && !_editingTapRegions,
               chapterName: _detail?.name ?? widget.chapterName,
               slideOffset: _hiddenToolbarSlideOffset,
@@ -741,7 +758,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 showAutoScrollButton:
                     !_isPageMode && _user.readerAutoScrollEnabled,
                 slideOffset: _hiddenToolbarSlideOffset,
-                colorScheme: cs,
+                bar: bar,
                 onPageChanged: (page) {
                   if (_isPageMode) {
                     if (_isDoublePageMode) {

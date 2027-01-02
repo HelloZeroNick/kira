@@ -8,16 +8,18 @@ extension _NovelMergedComments on _NovelCommentsSheetState {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
     final hot = entry.count >= 10;
+    final ink = InkTheme.maybeOf(context);
+    final hotColor = AppStatusColors.hotOf(context);
     return Material(
       key: ValueKey('novel-merged-comment-${entry.primaryComment.id}'),
       color: cs.surfaceContainerHigh,
       shape: RoundedRectangleBorder(
-        borderRadius: AppRadius.lgR,
+        borderRadius: ink == null ? AppRadius.lgR : BorderRadius.zero,
         side: BorderSide(
           color: hot
-              ? AppStatusColors.hotAccent.withValues(alpha: 0.56)
-              : cs.outlineVariant.withValues(alpha: 0.6),
-          width: 0.8,
+              ? ink?.ink ?? hotColor.withValues(alpha: 0.56)
+              : ink?.border ?? cs.outlineVariant.withValues(alpha: 0.6),
+          width: ink == null ? 0.8 : (hot ? 2 : 1),
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -25,8 +27,8 @@ extension _NovelMergedComments on _NovelCommentsSheetState {
         onTap: () => _showMergedCommentUsers(entry),
         onLongPress: () =>
             _showCommentActionMenu(entry.primaryComment, entry: entry),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
+        child: CommentCardPadding(
+          hot: hot,
           child: MergedCommentContent(
             count: entry.count,
             names: entry.userNames(),
@@ -36,10 +38,7 @@ extension _NovelMergedComments on _NovelCommentsSheetState {
             ],
             showAvatar: _settings.showAvatar,
             showUserName: _settings.showUserName,
-            userStyle: tt.labelMedium?.copyWith(
-              color: cs.onSurfaceVariant.withValues(alpha: 0.78),
-              fontWeight: FontWeight.w500,
-            ),
+            userStyle: buildCommentUserStyle(tt, cs, compact: false),
             body: ExpandableCommentText(
               key: ValueKey('novel-merged-text-${entry.primaryComment.id}'),
               text: entry.content,
@@ -47,7 +46,7 @@ extension _NovelMergedComments on _NovelCommentsSheetState {
               style: buildCommentBodyStyle(
                 tt,
                 compact: false,
-              )?.copyWith(color: hot ? AppStatusColors.hotAccent : null),
+              )?.copyWith(color: hot ? hotColor : null),
             ),
           ),
         ),
@@ -66,6 +65,7 @@ extension _NovelMergedComments on _NovelCommentsSheetState {
         builder: (sheetContext) {
           final cs = Theme.of(sheetContext).colorScheme;
           final tt = Theme.of(sheetContext).textTheme;
+          final memberRadius = AppRadius.resolve(sheetContext, AppRadius.mdR);
           return ConstrainedBox(
             constraints: BoxConstraints(
               minHeight: MediaQuery.sizeOf(sheetContext).height / 3 - 40,
@@ -101,7 +101,7 @@ extension _NovelMergedComments on _NovelCommentsSheetState {
                             ),
                             child: Material(
                               color: cs.surfaceContainerHighest,
-                              borderRadius: AppRadius.mdR,
+                              borderRadius: memberRadius,
                               clipBehavior: Clip.antiAlias,
                               child: InkWell(
                                 key: ValueKey(

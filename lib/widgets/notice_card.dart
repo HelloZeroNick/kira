@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../models/remote_notice.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_icon_sizes.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_status_colors.dart';
+import '../theme/ink_theme.dart';
 
 /// 通知中心与启动通知共用的类型配色、底纹和边框。
 class NoticeVisualStyle {
@@ -16,36 +18,48 @@ class NoticeVisualStyle {
     required this.icon,
   });
 
-  factory NoticeVisualStyle.forType(ColorScheme cs, RemoteNoticeType type) {
+  factory NoticeVisualStyle.of(BuildContext context, RemoteNoticeType type) =>
+      NoticeVisualStyle.forType(
+        Theme.of(context).colorScheme,
+        type,
+        ink: InkTheme.maybeOf(context),
+      );
+
+  factory NoticeVisualStyle.forType(
+    ColorScheme cs,
+    RemoteNoticeType type, {
+    InkTheme? ink,
+  }) {
     final dark = cs.brightness == Brightness.dark;
-    final (accent, icon) = switch (type) {
+    final (accent, glyph) = switch (type) {
       RemoteNoticeType.tip => (
-        AppStatusColors.success(cs),
-        Icons.lightbulb_outline,
+        ink?.success ?? AppStatusColors.success(cs),
+        AppGlyph.lightbulbOutline,
       ),
       RemoteNoticeType.warning => (
-        AppStatusColors.noticeWarning(cs),
-        Icons.warning_amber_rounded,
+        ink?.warning ?? AppStatusColors.noticeWarning(cs),
+        AppGlyph.warning,
       ),
       RemoteNoticeType.important => (
-        AppStatusColors.noticeImportant(cs),
-        Icons.priority_high_rounded,
+        ink?.info ?? AppStatusColors.noticeImportant(cs),
+        AppGlyph.priorityHighRounded,
       ),
       RemoteNoticeType.caution => (
         AppStatusColors.danger(cs),
-        Icons.report_gmailerrorred_rounded,
+        AppGlyph.reportGmailerrorredRounded,
       ),
-      RemoteNoticeType.note => (cs.primary, Icons.info_outline_rounded),
+      RemoteNoticeType.note => (ink?.info ?? cs.primary, AppGlyph.about),
     };
+    final tint = ink?.ink ?? accent;
     return NoticeVisualStyle(
       accent: accent,
       surface: Color.alphaBlend(
-        accent.withValues(alpha: dark ? 0.10 : 0.045),
+        tint.withValues(alpha: dark ? 0.10 : 0.045),
         cs.surface,
       ),
-      iconSurface: accent.withValues(alpha: dark ? 0.18 : 0.11),
+      iconSurface: tint.withValues(alpha: dark ? 0.18 : 0.11),
       titleColor: cs.onSurface,
-      icon: icon,
+      icon: glyph,
     );
   }
 
@@ -71,16 +85,14 @@ class NoticeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = NoticeVisualStyle.forType(
-      Theme.of(context).colorScheme,
-      type,
-    );
+    final style = NoticeVisualStyle.of(context, type);
+    final ink = InkTheme.maybeOf(context);
     return Card(
       margin: margin,
       color: style.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: AppRadius.lgR,
-        side: BorderSide(color: style.border, width: 2),
+        borderRadius: ink == null ? AppRadius.lgR : BorderRadius.zero,
+        side: BorderSide(color: ink?.border ?? style.border, width: 2),
       ),
       clipBehavior: Clip.antiAlias,
       child: child,
@@ -100,7 +112,7 @@ class NoticeBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final style = NoticeVisualStyle.forType(theme.colorScheme, type);
+    final style = NoticeVisualStyle.of(context, type);
     final spans = <TextSpan>[];
     var offset = 0;
     for (final match in _emphasisPattern.allMatches(data)) {
@@ -145,7 +157,7 @@ class NoticeHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final style = NoticeVisualStyle.forType(theme.colorScheme, type);
+    final style = NoticeVisualStyle.of(context, type);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

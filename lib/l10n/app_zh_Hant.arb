@@ -56,6 +56,7 @@
   "confirmButton": "確認",
   "cancelButton": "取消",
   "deleteButton": "刪除",
+  "loadingInProgress": "載入中",
   "loadingFailed": "載入失敗",
   "retryButton": "重試",
   "startupFailedTitle": "啟動失敗",
@@ -175,6 +176,21 @@
   "hasUpdate": "有更新",
   "updateBadge": "更新",
   "unread": "未讀",
+  "filterLabel": "篩選",
+  "bookshelfRefreshSettings": "重新整理設定",
+  "manualRefreshOnly": "僅手動重新整理",
+  "refreshPages": "重新整理頁數",
+  "cacheTtl": "快取有效期限",
+  "minutesUnit": "分鐘",
+  "hoursUnit": "小時",
+  "pageCountLabel": "{count} 頁",
+  "@pageCountLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "refreshedAt": "重新整理於 {time}",
   "@refreshedAt": {
     "placeholders": {
@@ -293,7 +309,19 @@
   },
   "deleteToastPrefix": "已刪除 ",
   "deleteToastSuffixComic": " 部本地漫畫",
+  "localDeleteResult": "已刪除 {removed} 部，{remaining} 部未刪除",
+  "@localDeleteResult": {
+    "placeholders": {
+      "removed": {"type": "int"},
+      "remaining": {"type": "int"}
+    }
+  },
   "chapterUnit": "章",
+  "profilePreferencesGroup": "偏好設定",
+  "profileReadingDataGroup": "閱讀與資料",
+  "profileMessagesAboutGroup": "訊息與關於",
+  "generalHabitsGroup": "使用習慣",
+  "generalToolsGroup": "工具",
   "generalTitle": "通用",
   "remoteNoticeTitle": "通知",
   "remoteNoticeDesc": "開啟後啟動時自動檢查通知，6小時內不重複檢查；進入通知中心始終獲取最新通知",
@@ -368,8 +396,14 @@
   },
   "tokenUnavailableToast": "暫無可複製的權杖",
   "tokenCopiedToast": "權杖已複製",
+  "appearanceFontMotionGroup": "字型與動效",
+  "appearanceNavigationGroup": "導覽列",
+  "appearanceIconDisplayGroup": "圖示與顯示",
   "appearanceTitle": "外觀",
-  "appearanceLogoChanged": "桌面圖示已更換，可能需要重啟應用後生效",
+  "appearanceLogoChanged": "圖示已更換，桌面可能稍後重新整理",
+  "appearanceLogoFailed": "無法更換圖示：{reason}",
+  "@appearanceLogoFailed": {"placeholders": {"reason": {"type": "String"}}},
+  "appearanceLogoSaveFailed": "無法更換圖示：寫入本機設定失敗",
   "appearanceColorPickerHeading": "點擊色盤選擇一個自訂主題色",
   "appearanceColorPickerSubheading": "拖動取色點，即時預覽主題色",
   "appearanceThemeColorUpdated": "主題配色已更新為 {color}",
@@ -391,6 +425,12 @@
   "appearanceFloatingNavTitle": "懸浮導覽列",
   "appearanceAppIcon": "應用圖示",
   "appearanceRefreshRateTitle": "螢幕重新整理率",
+  "appearanceInterfaceStyle": "介面風格",
+  "appearanceInterfaceStyleDefault": "預設",
+  "appearanceInterfaceStyleInk": "漫繪",
+  "appearanceInterfaceStyleSaveFailed": "無法儲存介面風格：寫入本機設定失敗",
+  "appearanceInterfaceStyleSaveFailedDetail": "無法儲存介面風格：{reason}",
+  "@appearanceInterfaceStyleSaveFailedDetail": {"placeholders": {"reason": {"type": "String"}}},
   "appearanceThemeMode": "主題模式",
   "appearanceSystemMode": "系統",
   "appearanceLightMode": "淺色",
@@ -537,17 +577,9 @@
   },
   "networkTitle": "網路",
   "networkSelectionMode": "選擇模式",
-  "networkAutoTestEnabled": "定時測速並切換線路",
+  "networkAutoTestEnabled": "定時測速",
   "networkAutoTestInterval": "測速間隔",
-  "networkModeRoute": "線路",
-  "networkRouteLabel": "線路 {index}",
-  "@networkRouteLabel": {
-    "placeholders": {
-      "index": {
-        "type": "int"
-      }
-    }
-  },
+  "networkModeAutomatic": "自動選擇",
   "networkTestingNodes": "正在檢測各節點…",
   "networkSpeedTestFailedDetail": "測速失敗：{detail}",
   "@networkSpeedTestFailedDetail": {
@@ -557,7 +589,7 @@
       }
     }
   },
-  "networkHighLatencyHint": "目前線路延遲較高",
+  "networkHighLatencyHint": "目前節點延遲較高",
   "networkRateLimitMessage": "請求過於頻繁，已被限速，請稍後再試",
   "networkRequestFailedCode": "請求失敗（code: {code}）",
   "@networkRequestFailedCode": {
@@ -567,9 +599,9 @@
       }
     }
   },
-  "networkCopyLoginHost": "拷貝網頁",
-  "networkCopyApiHost": "拷貝節點",
-  "networkHotWebHost": "熱辣網頁",
+  "networkCopyLoginHost": "拷貝連結",
+  "networkCopyApiHost": "拷貝 API 連結",
+  "networkHotWebHost": "熱辣連結",
   "networkSystemProxyNotDetected": "系統代理：未檢測到",
   "networkManualProxyNotConfigured": "手動代理：未設定",
   "networkOtherRouteGroup": "其他",
@@ -605,24 +637,6 @@
     }
   },
   "networkFill": "填入",
-  "networkAverageTesting": "平均：檢測中",
-  "networkAverageTimeout": "平均：逾時",
-  "networkAverageLatency": "平均：{milliseconds} ms",
-  "@networkAverageLatency": {
-    "placeholders": {
-      "milliseconds": {
-        "type": "int"
-      }
-    }
-  },
-  "networkNodeLabel": "節點 {index}",
-  "@networkNodeLabel": {
-    "placeholders": {
-      "index": {
-        "type": "int"
-      }
-    }
-  },
   "networkTesting": "檢測中",
   "networkTimeout": "逾時",
   "networkNoSystemProxyDetected": "未檢測到系統代理",
@@ -647,6 +661,7 @@
       }
     }
   },
+  "networkCopyFillIncomplete": "遠端設定不完整，缺少或無效的欄位已保留原值",
   "networkAutoFillFailed": "自動填入失敗：{error}",
   "@networkAutoFillFailed": {
     "placeholders": {
@@ -1008,6 +1023,7 @@
   "aboutUpstreamRepositorySubtitle": "github.com/caolib/kira",
   "aboutOpenLinkFailed": "無法開啟連結，請稍後重試",
   "aboutFeedbackLabel": "回饋",
+  "aboutQqChannelLabel": "頻道",
   "aboutCheckUpdateTitle": "檢查更新",
   "aboutAutoCheckUpdateTitle": "自動檢查更新",
   "updateCheckNever": "從不檢查",
@@ -1445,6 +1461,7 @@
   "readerInstantPageTurn": "無動畫翻頁",
   "readerDoublePage": "雙頁模式",
   "readerDoublePageCoverAlone": "首頁單獨顯示",
+  "readerNextPageLandscapeHint": "下一頁是橫圖",
   "readerLongPressZoom": "長按縮放",
   "readerLongPressZoomDesc": "長按圖片放大，按住移動可查看細節，放開後恢復",
   "readerLongPressZoomPanSensitivity": "拖動靈敏度",
@@ -1752,6 +1769,38 @@
       }
     }
   },
+  "comicDetailEmptyChapters": "暫無章節",
+  "timelineTitle": "更新時間軸",
+  "timelineChapterRange": "{first} – {last}，共 {count} 話",
+  "@timelineChapterRange": {"placeholders": {"first": {"type": "String"}, "last": {"type": "String"}, "count": {"type": "int"}}},
+  "timelineDateRange": "{start} – {end}，歷經 {days} 天",
+  "@timelineDateRange": {"placeholders": {"start": {"type": "String"}, "end": {"type": "String"}, "days": {"type": "int"}}},
+  "timelineUnnamed": "未命名章節",
+  "timelineChapters": "{count} 話",
+  "@timelineChapters": {"placeholders": {"count": {"type": "int"}}},
+  "timelineSinceLatest": "已 {days} 天未更新",
+  "@timelineSinceLatest": {"placeholders": {"days": {"type": "int"}}},
+  "timelineInterval": "間隔 {days} 天",
+  "@timelineInterval": {"placeholders": {"days": {"type": "int"}}},
+  "timelineUnavailable": "日期暫不可用",
+  "timelineNoDates": "目前來源未提供可用日期",
+  "timelineUnknown": "日期未知",
+  "timelinePageAverage": "平均",
+  "timelineFinishedAt": "已完結於 {date}",
+  "@timelineFinishedAt": {"placeholders": {"date": {"type": "String"}}},
+  "timelineDaysPerChapter": "{days} 天/話",
+  "@timelineDaysPerChapter": {"placeholders": {"days": {"type": "String"}}},
+  "timelineIntervalAxis": "更新間隔（天）",
+  "timelineMinPages": "每話最少頁數",
+  "timelineMinPagesHint": "僅影響所有漫畫的長條圖。設為 1 不篩選。",
+  "timelineNotEnoughDays": "符合條件的更新日不足兩天",
+  "timelineUntilNow": "至今",
+  "timelineExpected": "預計下次更新 {date}（還有 {days} 天）",
+  "@timelineExpected": {"placeholders": {"date": {"type": "String"}, "days": {"type": "int"}}},
+  "timelineExpectedToday": "預計今天更新（{date}）",
+  "@timelineExpectedToday": {"placeholders": {"date": {"type": "String"}}},
+  "timelineOverdue": "原預計 {date} 更新，已過 {days} 天",
+  "@timelineOverdue": {"placeholders": {"date": {"type": "String"}, "days": {"type": "int"}}},
   "comicDetailCommentsUnavailable": "目前漫畫暫時無法查看評論",
   "comicDetailAuthorUnavailable": "目前作者暫時無法查看作品",
   "comicDetailThemeUnavailable": "目前主題暫時無法查看作品",
@@ -1817,7 +1866,10 @@
   "downloadSaveLocationReset": "恢復預設目錄",
   "downloadSaveLocationChanged": "儲存目錄已更新",
   "downloadMigrateConfirmTitle": "遷移已有下載？",
-  "downloadMigrateConfirmContent": "將把已下載的 {count} 部漫畫移動到新目錄，遷移期間請勿退出應用。",
+  "downloadTargetNotEmpty": "目標目錄不為空，請選擇空目錄。已有檔案不會被覆寫。",
+  "downloadRootOverlap": "新舊下載目錄不能互相包含，請選擇其他目錄",
+  "downloadDirectoryWriteFailed": "儲存目錄設定失敗，原下載檔案已保留",
+  "downloadMigrateConfirmContent": "將把 {count} 部漫畫遷移到空目錄。請預留一份副本所需的空間，遷移期間請勿退出應用。",
   "@downloadMigrateConfirmContent": {
     "placeholders": {
       "count": {
@@ -1902,6 +1954,22 @@
     }
   },
   "downloadQueueDeleteSelectedConfirm": "所選下載任務及已儲存的相關檔案都會被刪除。",
+  "downloadDeleteFailed": "刪除失敗，請檢查檔案權限後重試",
+  "downloadQueueTaskChanged": "任務已完成或已變更，已跳過",
+  "downloadQueueDeleteResult": "已刪除 {removed} 個下載任務，{failed} 個未刪除：{reason}",
+  "@downloadQueueDeleteResult": {
+    "placeholders": {
+      "removed": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
   "downloadQueueSelect": "多選",
   "downloadQueueSelectAll": "全選",
   "downloadQueueDeselectAll": "取消全選",
@@ -2187,11 +2255,11 @@
   "networkStatusBad": "網路異常",
   "networkStatusBusy": "正在檢測",
   "networkStatusUnknown": "尚未檢測",
-  "networkStatusUnknownHint": "點擊線路按鈕測速，了解各節點延遲",
+  "networkStatusUnknownHint": "點擊下方按鈕測速，了解各節點延遲",
   "networkTestLatencyShort": "測速",
-  "networkModeFixedNodeShort": "節點",
+  "networkModeFixedNodeShort": "優先固定",
   "networkCurrentInUse": "使用中",
-  "networkNodesSectionTitle": "線路與節點",
+  "networkNodesSectionTitle": "節點選擇",
   "alreadyCollectedLabel": "已收藏",
   "downloadActionButton": "下載",
   "downloadForegroundTitle": "正在下載漫畫",
@@ -2411,6 +2479,7 @@
   "backupAutoSyncWindowHours": "最近 {hours} 小時",
   "backupAutoSyncWindowCustom": "自訂（分鐘）",
   "backupAutoSyncWindowInvalid": "請輸入 1 到 10080 之間的整數",
+  "backupAutoSyncInProgress": "正在自動同步…",
   "backupAutoSyncRestored": "已自動同步 {time} 的設定",
   "backupAutoSyncSkippedNoPassword": "發現其他裝置的加密備份，但本機未儲存密碼，請前往備份頁處理",
   "backupAutoSyncSkippedWrongPassword": "發現其他裝置的加密備份，但本機密碼不符，請前往備份頁處理",
@@ -2554,6 +2623,20 @@
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "novelDeletedVolumesResult": "已刪除 {removed} 卷，{failed} 卷失敗：{reason}",
+  "@novelDeletedVolumesResult": {
+    "placeholders": {
+      "removed": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      },
+      "reason": {
+        "type": "String"
       }
     }
   },

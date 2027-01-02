@@ -45,14 +45,15 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
     if (mounted) setState(() {});
   }
 
-  Widget _details({required bool expanded, required Widget child}) =>
-      CollapsibleContent(
-        expanded: expanded,
-        child: Padding(
-          padding: const EdgeInsets.only(top: AppSpacing.sm),
-          child: child,
-        ),
-      );
+  Widget _details({required bool expanded, required Widget child}) {
+    return CollapsibleContent(
+      expanded: expanded,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [const ReaderSettingsDivider(), child],
+      ),
+    );
+  }
 
   Widget _slider({
     required String title,
@@ -66,24 +67,10 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
     ValueChanged<double>? onChangeEnd,
     String Function(double)? semanticFormatterCallback,
   }) {
-    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.xs,
-          children: [
-            Text(title, style: theme.textTheme.bodyMedium),
-            Text(
-              valueText,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
+        ReaderSettingsControlLabel(title: title, valueText: valueText),
         Semantics(
           label: title,
           child: Slider(
@@ -297,7 +284,7 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
     return ReaderSettingsFold(
       key: const ValueKey('reader-image-loading-settings'),
       title: l10n.readerImageLoadingSection,
-      icon: Icons.image_outlined,
+      icon: AppGlyph.image,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -358,12 +345,23 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
     final l10n = AppLocalizations.of(context)!;
     final isPageMode = _user.readerMode == 1;
     final disableTopToBottom = isPageMode && _user.readerDoublePage;
-    final selectedDirection =
-        disableTopToBottom && _user.readerScrollDirection == 2
-        ? 0
-        : _user.readerScrollDirection;
-    final isHorizontalScroll = !isPageMode && _user.readerScrollDirection != 2;
+    final selectedDirection = _user.readerScrollDirection;
+    final isHorizontalScroll = !isPageMode && selectedDirection != 2;
+
+    void onLayoutChanged() {
+      if (selectedDirection == 2 &&
+          _user.readerMode == 1 &&
+          _user.readerDoublePage) {
+        _user.setReaderScrollDirection(
+          ReaderSettings.doublePageDefaultDirection,
+        );
+      }
+      setState(() {});
+      widget.onChanged();
+    }
+
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ink = InkTheme.maybeOf(context);
 
     return SingleChildScrollView(
       child: Column(
@@ -376,49 +374,43 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SegmentedButton<int>(
-                  showSelectedIcon: false,
+                  showSelectedIcon: ink != null,
                   segments: [
                     ButtonSegment(
                       value: 0,
-                      icon: const Icon(Icons.view_day),
+                      icon: const Icon(AppGlyph.viewAgendaOutlined),
                       label: Text(l10n.readerScrollMode),
                     ),
                     ButtonSegment(
                       value: 1,
-                      icon: const Icon(Icons.auto_stories),
+                      icon: const Icon(AppGlyph.openBook),
                       label: Text(l10n.readerPageMode),
                     ),
                   ],
                   selected: {_user.readerMode},
                   onSelectionChanged: (v) {
                     _user.setReaderMode(v.first);
-                    if (v.first == 1 &&
-                        _user.readerDoublePage &&
-                        _user.readerScrollDirection == 2) {
-                      _user.setReaderScrollDirection(0);
-                    }
-                    setState(() {});
-                    widget.onChanged();
+                    onLayoutChanged();
                   },
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 SegmentedButton<int>(
-                  showSelectedIcon: false,
+                  showSelectedIcon: ink != null,
                   segments: [
                     ButtonSegment(
                       value: 0,
-                      icon: const Icon(Icons.arrow_forward),
+                      icon: const Icon(AppGlyph.arrowRightAltRounded),
                       label: Text(l10n.readerLeftToRight),
                     ),
                     ButtonSegment(
                       value: 1,
-                      icon: const Icon(Icons.arrow_back),
+                      icon: const Icon(AppGlyph.back),
                       label: Text(l10n.readerRightToLeft),
                     ),
                     ButtonSegment(
                       value: 2,
                       enabled: !disableTopToBottom,
-                      icon: const Icon(Icons.arrow_downward),
+                      icon: const Icon(AppGlyph.arrowDown),
                       label: Text(l10n.readerTopToBottom),
                     ),
                   ],
@@ -437,11 +429,7 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
                     value: _user.readerDoublePage,
                     onChanged: (v) {
                       _user.setReaderDoublePage(v);
-                      if (v && _user.readerScrollDirection == 2) {
-                        _user.setReaderScrollDirection(0);
-                      }
-                      setState(() {});
-                      widget.onChanged();
+                      onLayoutChanged();
                     },
                   ),
                   if (_user.readerDoublePage)

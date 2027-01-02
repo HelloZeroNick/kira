@@ -8,10 +8,12 @@ import 'package:google_nav_bar/google_nav_bar.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/user_manager.dart';
+import '../theme/app_glyph.dart';
 import '../theme/app_icon_sizes.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_shadows.dart';
 import '../theme/app_spacing.dart';
+import '../theme/ink_theme.dart';
 import '../utils/adaptive_motion.dart';
 import '../utils/app_update.dart';
 import '../utils/dialog_width.dart';
@@ -20,12 +22,14 @@ import '../utils/settings_rebuild_guard.dart';
 import '../utils/toast.dart';
 import '../widgets/nav_bar_inset.dart';
 import '../widgets/startup_notice_dialog.dart';
-import 'app_router.dart';
 import 'branch_activation.dart';
+import 'route_contracts.dart';
 
 part 'main_shell_parts/main_shell_badges.dart';
 part 'main_shell_parts/main_shell_bottom_inset.dart';
 part 'main_shell_parts/main_shell_branch_container.dart';
+part 'main_shell_parts/main_shell_capsule.dart';
+part 'main_shell_parts/main_shell_navigation.dart';
 
 // Navigation key → branch index mapping.
 // The branch order in StatefulShellRoute must match this.
@@ -48,6 +52,10 @@ List<String> _visibleNavKeys(UserManager user) {
       .toList();
   return keys.isEmpty ? const [UserManager.defaultNavKey] : keys;
 }
+
+/// 分支与可见序共用同一映射；隐藏时返回 -1，由导航选中态和滑动页位分别回退。
+int _visibleIndexOfBranch(List<String> orderedKeys, int branchIndex) =>
+    orderedKeys.indexWhere((key) => _navKeyToBranchIndex[key] == branchIndex);
 
 /// 底部导航分支容器的 GlobalKey：MainShell 通过它把拖动手势转发给容器做跟手滑动。
 final _branchContainerKey = GlobalKey<_AnimatedBranchContainerState>();
@@ -190,70 +198,6 @@ class _MainShellState extends State<MainShell>
     unawaited(RemoteNoticeService.syncSilently());
   }
 
-  static const _navItemData = {
-    'comic': _NavItem(
-      icon: Icons.menu_book_outlined,
-      selectedIcon: Icons.menu_book,
-      labelKey: 'comic',
-    ),
-    'novel': _NavItem(
-      icon: Icons.auto_stories_outlined,
-      selectedIcon: Icons.auto_stories,
-      labelKey: 'novel',
-    ),
-    'search': _NavItem(
-      icon: Icons.search_outlined,
-      selectedIcon: Icons.search,
-      labelKey: 'search',
-    ),
-    // 书架用爱心：bookmark 图标留给「书签」功能。
-    'bookshelf': _NavItem(
-      icon: Icons.favorite_border,
-      selectedIcon: Icons.favorite,
-      labelKey: 'bookshelf',
-    ),
-    'profile': _NavItem(
-      icon: Icons.person_outline,
-      selectedIcon: Icons.person,
-      labelKey: 'profile',
-    ),
-  };
-
-  static String _navLabel(AppLocalizations l10n, String key) {
-    switch (key) {
-      case 'comic':
-        return l10n.comicTabLabel;
-      case 'novel':
-        return l10n.novelTitle;
-      case 'search':
-        return l10n.searchTabLabel;
-      case 'bookshelf':
-        return l10n.bookshelfTabLabel;
-      case 'profile':
-        return l10n.profileTabLabel;
-      default:
-        return key;
-    }
-  }
-
-  int _selectedIndex(List<String> orderedKeys) {
-    final currentBranch = widget.navigationShell.currentIndex;
-    // Map current branch index back to nav key
-    final currentKey = _navKeyToBranchIndex.entries
-        .where((e) => e.value == currentBranch)
-        .map((e) => e.key)
-        .firstOrNull;
-    if (currentKey != null && orderedKeys.contains(currentKey)) {
-      return orderedKeys.indexOf(currentKey);
-    }
-    // Fallback: find the ordered key whose branch index matches
-    for (var i = 0; i < orderedKeys.length; i++) {
-      final branchIndex = _navKeyToBranchIndex[orderedKeys[i]];
-      if (branchIndex == currentBranch) return i;
-    }
-    return 0;
-  }
-
   void _goToDestination(
     List<String> orderedKeys,
     int index, {
@@ -302,8 +246,19 @@ class _MainShellState extends State<MainShell>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final ink = InkTheme.maybeOf(context);
     final orderedKeys = _visibleNavKeys(_user);
-    final selectedIndex = _selectedIndex(orderedKeys);
+    final visibleIndex = _visibleIndexOfBranch(
+      orderedKeys,
+      widget.navigationShell.currentIndex,
+    );
+    final navigation = _ShellNavigation(
+      l10n: l10n,
+      orderedKeys: orderedKeys,
+      selectedIndex: visibleIndex < 0 ? 0 : visibleIndex,
+      onSelected: (index) =>
+          _goToDestination(orderedKeys, index, resetIfSelected: true),
+    );
     final labelMode = _user.bottomNavLabelMode;
     final size = MediaQuery.sizeOf(context);
     // 宽 > 高且 ≥600 的横屏/宽窗口用左侧 NavigationRail，释放纵向空间；
@@ -313,20 +268,7 @@ class _MainShellState extends State<MainShell>
 
     final bar = useSideNav
         ? null
-        : labelMode == BottomNavLabelMode.always
-        ? _buildClassicNavBar(
-            orderedKeys: orderedKeys,
-            selectedIndex: selectedIndex,
-            l10n: l10n,
-            floating: floatingNav,
-          )
-        : _buildCapsuleNavBar(
-            orderedKeys: orderedKeys,
-            selectedIndex: selectedIndex,
-            l10n: l10n,
-            showSelectedLabel: labelMode == BottomNavLabelMode.selectedOnly,
-            floating: floatingNav,
-          );
+        : navigation.buildBottomBar(context, labelMode, floating: floatingNav);
 
     // canPop=false 只作用于 shell 路由本身：分支内已 push 的页面、根导航栈上
     // 的顶层页面各自先处理返回，走不到这里。
@@ -354,17 +296,14 @@ class _MainShellState extends State<MainShell>
               child: useSideNav
                   ? Row(
                       children: [
-                        _buildSideNavRail(
-                          orderedKeys: orderedKeys,
-                          selectedIndex: selectedIndex,
-                          l10n: l10n,
-                        ),
+                        navigation.buildRail(context, _openSideNavShortcut),
                         VerticalDivider(
-                          width: 1,
-                          thickness: 1,
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.outlineVariant.withValues(alpha: 0.6),
+                          width: ink == null ? 1 : 2,
+                          thickness: ink == null ? 1 : 2,
+                          color:
+                              ink?.border ??
+                              Theme.of(context).colorScheme.outlineVariant
+                                  .withValues(alpha: 0.6),
                         ),
                         Expanded(child: _buildBranchArea(orderedKeys)),
                       ],
@@ -405,325 +344,5 @@ class _MainShellState extends State<MainShell>
   void _openSideNavShortcut(String routeName) {
     FocusManager.instance.primaryFocus?.unfocus();
     context.pushNamed(routeName);
-  }
-
-  Widget _buildSideNavRail({
-    required List<String> orderedKeys,
-    required int selectedIndex,
-    required AppLocalizations l10n,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    return ColoredBox(
-      color: cs.surfaceContainer,
-      child: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: constraints.maxHeight),
-              child: IntrinsicHeight(
-                child: NavigationRail(
-                  selectedIndex: selectedIndex,
-                  onDestinationSelected: (index) => _goToDestination(
-                    orderedKeys,
-                    index,
-                    resetIfSelected: true,
-                  ),
-                  backgroundColor: Colors.transparent,
-                  labelType: NavigationRailLabelType.all,
-                  groupAlignment: 0.0,
-                  destinations: [
-                    for (final key in orderedKeys)
-                      _buildRailDestination(
-                        key: key,
-                        label: _navLabel(l10n, key),
-                      ),
-                  ],
-                  trailing: _buildSideNavShortcuts(l10n),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSideNavShortcuts(AppLocalizations l10n) {
-    final cs = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.sm),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 28,
-            child: Divider(
-              height: 1,
-              thickness: 1,
-              color: cs.outlineVariant.withValues(alpha: 0.6),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          _SideNavShortcutButton(
-            icon: Icons.bookmark_outline_rounded,
-            label: l10n.bookmarksTitle,
-            onTap: () => _openSideNavShortcut(AppRoutes.bookmarks),
-          ),
-          _SideNavShortcutButton(
-            icon: Icons.history_rounded,
-            label: l10n.sideNavBrowseLabel,
-            tooltip: l10n.browseHistoryTitle,
-            onTap: () => _openSideNavShortcut(AppRoutes.browseHistory),
-          ),
-          _SideNavShortcutButton(
-            icon: Icons.download_done_rounded,
-            label: l10n.sideNavDownloadLabel,
-            tooltip: l10n.downloadCenterTitle,
-            onTap: () => _openSideNavShortcut(AppRoutes.downloadCenter),
-          ),
-        ],
-      ),
-    );
-  }
-
-  NavigationRailDestination _buildRailDestination({
-    required String key,
-    required String label,
-  }) {
-    final item = _navItemData[key]!;
-    if (key != 'profile') {
-      return NavigationRailDestination(
-        icon: Icon(item.icon),
-        selectedIcon: Icon(item.selectedIcon),
-        label: Text(label),
-      );
-    }
-
-    return NavigationRailDestination(
-      icon: _NoticeBadgeIcon(child: Icon(item.icon)),
-      selectedIcon: _NoticeBadgeIcon(child: Icon(item.selectedIcon)),
-      label: Text(label),
-    );
-  }
-
-  Widget _buildClassicNavBar({
-    required List<String> orderedKeys,
-    required int selectedIndex,
-    required AppLocalizations l10n,
-    required bool floating,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    final bar = Material(
-      color: floating ? Colors.transparent : cs.surfaceContainer,
-      elevation: floating ? 0 : 3,
-      shadowColor: AppShadows.floatingTint(),
-      child: SafeArea(
-        top: false,
-        child: NavigationBar(
-          selectedIndex: selectedIndex,
-          onDestinationSelected: (index) =>
-              _goToDestination(orderedKeys, index, resetIfSelected: true),
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-          destinations: [
-            for (final key in orderedKeys)
-              _buildClassicDestination(key: key, label: _navLabel(l10n, key)),
-          ],
-        ),
-      ),
-    );
-    if (!floating) return bar;
-    return _FloatingBarShell(cs: cs, child: bar);
-  }
-
-  NavigationDestination _buildClassicDestination({
-    required String key,
-    required String label,
-  }) {
-    final item = _navItemData[key]!;
-    if (key != 'profile') {
-      return NavigationDestination(
-        icon: Icon(item.icon),
-        selectedIcon: Icon(item.selectedIcon),
-        label: label,
-      );
-    }
-
-    return NavigationDestination(
-      icon: _NoticeBadgeIcon(child: Icon(item.icon)),
-      selectedIcon: _NoticeBadgeIcon(child: Icon(item.selectedIcon)),
-      label: label,
-    );
-  }
-
-  Widget _buildCapsuleNavBar({
-    required List<String> orderedKeys,
-    required int selectedIndex,
-    required AppLocalizations l10n,
-    required bool showSelectedLabel,
-    required bool floating,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    // icon scales with text size; padding caps at 1.2 so large-text users
-    // don't blow up capsule height past SafeArea.
-    final textScale = MediaQuery.textScalerOf(
-      context,
-    ).scale(1).clamp(1.0, 1.35);
-    final cappedScale = textScale > 1.2 ? 1.2 : textScale;
-    final iconSize = 24.0 * textScale;
-    final hPad = (showSelectedLabel ? 10.0 : 14.0) * cappedScale;
-    final vPad = 12.0 * cappedScale;
-    final gap = showSelectedLabel ? 8.0 * cappedScale : 0.0;
-    final reducedMotion = prefersReducedMotion(context);
-    final bar = Material(
-      color: floating ? Colors.transparent : cs.surfaceContainer,
-      elevation: floating ? 0 : 3,
-      shadowColor: AppShadows.floatingTint(),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: 12 * textScale,
-            vertical: 10 * textScale,
-          ),
-          child: GNav(
-            selectedIndex: selectedIndex,
-            onTabChange: (index) =>
-                _goToDestination(orderedKeys, index, resetIfSelected: true),
-            gap: gap,
-            iconSize: iconSize,
-            // Match Bettbox's capsule indicator timing/feel.
-            duration: adaptiveDuration(
-              context,
-              const Duration(milliseconds: 250),
-            ),
-            // Linear when reduced motion to avoid residual easing drift.
-            curve: reducedMotion ? Curves.linear : Curves.easeInOut,
-            color: cs.onSurfaceVariant,
-            activeColor: cs.onSecondaryContainer,
-            tabBackgroundColor: cs.secondaryContainer,
-            rippleColor: cs.onSurface.withValues(alpha: 0.12),
-            hoverColor: cs.onSurface.withValues(alpha: 0.08),
-            padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            tabs: [
-              for (final key in orderedKeys)
-                _buildGButton(
-                  key: key,
-                  label: showSelectedLabel ? _navLabel(l10n, key) : '',
-                  iconSize: iconSize,
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (!floating) return bar;
-    return _FloatingBarShell(cs: cs, child: bar);
-  }
-
-  GButton _buildGButton({
-    required String key,
-    required String label,
-    required double iconSize,
-  }) {
-    final item = _navItemData[key]!;
-    if (key != 'profile') {
-      return GButton(icon: item.selectedIcon, text: label);
-    }
-
-    return GButton(
-      icon: item.selectedIcon,
-      text: label,
-      leading: _NoticeBadgeIcon(child: Icon(item.selectedIcon, size: iconSize)),
-    );
-  }
-}
-
-/// 侧边栏快捷入口按钮：与 [NavigationRailDestination] 保持相同的宽度与图文层级。
-class _SideNavShortcutButton extends StatelessWidget {
-  const _SideNavShortcutButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.tooltip,
-  });
-
-  final IconData icon;
-  final String label;
-  final String? tooltip;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-    return Tooltip(
-      message: tooltip ?? label,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: AppRadius.lgR,
-          onTap: onTap,
-          child: SizedBox(
-            width: 64,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.xs,
-                vertical: AppSpacing.sm,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: AppIconSize.xl, color: cs.onSurfaceVariant),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: tt.labelMedium?.copyWith(color: cs.onSurfaceVariant),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 悬浮底栏外壳：在安全区内四周留边，配圆角、投影与近实底色，
-/// 让底栏浮在页面内容之上（Scaffold extendBody 时内容从其下方滚过）。
-class _FloatingBarShell extends StatelessWidget {
-  const _FloatingBarShell({required this.cs, required this.child});
-
-  final ColorScheme cs;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          0,
-          AppSpacing.md,
-          AppSpacing.sm,
-        ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: cs.surfaceContainer.withValues(alpha: 0.97),
-            borderRadius: AppRadius.fullR,
-            border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
-            boxShadow: AppShadows.lg(cs),
-          ),
-          child: child,
-        ),
-      ),
-    );
   }
 }
