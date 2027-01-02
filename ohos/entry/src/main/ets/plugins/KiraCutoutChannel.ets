@@ -4,9 +4,9 @@
  * flutter_ohos 计算 viewPadding 时只读 TYPE_SYSTEM 避让区，不读 TYPE_CUTOUT，
  * 挖孔在 Flutter 侧完全不可见（横屏时左右恒为 0）。本通道单独读取挖孔避让区，
  * 并在旋转、折展、窗口尺寸变化后重新推送，由 Dart 并入根 MediaQuery。
- * 原生侧统一做 160ms 收敛防抖：仅挖孔/窗口尺寸/窗口状态变化（含窗口重试
- * 晚到的挖孔变化）才递增 generation，供阅读页刷新安全区快照；纯
- * TYPE_SYSTEM 变化（如工具栏显隐切换状态栏）只更新四边挖孔值，不动 generation。
+ * 原生侧在四边挖孔值变化时立即递增 generation 推送，让阅读页尽快拿到新快照；
+ * 随后做 160ms 防抖补读，仅在值又变了（或窗口收敛后尚未推过新值）才补推一次，
+ * 未变不推。纯 TYPE_SYSTEM 变化（如工具栏显隐）只更新四边值，不动 generation。
  *
  * 只上报「系统避让带没盖住」的那部分挖孔，避免角落挖孔与状态栏重复让位。
  * 避让区始终如实上报：铺不铺由页面自己决定（与 Android 的 displayCutout
@@ -28,7 +28,7 @@ import Log from '@ohos/flutter_ohos/src/main/ets/util/Log';
 
 const TAG = 'KiraCutoutChannel';
 const CHANNEL = 'io.github.caolib.kira/cutout';
-/** 旋转/折展时避让区与引擎 metrics 分帧到达，静默该时长后再收敛重读（ms）。 */
+/** 立即推送后的补读防抖静默时长：检验安全区是否又变了（ms）。 */
 const CONVERGE_DELAY_MS = 160;
 /** 窗口未就绪时的退避重试（次数 / 间隔 ms）。 */
 const MAX_WINDOW_RETRY = 5;
@@ -41,8 +41,11 @@ export default class KiraCutoutChannel implements FlutterPlugin, AbilityAware {
   private attaching: boolean = false;
   private listening: boolean = false;
   private lastSignature: string = '';
+  private lastWindowWidth: number = 0;
+  private lastWindowHeight: number = 0;
   private convergeTimer: number = -1;
   private convergePending: boolean = false;
+  private convergeDelivered: boolean = false;
   private generation: number = 0;
   private retryTimer: number = -1;
   private retryCount: number = 0;
@@ -175,6 +178,7 @@ export default class KiraCutoutChannel implements FlutterPlugin, AbilityAware {
       this.convergeTimer = -1;
     }
     this.convergePending = false;
+    this.convergeDelivered = false;
     if (this.retryTimer >= 0) {
       clearTimeout(this.retryTimer);
       this.retryTimer = -1;
@@ -191,28 +195,44 @@ export default class KiraCutoutChannel implements FlutterPlugin, AbilityAware {
     this.scheduleConverge(data.type === window.AvoidAreaType.TYPE_CUTOUT);
   };
 
-  private onWindowSizeChange = (): void => {
-    this.scheduleConverge(true);
+  private onWindowSizeChange = (size: window.Size): void => {
+    const sizeChanged = size.width !== this.lastWindowWidth ||
+      size.height !== this.lastWindowHeight;
+    this.lastWindowWidth = size.width;
+    this.lastWindowHeight = size.height;
+    this.scheduleConverge(sizeChanged);
   };
 
   private onWindowStatusChange = (): void => {
     this.scheduleConverge(true);
   };
 
-  private scheduleConverge(forceGeneration: boolean): void {
-    if (forceGeneration) {
+  private scheduleConverge(convergeSource: boolean): void {
+    if (convergeSource) {
       this.convergePending = true;
     }
-    // 同尺寸工具栏显隐只触发 TYPE_SYSTEM：仍重读四边挖孔（去重带可能变），
-    // 但不递增 generation，避免阅读页把工具栏 inset 误写进正文快照。
+    // 窗口尺寸先到、挖孔值晚到时，此处四边未变不会推送；等挖孔真变了再立即
+    // 带新代次下发，避免空等 160ms 让阅读页先用旧快照重排一次。
+    this.emit(false, this.convergePending);
     if (this.convergeTimer >= 0) {
       clearTimeout(this.convergeTimer);
     }
     this.convergeTimer = setTimeout(() => {
       this.convergeTimer = -1;
-      const bumpGeneration = this.convergePending;
+      const pending = this.convergePending;
+      const delivered = this.convergeDelivered;
       this.convergePending = false;
-      this.emit(bumpGeneration);
+      this.convergeDelivered = false;
+      if (pending && !delivered) {
+        // 兜底部分机型旋转时不单独推 TYPE_CUTOUT：收敛后补推一次终值。
+        this.emit(true);
+      } else if (pending) {
+        // 已立即推过新值：仅当防抖末尾四边又变了才补推，未变不推。
+        this.emit(false, true);
+      } else {
+        // 同尺寸纯 TYPE_SYSTEM（工具栏显隐）：只更新四边，不递增代次。
+        this.emit(false);
+      }
     }, CONVERGE_DELAY_MS);
   }
 
@@ -228,6 +248,7 @@ export default class KiraCutoutChannel implements FlutterPlugin, AbilityAware {
     this.lastSignature = signature;
     if (bumpGeneration || (bumpOnSignatureChange && signatureChanged)) {
       this.generation += 1;
+      this.convergeDelivered = true;
     }
     const payload: Record<string, number> = {
       'left': insets['left'],
