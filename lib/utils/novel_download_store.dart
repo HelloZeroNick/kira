@@ -604,6 +604,7 @@ class NovelDownloadStore {
       await file.parent.create(recursive: true);
     } catch (e) {
       // 鸿蒙公共目录由系统授权，POSIX 层建子目录可能被拒；写入时再报错。
+      // 刻意不在此记日志：目录确实不可写时，后续写入会抛出真实异常并带堆栈。
       if (!AppPlatform.isOhos) rethrow;
     }
     final temporary = File(
