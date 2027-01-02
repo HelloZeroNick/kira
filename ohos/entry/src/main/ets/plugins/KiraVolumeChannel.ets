@@ -17,6 +17,8 @@
  *     绝不能在非阅读场景挂着订阅，否则用户调不了音量。
  */
 import {
+  AbilityAware,
+  AbilityPluginBinding,
   FlutterPlugin,
   FlutterPluginBinding,
   MethodCall,
@@ -24,22 +26,29 @@ import {
   MethodChannel,
   MethodResult,
 } from '@ohos/flutter_ohos';
+import { UIAbility } from '@kit.AbilityKit';
 import { inputConsumer, KeyCode } from '@kit.InputKit';
+import { displaySync } from '@kit.ArkGraphics2D';
 import { BusinessError } from '@kit.BasicServicesKit';
 import Log from '@ohos/flutter_ohos/src/main/ets/util/Log';
 
 const TAG = 'KiraVolumeChannel';
 const CHANNEL = 'io.github.caolib.kira/volume';
+const HIGH_REFRESH_FPS = 90;
+const HIGH_REFRESH_DURATION_MS = 600;
 
-export default class KiraVolumeChannel implements FlutterPlugin, MethodCallHandler {
+export default class KiraVolumeChannel implements FlutterPlugin, MethodCallHandler, AbilityAware {
   private static instance: KiraVolumeChannel | null = null;
   private channel: MethodChannel | null = null;
+  private ability: UIAbility | null = null;
   /** Dart 侧是否开启音量键翻页。 */
   private pageTurnEnabled: boolean = false;
   /** 系统音频会话启用期间让出音量键。 */
   private audioSessionActive: boolean = false;
   /** 是否已向系统订阅音量键。 */
   private subscribed: boolean = false;
+  private refreshSync: displaySync.DisplaySync | null = null;
+  private refreshTimer: number | null = null;
 
   // TODO: 后续将禁用逻辑移动到 Dart 侧。
   static setAudioSessionActive(active: boolean): void {
@@ -56,10 +65,12 @@ export default class KiraVolumeChannel implements FlutterPlugin, MethodCallHandl
 
   // 不同按键必须用不同回调，否则订阅不生效（SDK 文档明确要求）。
   private onVolumeUp = (): void => {
+    this.requestHighRefreshRate();
     this.notifyReader('volumeUp');
   };
 
   private onVolumeDown = (): void => {
+    this.requestHighRefreshRate();
     this.notifyReader('volumeDown');
   };
 
@@ -73,9 +84,19 @@ export default class KiraVolumeChannel implements FlutterPlugin, MethodCallHandl
     if (KiraVolumeChannel.instance === this) {
       KiraVolumeChannel.instance = null;
     }
+    this.stopHighRefreshRate();
     this.unsubscribe();
     this.channel?.setMethodCallHandler(null);
     this.channel = null;
+  }
+
+  onAttachedToAbility(binding: AbilityPluginBinding): void {
+    this.ability = binding.getAbility();
+  }
+
+  onDetachedFromAbility(): void {
+    this.stopHighRefreshRate();
+    this.ability = null;
   }
 
   onMethodCall(call: MethodCall, result: MethodResult): void {
@@ -169,5 +190,49 @@ export default class KiraVolumeChannel implements FlutterPlugin, MethodCallHandl
       },
       notImplemented: (): void => {},
     });
+  }
+
+  // 按下音量键后短暂申请 90Hz，翻页动画结束后交还系统刷新率。
+  private requestHighRefreshRate(): void {
+    const ability = this.ability;
+    if (ability == null) {
+      return;
+    }
+    try {
+      if (this.refreshSync == null) {
+        this.refreshSync = displaySync.create();
+        this.refreshSync.setExpectedFrameRateRange({
+          expected: HIGH_REFRESH_FPS,
+          min: 60,
+          max: HIGH_REFRESH_FPS,
+        });
+      }
+      const uiContext = ability.context.windowStage.getMainWindowSync().getUIContext();
+      uiContext.runScopedTask((): void => {
+        this.refreshSync?.start();
+      });
+      if (this.refreshTimer != null) {
+        clearTimeout(this.refreshTimer);
+      }
+      this.refreshTimer = setTimeout((): void => {
+        this.stopHighRefreshRate();
+      }, HIGH_REFRESH_DURATION_MS);
+    } catch (error) {
+      const e = error as BusinessError;
+      Log.w(TAG, `request high refresh rate failed: ${e.code} ${e.message}`);
+    }
+  }
+
+  private stopHighRefreshRate(): void {
+    if (this.refreshTimer != null) {
+      clearTimeout(this.refreshTimer);
+      this.refreshTimer = null;
+    }
+    try {
+      this.refreshSync?.stop();
+    } catch (error) {
+      const e = error as BusinessError;
+      Log.w(TAG, `stop high refresh rate failed: ${e.code} ${e.message}`);
+    }
   }
 }
