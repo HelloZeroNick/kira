@@ -8,6 +8,17 @@ body:
       value: |
         请先搜索已有 Issue；遇到同一问题，在原帖补充即可。如果你打算提交修复，请先在 Issue 里和维护者讨论是否需要这项改动。
 
+        本仓库只处理**鸿蒙平台独有的问题**（上游 / Android / Windows / iOS 不存在、仅鸿蒙版复现的问题）。
+        其他平台问题、与鸿蒙无关的功能问题或功能性建议请前往[上游仓库](https://github.com/caolib/kira/issues)提交。
+
+  - type: checkboxes
+    id: harmonyos_only
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我确认这是鸿蒙平台独有的问题（其他平台没有），与鸿蒙无关的功能性建议已前往上游仓库
+          required: true
+
   - type: textarea
     id: actual
     attributes:
@@ -37,16 +48,16 @@ body:
     id: app_version
     attributes:
       label: 应用版本（含构建号）
-      placeholder: 例如：1.7.8+676
+      placeholder: 例如：1.7.12+744
     validations:
       required: true
 
   - type: input
     id: environment
     attributes:
-      label: 平台及系统版本
-      description: 设备型号可选。
-      placeholder: 例如：Android 14、iOS 18.6 或 Windows 11 24H2
+      label: 鸿蒙设备及系统版本
+      description: 请注明 HarmonyOS 版本，设备型号可选。
+      placeholder: 例如：HarmonyOS 6.0、Mate 70
     validations:
       required: true
 

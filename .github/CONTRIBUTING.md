@@ -34,7 +34,7 @@ cd kira
 flutter pub get --enforce-lockfile
 ```
 
-依赖源固定为官方 `pub.dev`，请勿设置 `PUB_HOSTED_URL`。安装依赖时须携带 `--enforce-lockfile` 参数，避免直接运行 `flutter pub get` 重新解析依赖并改写锁文件。
+本地依赖源使用镜像 `https://pub.flutter-io.cn`，请先设置 `PUB_HOSTED_URL=https://pub.flutter-io.cn` 再执行；`pubspec.lock` 钉在该镜像。安装依赖时须携带 `--enforce-lockfile` 参数，避免直接运行 `flutter pub get` 重新解析依赖并改写锁文件。
 
 ### 调试运行
 

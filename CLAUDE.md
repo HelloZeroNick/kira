@@ -3,8 +3,8 @@
 ## 维护范围
 
 - 两个活跃产品域：**漫画（拷贝 + 热辣）**与**轻小说**。动漫已彻底移除，不保留其兼容代码。
-- **Android** 与 **Windows** 是正式维护目标；**iOS** 为尽力维护（不保证所有功能正常）；macOS/Linux 桌面端不手工维护，仅在全平台手动发布构建中提供产物。iOS 构建与验收边界见 `docs/platform-build.md`。不要添加 `pubspec.yaml` 的 `platforms:` 键，也不要引入破坏其他现有构建目标的非必要原生依赖。
-- `android/`、`ios/`、`linux/`、`macos/`、`web/`、`windows/` 只放平台集成；静态资源放 `assets/` 并登记到 `pubspec.yaml`。
+- **HarmonyOS** 是本仓库（鸿蒙移植分支）的正式维护目标，构建、签名、调试与发布见 `docs/harmonyos.md`；**Android** 与 **Windows** 沿用上游维护范围（CI 不构建，本地仍可用脚本构建）；**iOS** 为尽力维护（本仓库不发布，边界见 `docs/platform-build.md`）；macOS/Linux 桌面端不手工维护。不要添加 `pubspec.yaml` 的 `platforms:` 键，也不要引入破坏其他现有构建目标的非必要原生依赖。
+- `android/`、`ios/`、`linux/`、`macos/`、`ohos/`、`web/`、`windows/` 只放平台集成；静态资源放 `assets/` 并登记到 `pubspec.yaml`。
 - `ref/` 已被 gitignore 排除，仅作接口资料参考；不从中导入代码，不把它作为当前行为的证据。
 - 横向滑切 tab 与 GNav 胶囊导航是产品功能，重构时保留。返回首页/搜索页时键盘不应重新弹出：见 `dismiss_keyboard_observer.dart` 与 `test/routing/main_shell_focus_test.dart`。
 
@@ -25,10 +25,11 @@ git diff --exit-code -- pubspec.lock
 | 模型生成 | `dart run build_runner build` |
 | 本地化生成 | `flutter gen-l10n` |
 | Android 发布构建 | `flutter build apk --release --target-platform android-arm64` |
-| 运行管理 | 项目 `run-kira` skill；人工入口 `scripts/run.ps1 <win、mumu、emu>` |
+| 运行管理 | 项目 `run-kira` skill（Windows/Android）；鸿蒙见 `docs/harmonyos.md`；人工入口 `scripts/run.ps1 <win、mumu、emu>` |
 
-- 发布构建前核对本地与对应 CI job 的 Flutter 版本，以 `.flutter-version` 为准，二者保持一致。
+- 发布构建前核对本地与对应 CI job 的 Flutter 版本：`.flutter-version` 用于 `flutter-tests.yml` 与上游目标；鸿蒙发布 CI（`ohos.yml`）使用 CPF-Flutter `oh-3.47.9-dev`，本地鸿蒙 SDK 须与其保持一致。
 - 代码改动收尾跑静态分析（无 error/warning），仅格式化本次改动文件。纯 Markdown 改动只检查文档。
+- 完成鸿蒙相关适配修改后，须及时订正相关文档（如 `docs/harmonyos.md`、`docs/development.md` 及本文件）；涉及依赖、构建、签名、发布或 CI 行为变化时，以实际配置与工作流为准同步更新。
 - 项目中有自动热重载的 hooks 配置，无需手动触发，有必要时可以用 `run-kira` 热启动或冷启动；未运行时，冷启动先征得同意。热重载机制和 `scripts` 下的启动脚本等依赖 [Herdr](https://herdr.dev/tui/) 完成
 - 实现之前有任何不清楚或需要决策的地方，可以使用 `grilling` 询问用户细节
 - 测试失败、运行报错与跳过步骤如实报告；判定回归前在干净工作区复跑对应用例，以本次复跑结果作为基线。
@@ -108,5 +109,5 @@ git diff --exit-code -- pubspec.lock
 
 - 仅在用户要求时提交/推送；提交用 emoji + Conventional Commit + 简洁中文，如 `✨ feat: 添加检查更新功能`、`🐛 fix: 登录过期后提醒用户登录`。
 - `scripts/git-hooks/pre-commit` 自动运行 `scripts/update_version_code.ps1`，将 versionCode 设为「HEAD 提交数 + 1」并暂存 `pubspec.yaml`，属于预期改动，不回退。新克隆需 `git config core.hooksPath scripts/git-hooks` 启用。
-- 普通开发不更新 `docs/CHANGELOG.md`。发版、续发、发布日志修正走项目 `/release` skill；自然语言请求先读 `.claude/skills/release/SKILL.md`，执行**信息确认 → 完整日志审查 → 发布批准**，批准后才提交、打标签和推送。
-- CI 只构建鸿蒙：`ohos.yml` 为 `v*` tag/手动构建鸿蒙 arm64 HAP，把 `kira-<pubspec 版本>-ohos-arm64-unsigned.hap` 作为 Actions artifact 上传；带 tag 时另建/更新 GitHub Release 并附上该 HAP（应用内检查更新从这里取包）。Android / Windows 的构建工作流已移除，本地仍可用 `scripts/build_apk.ps1`、`scripts/build_windows.ps1` 构建。HAP 由 CI 以 `--no-codesign` 构建，安装前需 DevEco Studio 签名。
+- 普通开发不更新 `docs/CHANGELOG.md` 与 `docs/CHANGELOG_OHOS.md`。鸿蒙分支发版、续发、发布日志修正按 `docs/harmonyos.md` 的「发布」一节与 `.github/workflows/ohos.yml` 执行（Release 正文取 `docs/CHANGELOG_OHOS.md`），提交、打标签、推送前须经用户确认。项目里的 `/release` skill 沿用上游多平台流程，不适用于本鸿蒙分支，不要依赖。
+- CI 只构建鸿蒙：`ohos.yml` 为 `v*` tag/手动 dispatch 构建鸿蒙 arm64 HAP，上传 `kira-ohos-hap` Actions artifact（内含 `kira-<pubspec 版本>-ohos-arm64-unsigned.hap`）；带 tag 或手动填写 `tag_name` 时另建/更新 GitHub Release 并附上该 HAP（应用内检查更新从这里取包）。Android / Windows 的构建工作流已移除，本地仍可用 `scripts/build_apk.ps1`、`scripts/build_windows.ps1` 构建。HAP 由 CI 以 `--no-codesign` 构建，安装前需 DevEco Studio 签名。

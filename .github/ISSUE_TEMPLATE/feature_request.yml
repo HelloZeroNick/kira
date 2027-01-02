@@ -1,5 +1,5 @@
-name: 功能或改进建议
-description: 讨论新功能、兼容性或其他改进是否值得做
+name: 鸿蒙适配或兼容性建议
+description: 讨论鸿蒙平台适配、兼容性或其他仅与鸿蒙相关的改进
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
@@ -7,6 +7,8 @@ body:
     attributes:
       value: |
         如果你打算自己实现，请先搜索已有 Issue，有相关讨论就在原帖留言；没有再开新 Issue。先和维护者讨论是否需要这项改动，再开始写代码。
+
+        产品功能、界面与行为以上游为准，本仓库不新增产品功能；通用的功能或改进建议请前往[上游仓库](https://github.com/caolib/kira/issues)提交。此模板仅用于鸿蒙平台适配、兼容性或鸿蒙侧体验改进。
 
   - type: textarea
     id: problem

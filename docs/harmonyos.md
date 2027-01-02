@@ -36,13 +36,23 @@ flutter pub get --enforce-lockfile
 GitHub Actions 不设置镜像源，而是临时把锁文件中的 `pub.flutter-io.cn` 替换为 `pub.dev`、以
 `PUB_HOSTED_URL=https://pub.dev` 安装依赖后再恢复原锁文件。
 
-鸿蒙相关的依赖是 gitcode 上的 CPF-Flutter fork（`shared_preferences`、`path_provider`、
-`url_launcher`、`flutter_inappwebview`、`sqflite`、`package_info_plus`、`share_plus`、
-`connectivity_plus_ohos`、`permission_handler_ohos`、`wakelock_plus_ohos`、
-`flutter_foreground_task`、`cryptography_flutter`、`flex_color_picker` 等），已在
-`pubspec_overrides.yaml` 里按分支固定（`pubspec.yaml` 保持上游样式），不要手工改回 pub 版本。
-`connectivity_plus_ohos`、`permission_handler_ohos`、`wakelock_plus_ohos` 作为平台实现插件需保留为
-`pubspec.yaml` 的直接依赖，否则不会进入 Flutter 插件注册。
+鸿蒙相关的插件依赖主要固定在 `pubspec_overrides.yaml`（`pubspec.yaml` 保持上游声明样式）：
+
+- **CPF-Flutter 的 git fork**：`shared_preferences`、`path_provider`、`sqflite`、
+  `package_info_plus`、`share_plus`、`flutter_inappwebview`、
+  `flutter_inappwebview_platform_interface`、`flutter_foreground_task`、
+  `cryptography_flutter`、`flex_color_picker`、`battery_plus`、`audioplayers`、
+  `native_flutter_proxy` 等（含其带入的 `*_ohos` 平台实现）；
+- **其他 git fork**：`url_launcher`、`file_picker`（gitcode `hellozeronick`）、
+  `flutter_displaymode`（gitcode `oh-flutter`）、`connectivity_plus_ohos`
+  （GitHub `HelloZeroNick/connectivity_plus_ohos`）；
+- **hosted 版本固定**：`wakelock_plus`（1.3.3）；`material_ui`、`cupertino_ui` 为本地 path 包。
+
+`permission_handler_ohos`、`wakelock_plus_ohos` 直接取自 pub 镜像（hosted），不在
+`pubspec_overrides.yaml` 中。`connectivity_plus_ohos`、`permission_handler_ohos`、
+`wakelock_plus_ohos` 作为平台实现插件需保留为 `pubspec.yaml` 的直接依赖，否则不会进入
+Flutter 插件注册。依赖来源、分支与版本以 `pubspec_overrides.yaml` 和 `pubspec.lock` 为准，
+不要手工把已覆盖的依赖改回官方 pub 版本。
 
 ## 构建 HAP
 
@@ -105,7 +115,12 @@ CI 只构建鸿蒙（`.github/workflows/ohos.yml`），不再有 Android / Windo
 - 手动 dispatch：`tag_name` 留空只产出 Actions artifact；填了版本号才创建 Release。
 
 CI 以 `--no-codesign` 构建，产物未签名，安装或分发前需用 DevEco Studio 完成签名。
-发布内容的人工确认仍走项目 [`/release` skill](../.claude/skills/release/SKILL.md)。
+
+> [!NOTE]
+> 项目里的 [`/release` skill](../.claude/skills/release/SKILL.md) 沿用上游多平台发布流程
+> （Android / Windows / iOS、`release.yml`、`release.json` 等），不适用于本鸿蒙分支，
+> **不要依赖它指导发布**。本分支发布以 `.github/workflows/ohos.yml`、本文和
+> `docs/CHANGELOG_OHOS.md`（Release 正文）为准；发布前的人工确认仍须经用户明确批准。
 
 [`release.json` 发布清单](release-manifest.md) 协议与脚本仍在仓库中，但当前没有工作流会生成它。
 

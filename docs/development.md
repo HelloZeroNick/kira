@@ -17,11 +17,15 @@ cd kira
 
 ## 安装依赖
 
+本地依赖源使用镜像 `https://pub.flutter-io.cn`（`pubspec.lock` 钉在该镜像）：
+
 ```sh
+export PUB_HOSTED_URL=https://pub.flutter-io.cn
 flutter pub get --enforce-lockfile
 ```
 
-依赖固定从 pub.dev 下载，不要设置 `PUB_HOSTED_URL`。不要直接运行 `flutter pub get`，它会重新解析依赖并改写 `pubspec.lock`。
+GitHub Actions 会临时把锁文件中的 `pub.flutter-io.cn` 替换为 `pub.dev` 安装后再恢复原锁文件。
+不要直接运行 `flutter pub get`，它会重新解析依赖并改写 `pubspec.lock`。
 
 ## 调试运行
 
@@ -43,6 +47,6 @@ flutter run -d <设备ID>
 
 ## 发布
 
-CI 只构建鸿蒙，发布流程见 [鸿蒙开发指南](harmonyos.md) 的「发布」一节。发布内容的人工确认仍走项目 [`/release` skill](../.claude/skills/release/SKILL.md)。
+CI 只构建鸿蒙，发布流程见 [鸿蒙开发指南](harmonyos.md) 的「发布」一节。上游 [`/release` skill](../.claude/skills/release/SKILL.md) 沿用多平台流程，不适用于本鸿蒙分支，不要依赖；Release 正文来自 `docs/CHANGELOG_OHOS.md`，发布前仍须经用户确认。
 
 [`release.json` 发布清单](release-manifest.md) 协议与脚本仍在仓库中，但当前没有工作流会生成它。
